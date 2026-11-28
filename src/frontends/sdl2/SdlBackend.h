@@ -12,6 +12,7 @@
 
 #include <cstdint>
 
+#include "frontends/common/JoystickHat.h"
 #include "frontends/sdl2/Frame.h"
 
 using SdlKeycode = SDL_Keycode;
@@ -65,6 +66,20 @@ inline auto sdl_compat_get_joystick_axis(SDL_Joystick* joy, int axis)
     return 0;
   }
   return SDL_JoystickGetAxis(joy, axis);
+}
+
+// A hat (a pad's d-pad) as SDL's bit mask, which joystick_hat_override reads.
+// A pad without that hat reads as centred.
+static_assert(SDL_HAT_UP == joystick_hat_up &&
+                  SDL_HAT_RIGHT == joystick_hat_right &&
+                  SDL_HAT_DOWN == joystick_hat_down &&
+                  SDL_HAT_LEFT == joystick_hat_left,
+              "SDL's hat bits are the ones JoystickHat.h names");
+inline auto sdl_compat_get_joystick_hat(SDL_Joystick* joy, int hat) -> uint8_t {
+  if (joy == nullptr) {
+    return 0;
+  }
+  return SDL_JoystickGetHat(joy, hat);
 }
 
 inline auto sdl_compat_lock_surface(SDL_Surface* s) -> bool {

@@ -3,6 +3,7 @@
 #include <SDL2/SDL.h>
 #include <SDL_events.h>
 #include <SDL_hints.h>
+#include <SDL_joystick.h>
 #include <SDL_keyboard.h>
 #include <SDL_keycode.h>
 #include <SDL_mouse.h>
@@ -34,6 +35,7 @@
 #include "frontends/common/AppConfig.h"
 #include "frontends/common/Frontend.h"
 #include "frontends/common/HarddiskFrontend.h"
+#include "frontends/common/JoystickHat.h"
 #include "frontends/common/KeyboardMaps.h"
 #include "frontends/common/KeyboardTranslator.h"
 #include "frontends/common/MouseFrontend.h"
@@ -42,6 +44,8 @@
 #include "frontends/common/sdl/MouseInput.h"
 #include "frontends/sdl2/DiskChoose.h"
 #include "frontends/sdl2/Frame.h"
+#include "frontends/sdl2/SdlBackend.h"
+#include "frontends/sdl2/SdlPtr.h"
 #include "test_fixtures.h"
 #include "test_fixtures_core.h"
 
@@ -1497,4 +1501,51 @@ TEST_CASE("SDL2 Frontend Screenshot and Mode Transitions") {
   asset_quit();
   SDL_Quit();
   SDL_ClearHints();
+}
+
+// A pad's d-pad, through SDL's virtual joystick: every direction reaches the
+// frontend as SDL's hat value, and moves the stick to full travel.
+TEST_CASE("SDL2 Frontend Reads Every Direction of a Pad's D-Pad") {
+  REQUIRE(SDL_Init(SDL_INIT_JOYSTICK) == 0);
+  const int index =
+      SDL_JoystickAttachVirtual(SDL_JOYSTICK_TYPE_GAMECONTROLLER, 2, 2, 1);
+  REQUIRE(index >= 0);
+  SdlJoystickPtr joystick = sdl_compat_open_joystick(index);
+  REQUIRE(joystick != nullptr);
+
+  struct Case {
+    uint8_t hat;
+    int x;
+    int y;
+  };
+  constexpr int full_left = 0;
+  constexpr int centre = 128;
+  constexpr int full_right = 255;
+  const std::array<Case, 9> cases{{
+      {SDL_HAT_CENTERED, centre, centre},
+      {SDL_HAT_LEFT, full_left, centre},
+      {SDL_HAT_RIGHT, full_right, centre},
+      {SDL_HAT_UP, centre, full_left},
+      {SDL_HAT_DOWN, centre, full_right},
+      {SDL_HAT_LEFTUP, full_left, full_left},
+      {SDL_HAT_RIGHTUP, full_right, full_left},
+      {SDL_HAT_LEFTDOWN, full_left, full_right},
+      {SDL_HAT_RIGHTDOWN, full_right, full_right},
+  }};
+  for (const Case& c : cases) {
+    CAPTURE(static_cast<int>(c.hat));
+    REQUIRE(SDL_JoystickSetVirtualHat(joystick.get(), 0, c.hat) == 0);
+    sdl_compat_update_joysticks();
+    const uint8_t hat = sdl_compat_get_joystick_hat(joystick.get(), 0);
+    CHECK(hat == c.hat);
+    int x = centre;
+    int y = centre;
+    joystick_hat_override(hat, full_left, full_right, &x, &y);
+    CHECK(x == c.x);
+    CHECK(y == c.y);
+  }
+
+  joystick.reset();
+  SDL_JoystickDetachVirtual(index);
+  SDL_Quit();
 }
