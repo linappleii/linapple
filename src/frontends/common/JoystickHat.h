@@ -16,15 +16,15 @@ constexpr uint8_t joystick_hat_left = 0x08;
 // released keeps the stick's position. Left wins over right, and up over
 // down, if a worn pad reports both.
 inline auto joystick_hat_override(uint8_t hat, int axis_min, int axis_max,
-                                  int* x, int* y) -> void {
+                                  int& x, int& y) -> void {
   if ((hat & joystick_hat_left) != 0) {
-    *x = axis_min;
+    x = axis_min;
   } else if ((hat & joystick_hat_right) != 0) {
-    *x = axis_max;
+    x = axis_max;
   }
   if ((hat & joystick_hat_up) != 0) {
-    *y = axis_min;
+    y = axis_min;
   } else if ((hat & joystick_hat_down) != 0) {
-    *y = axis_max;
+    y = axis_max;
   }
 }

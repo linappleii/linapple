@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
 #include <SDL2/SDL.h>
+#include <SDL_error.h>
 #include <SDL_events.h>
 #include <SDL_hints.h>
 #include <SDL_joystick.h>
@@ -11,6 +12,7 @@
 #include <SDL_scancode.h>
 #include <SDL_stdinc.h>
 #include <SDL_surface.h>
+#include <SDL_timer.h>
 #include <SDL_video.h>
 #include <stdlib.h>
 
@@ -35,7 +37,6 @@
 #include "frontends/common/AppConfig.h"
 #include "frontends/common/Frontend.h"
 #include "frontends/common/HarddiskFrontend.h"
-#include "frontends/common/JoystickHat.h"
 #include "frontends/common/KeyboardMaps.h"
 #include "frontends/common/KeyboardTranslator.h"
 #include "frontends/common/MouseFrontend.h"
@@ -1503,49 +1504,245 @@ TEST_CASE("SDL2 Frontend Screenshot and Mode Transitions") {
   SDL_ClearHints();
 }
 
-// A pad's d-pad, through SDL's virtual joystick: every direction reaches the
-// frontend as SDL's hat value, and moves the stick to full travel.
-TEST_CASE("SDL2 Frontend Reads Every Direction of a Pad's D-Pad") {
-  REQUIRE(SDL_Init(SDL_INIT_JOYSTICK) == 0);
-  const int index =
-      SDL_JoystickAttachVirtual(SDL_JOYSTICK_TYPE_GAMECONTROLLER, 2, 2, 1);
-  REQUIRE(index >= 0);
-  SdlJoystickPtr joystick = sdl_compat_open_joystick(index);
-  REQUIRE(joystick != nullptr);
+#ifdef ENABLE_PERIPHERAL_JOYSTICK
+namespace {
 
-  struct Case {
-    uint8_t hat;
-    int x;
-    int y;
-  };
-  constexpr int full_left = 0;
-  constexpr int centre = 128;
-  constexpr int full_right = 255;
-  const std::array<Case, 9> cases{{
-      {SDL_HAT_CENTERED, centre, centre},
-      {SDL_HAT_LEFT, full_left, centre},
-      {SDL_HAT_RIGHT, full_right, centre},
-      {SDL_HAT_UP, centre, full_left},
-      {SDL_HAT_DOWN, centre, full_right},
-      {SDL_HAT_LEFTUP, full_left, full_left},
-      {SDL_HAT_RIGHTUP, full_right, full_left},
-      {SDL_HAT_LEFTDOWN, full_left, full_right},
-      {SDL_HAT_RIGHTDOWN, full_right, full_right},
-  }};
-  for (const Case& c : cases) {
-    CAPTURE(static_cast<int>(c.hat));
-    REQUIRE(SDL_JoystickSetVirtualHat(joystick.get(), 0, c.hat) == 0);
-    sdl_compat_update_joysticks();
-    const uint8_t hat = sdl_compat_get_joystick_hat(joystick.get(), 0);
-    CHECK(hat == c.hat);
-    int x = centre;
-    int y = centre;
-    joystick_hat_override(hat, full_left, full_right, &x, &y);
-    CHECK(x == c.x);
-    CHECK(y == c.y);
+// SDL initialised for one test case, and quit however the case ends.
+struct SdlSession {
+  explicit SdlSession(Uint32 flags) { REQUIRE(SDL_Init(flags) == 0); }
+  ~SdlSession() { SDL_Quit(); }
+  SdlSession(const SdlSession&) = delete;
+  auto operator=(const SdlSession&) -> SdlSession& = delete;
+  SdlSession(SdlSession&&) = delete;
+  auto operator=(SdlSession&&) -> SdlSession& = delete;
+};
+
+// A virtual joystick (two axes, two buttons, hats as asked), attached for
+// one test case and detached however it ends.
+struct VirtualAttachment {
+  int id = -1;
+
+  explicit VirtualAttachment(int hats)
+      : id(SDL_JoystickAttachVirtual(SDL_JOYSTICK_TYPE_GAMECONTROLLER, 2, 2,
+                                     hats)) {
+    REQUIRE(id != -1);
   }
+  ~VirtualAttachment() { CHECK(SDL_JoystickDetachVirtual(id) == 0); }
+  VirtualAttachment(const VirtualAttachment&) = delete;
+  auto operator=(const VirtualAttachment&) -> VirtualAttachment& = delete;
+  VirtualAttachment(VirtualAttachment&&) = delete;
+  auto operator=(VirtualAttachment&&) -> VirtualAttachment& = delete;
+};
 
-  joystick.reset();
-  SDL_JoystickDetachVirtual(index);
-  SDL_Quit();
+// A virtual pad, attached and opened, with its own handle for driving it;
+// closed and detached however the case ends.
+struct VirtualPad {
+  VirtualAttachment attachment;
+  SdlJoystickPtr handle;
+
+  explicit VirtualPad(int hats) : attachment(hats) {
+    handle.reset(SDL_JoystickOpen(attachment.id));
+    REQUIRE(handle != nullptr);
+  }
+  ~VirtualPad() = default;
+  VirtualPad(const VirtualPad&) = delete;
+  auto operator=(const VirtualPad&) -> VirtualPad& = delete;
+  VirtualPad(VirtualPad&&) = delete;
+  auto operator=(VirtualPad&&) -> VirtualPad& = delete;
+
+  auto axis(int n, Sint16 value) const -> void {
+    REQUIRE(SDL_JoystickSetVirtualAxis(handle.get(), n, value) == 0);
+  }
+  auto hat(Uint8 value) const -> void {
+    REQUIRE(SDL_JoystickSetVirtualHat(handle.get(), 0, value) == 0);
+  }
+};
+
+constexpr uint16_t pad_program_start = 0x0300;
+constexpr uint16_t pad_rom_pread = 0xFB1E;
+constexpr uint32_t pad_pread_cycle_cap = 10000;
+
+// LDA #$20; JSR $FCA8; LDX #paddle; JSR $FB1E; NOP: the Monitor's WAIT for
+// about 3,000 cycles first, so every paddle timer a previous read started
+// has run out (the longest pulse is 2,829), as a program reading both
+// paddles must; then its PREAD answers the paddle's position in Y.
+auto pad_pread(uint8_t paddle) -> uint8_t {
+  peripheral_manager_think(0);
+  const std::array<uint8_t, 11> caller = {0xA9,   0x20, 0x20, 0xA8, 0xFC, 0xA2,
+                                          paddle, 0x20, 0x1E, 0xFB, 0xEA};
+  constexpr uint16_t sentinel = pad_program_start + 10;
+  TestFixtures::ScopedCore::poke(pad_program_start, caller);
+  TestFixtures::enter_at({pad_program_start, 0, 0, 0});
+  TestFixtures::step_until_pc(pad_rom_pread, pad_pread_cycle_cap);
+  REQUIRE(cpu_get_registers()->pc == pad_rom_pread);
+  TestFixtures::step_until_pc(sentinel, pad_pread_cycle_cap);
+  REQUIRE(cpu_get_registers()->pc == sentinel);
+  return cpu_get_registers()->y;
 }
+
+// How many joysticks SDL sees: only the test's own virtual pads, or the
+// readings would depend on what is plugged into the machine.
+auto joystick_count() -> int { return SDL_NumJoysticks(); }
+
+// Joysticks 0 and 1 are the first and second SDL joysticks.
+auto pads_as_joysticks() -> TestFixtures::ScopedTestConfig::Description {
+  TestFixtures::ScopedTestConfig::Description description;
+  description.extras.push_back({"Configuration", "Joystick 0", "1"});
+  description.extras.push_back({"Configuration", "Joystick 0 Index", "0"});
+  description.extras.push_back({"Configuration", "Joystick 0 Axis 0", "0"});
+  description.extras.push_back({"Configuration", "Joystick 0 Axis 1", "1"});
+  description.extras.push_back({"Configuration", "Joystick 1", "1"});
+  description.extras.push_back({"Configuration", "Joystick 1 Index", "1"});
+  description.extras.push_back({"Configuration", "Joystick 1 Axis 0", "0"});
+  description.extras.push_back({"Configuration", "Joystick 1 Axis 1", "1"});
+  return description;
+}
+
+// The machine, SDL, two virtual pads with a d-pad each, and the joystick
+// frontend, in that order, torn down in reverse.
+
+struct PadMachine {
+  TestFixtures::ScopedTestConfig config;
+  TestFixtures::ScopedCore core;
+  SdlSession sdl;
+  VirtualPad pad;
+  VirtualPad pad2;
+
+  PadMachine()
+      : config(pads_as_joysticks()),
+        core(config),
+        sdl(SDL_INIT_VIDEO | SDL_INIT_JOYSTICK),
+        pad(1),
+        pad2(1) {
+    REQUIRE(joystick_count() == 2);
+    peripheral_manager_init();
+    linapple_register_peripherals();
+    linapple_reset_hard();
+    joy_frontend_initialize();
+  }
+  ~PadMachine() { joy_frontend_shutdown(); }
+  PadMachine(const PadMachine&) = delete;
+  auto operator=(const PadMachine&) -> PadMachine& = delete;
+  PadMachine(PadMachine&&) = delete;
+  auto operator=(PadMachine&&) -> PadMachine& = delete;
+
+  // The frontend polls the pad at most every 10 ms.
+  static constexpr Uint32 poll_wait_ms = 11;
+  static auto poll() -> void {
+    SDL_Delay(poll_wait_ms);
+    joy_frontend_update();
+  }
+};
+
+}  // namespace
+
+// A pad's d-pad, through SDL's virtual joystick: every direction reaches the
+// frontend as SDL's hat value.
+TEST_CASE("SDL2 Frontend Reads Every Direction of a Pad's D-Pad") {
+  const SdlSession sdl(SDL_INIT_JOYSTICK);
+  const VirtualPad pad(1);
+
+  const std::array<uint8_t, 9> directions{
+      {SDL_HAT_CENTERED, SDL_HAT_LEFT, SDL_HAT_RIGHT, SDL_HAT_UP, SDL_HAT_DOWN,
+       SDL_HAT_LEFTUP, SDL_HAT_RIGHTUP, SDL_HAT_LEFTDOWN, SDL_HAT_RIGHTDOWN}};
+  for (const uint8_t direction : directions) {
+    CAPTURE(static_cast<int>(direction));
+    pad.hat(direction);
+    sdl_compat_update_joysticks();
+    CHECK(sdl_compat_get_joystick_hat(pad.handle.get(), 0) == direction);
+  }
+}
+
+// No pad, or a pad without a d-pad, reads as centred, and asking doesn't set
+// SDL's error (the frontend asks at every poll).
+TEST_CASE("SDL2 Frontend Reads No Pad, or a Pad Without a D-Pad, as Centred") {
+  const SdlSession sdl(SDL_INIT_JOYSTICK);
+  SDL_ClearError();
+  CHECK(sdl_compat_get_joystick_hat(nullptr, 0) == 0);
+  CHECK(std::string(SDL_GetError()).empty());
+
+  const VirtualPad pad(0);
+  SDL_ClearError();
+  CHECK(sdl_compat_get_joystick_hat(pad.handle.get(), 0) == 0);
+  CHECK(sdl_compat_get_joystick_hat(pad.handle.get(), -1) == 0);
+  CHECK(std::string(SDL_GetError()).empty());
+}
+
+// The whole path, as a game sees it: the pad through joy_frontend_update()
+// to the game port, read with PREAD. The stick sits mid-way across and low
+// (where square_stick would pull a full-left x's y further down, so a
+// d-pad applied before it would show); a pressed d-pad axis reads full
+// travel while the other axis keeps the stick's position.
+TEST_CASE(
+    "SDL2 Frontend Sends a Pressed D-Pad to the Game Port Over the Stick") {
+  const PadMachine machine;
+  constexpr Sint16 stick_x = 5632;
+  constexpr Sint16 stick_y = -22528;
+  machine.pad.axis(0, stick_x);
+  machine.pad.axis(1, stick_y);
+
+  constexpr uint8_t stick_pdl_x = 150;
+  constexpr uint8_t stick_pdl_y = 40;
+  machine.pad.hat(SDL_HAT_CENTERED);
+  PadMachine::poll();
+  REQUIRE(pad_pread(0) == stick_pdl_x);
+  REQUIRE(pad_pread(1) == stick_pdl_y);
+
+  machine.pad.hat(SDL_HAT_LEFT);
+  PadMachine::poll();
+  CHECK(pad_pread(0) == 0);
+  CHECK(pad_pread(1) == stick_pdl_y);
+
+  machine.pad.hat(SDL_HAT_LEFT | SDL_HAT_RIGHT);
+  PadMachine::poll();
+  CHECK(pad_pread(0) == 0);
+  CHECK(pad_pread(1) == stick_pdl_y);
+
+  machine.pad.hat(SDL_HAT_UP);
+  PadMachine::poll();
+  CHECK(pad_pread(0) == stick_pdl_x);
+  CHECK(pad_pread(1) == 0);
+
+  machine.pad.hat(SDL_HAT_RIGHTDOWN);
+  PadMachine::poll();
+  CHECK(pad_pread(0) == 255);
+  CHECK(pad_pread(1) == 255);
+
+  machine.pad.hat(SDL_HAT_CENTERED);
+  PadMachine::poll();
+  CHECK(pad_pread(0) == stick_pdl_x);
+  CHECK(pad_pread(1) == stick_pdl_y);
+}
+
+// The second joystick's d-pad: paddles 2 and 3, without square_stick, and
+// joystick 0's paddles left alone.
+TEST_CASE("SDL2 Frontend Sends the Second Pad's D-Pad to Paddles 2 and 3") {
+  const PadMachine machine;
+  constexpr Sint16 stick_x = 5632;
+  constexpr Sint16 stick_y = -22528;
+  machine.pad2.axis(0, stick_x);
+  machine.pad2.axis(1, stick_y);
+
+  constexpr uint8_t stick_pdl_x = 150;
+  constexpr uint8_t stick_pdl_y = 40;
+  constexpr uint8_t pad_at_rest = 128;
+  machine.pad2.hat(SDL_HAT_CENTERED);
+  PadMachine::poll();
+  REQUIRE(pad_pread(2) == stick_pdl_x);
+  REQUIRE(pad_pread(3) == stick_pdl_y);
+  REQUIRE(pad_pread(0) == pad_at_rest);
+  REQUIRE(pad_pread(1) == pad_at_rest);
+
+  machine.pad2.hat(SDL_HAT_LEFT);
+  PadMachine::poll();
+  CHECK(pad_pread(2) == 0);
+  CHECK(pad_pread(3) == stick_pdl_y);
+  CHECK(pad_pread(0) == pad_at_rest);
+  CHECK(pad_pread(1) == pad_at_rest);
+
+  machine.pad2.hat(SDL_HAT_RIGHTDOWN);
+  PadMachine::poll();
+  CHECK(pad_pread(2) == 255);
+  CHECK(pad_pread(3) == 255);
+}
+#endif

@@ -440,7 +440,7 @@ static auto poll_gamepad(size_t joy_num, SDL_Joystick* joystick) -> void {
     square_stick(x, y);
   }
   joystick_hat_override(sdl_compat_get_joystick_hat(joystick, 0), pdl_min,
-                        pdl_max, &x, &y);
+                        pdl_max, x, y);
   send_axis(static_cast<uint8_t>(joy_num), 0, x);
   send_axis(static_cast<uint8_t>(joy_num), 1, y);
 }
