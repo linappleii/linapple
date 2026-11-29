@@ -80,16 +80,28 @@ bool use_window_surface = false;
 // draw_frame_window drew this frame into the window surface, not screen.
 bool frame_in_window_surface = false;
 // The next frame goes into screen, as without the window surface, so screen
-// holds the emulator's frame again (after the help screen drew over it).
+// holds the emulator's frame again and the whole window is shown (after the
+// help screen or the Disk Chooser drew over it, or the window changed).
 bool next_frame_to_screen = false;
 // The part of the window surface that frame changed; empty if none of it.
 SDL_Rect window_surface_dirty{};
 // Only the rows that changed are scaled into the window surface.
 ChangedRows window_surface_rows;
 
-}  // namespace
+// The window surface no longer holds what was last drawn there (screen was
+// cleared or drawn over, the window resized or exposed): the next frame goes
+// through screen and is shown whole, margins included.
+auto window_surface_invalidate() -> void {
+  next_frame_to_screen = true;
+  changed_rows_forget(&window_surface_rows);
+}
 
-namespace {
+// A new or destroyed window: nothing carries over from the last one.
+auto window_surface_reset() -> void {
+  frame_in_window_surface = false;
+  window_surface_dirty = SDL_Rect{};
+  window_surface_invalidate();
+}
 
 // The window surface to draw a frame into directly, if its pixels match
 // screen's (32-bit 0x00RRGGBB), else nullptr.
@@ -98,7 +110,8 @@ auto direct_window_surface() -> SDL_Surface* {
     return nullptr;
   }
   SDL_Surface* ws = SDL_GetWindowSurface(window.get());
-  if (ws == nullptr || ws->w != screen->w || ws->h != screen->h ||
+  if (ws == nullptr || ws->format == nullptr || ws->w != screen->w ||
+      ws->h != screen->h ||
       (ws->format->format != SDL_PIXELFORMAT_RGB888 &&
        ws->format->format != SDL_PIXELFORMAT_ARGB8888)) {
     return nullptr;
@@ -114,6 +127,7 @@ auto frame_clear_screen() -> void {
     return;
   }
   SDL_FillRect(screen.get(), nullptr, 0);
+  window_surface_invalidate();
 }
 
 namespace {
@@ -430,6 +444,9 @@ auto frame_refresh() -> void {
         window != nullptr ? SDL_GetWindowSurface(window.get()) : nullptr;
     if (ws != nullptr && screen != nullptr) {
       if (!frame_in_window_surface) {
+        // A copy, not a blend: screen is ARGB8888, and the emulator's frames
+        // reach it with alpha 0, which a blending blit would leave out.
+        SDL_SetSurfaceBlendMode(screen.get(), SDL_BLENDMODE_NONE);
         SDL_BlitSurface(screen.get(), nullptr, ws, nullptr);
         changed_rows_forget(&window_surface_rows);
         SDL_UpdateWindowSurface(window.get());
@@ -774,7 +791,6 @@ auto frame_show_help_screen(int width, int height) -> void {
 
   frame_clear_screen();
   video_set_frame_ready(true);
-  next_frame_to_screen = true;
   draw_frame_window();
 }
 
@@ -827,7 +843,7 @@ auto frame_on_resize(int width, int height) -> void {
       0, static_cast<int>(system_state.screen_width),
       static_cast<int>(system_state.screen_height), 32,
       SDL_PIXELFORMAT_ARGB8888));
-  changed_rows_forget(&window_surface_rows);
+  window_surface_invalidate();
 
   if (!use_window_surface) {
     texture.reset(SDL_CreateTexture(
@@ -868,6 +884,7 @@ auto frame_on_focus(bool gained) -> void {
 }
 
 auto frame_on_expose() -> void {
+  window_surface_invalidate();
   if ((system_state.mode != app_mode_logo) &&
       (system_state.mode != app_mode_debug)) {
     video_redraw_screen();
@@ -1121,6 +1138,7 @@ auto frame_picture_rect() -> MousePictureRect {
 
 auto frame_create_window() -> int {
   sdl_asset_load_icon();
+  window_surface_reset();
   is_fullscreen = false;
   if (!system_state.fullscreen) {
     windowed_width = system_state.screen_width;
@@ -1239,7 +1257,7 @@ auto frame_destroy_window() -> void {
   renderer.reset();
   window.reset();
   use_window_surface = false;
-  changed_rows_forget(&window_surface_rows);
+  window_surface_reset();
   sdl_asset_free_icon();
 }
 

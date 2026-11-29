@@ -746,7 +746,12 @@ auto frame_on_focus(bool gained) -> void {
   }
 }
 
-auto frame_on_expose() -> void { draw_apple_content(); }
+auto frame_on_expose() -> void {
+  // The window lost what was on it: the next frame is shown whole, not only
+  // the rows that changed.
+  screen_holds_frame = false;
+  draw_apple_content();
+}
 
 namespace {
 

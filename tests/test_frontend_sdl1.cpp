@@ -86,6 +86,88 @@ TEST_CASE("SDL1 Frontend Initialization and Screen Scaling") {
   SDL_Quit();
 }
 
+namespace {
+
+// The dummy video driver, initialised for one case and quit however it ends.
+struct DummyVideo1 {
+  DummyVideo1() {
+    // SDL 1.2's SDL_putenv takes a non-const char* but doesn't write to it.
+    SDL_putenv(
+        const_cast<char*>(  // NOLINT(cppcoreguidelines-pro-type-const-cast)
+            "SDL_VIDEODRIVER=dummy"));
+    REQUIRE(SDL_Init(SDL_INIT_VIDEO) == 0);
+  }
+  ~DummyVideo1() { SDL_Quit(); }
+  DummyVideo1(const DummyVideo1&) = delete;
+  auto operator=(const DummyVideo1&) -> DummyVideo1& = delete;
+  DummyVideo1(DummyVideo1&&) = delete;
+  auto operator=(DummyVideo1&&) -> DummyVideo1& = delete;
+};
+
+// The frontend's assets, loaded for one case and released however it ends.
+struct Assets1 {
+  Assets1() { REQUIRE(asset_init()); }
+  ~Assets1() { asset_quit(); }
+  Assets1(const Assets1&) = delete;
+  auto operator=(const Assets1&) -> Assets1& = delete;
+  Assets1(Assets1&&) = delete;
+  auto operator=(Assets1&&) -> Assets1& = delete;
+};
+
+// A 2x window, destroyed however the case ends.
+struct Window1 {
+  Window1() {
+    system_state.screen_width = 1120;
+    system_state.screen_height = 768;
+    system_state.mode = app_mode_logo;
+    REQUIRE(frame_create_window() == 0);
+  }
+  ~Window1() { frame_destroy_window(); }
+  Window1(const Window1&) = delete;
+  auto operator=(const Window1&) -> Window1& = delete;
+  Window1(Window1&&) = delete;
+  auto operator=(Window1&&) -> Window1& = delete;
+};
+
+struct DummyWindow1 {
+  DummyVideo1 video;
+  Assets1 assets;
+  Window1 window;
+};
+
+}  // namespace
+
+// After an expose the window may have lost what was on it: the next frame is
+// shown whole, not only the rows that changed.
+TEST_CASE("SDL1 Frontend Shows the Whole Window After an Expose") {
+  const DummyWindow1 dw;
+  REQUIRE(screen != nullptr);
+  constexpr int marker_xy = 5;
+  constexpr uint32_t background = 0x00102030;
+  constexpr uint32_t marker = 0x00ABCDEF;
+  auto at = [](int x, int y) -> uint32_t* {
+    return reinterpret_cast<uint32_t*>(
+               static_cast<uint8_t*>(screen->pixels) +
+               (static_cast<ptrdiff_t>(y) * screen->pitch)) +
+           x;
+  };
+
+  uint32_t* output = video_get_output_buffer();
+  REQUIRE(output != nullptr);
+  const size_t pixels = static_cast<size_t>(SCREEN_WIDTH) * SCREEN_HEIGHT;
+  std::fill(output, output + pixels, background);
+  frame_ready = true;
+  draw_frame_window();
+  REQUIRE(*at(marker_xy, marker_xy) == background);
+
+  // Something else drew on the window (as when it was covered).
+  *at(marker_xy, marker_xy) = marker;
+  frame_on_expose();
+  frame_ready = true;
+  draw_frame_window();
+  CHECK(*at(marker_xy, marker_xy) == background);
+}
+
 // SDL 1.2 draws on the screen surface: after the first frame only the rows
 // that changed are scaled, copied and sent.
 TEST_CASE("SDL1 Frontend Draws Only Changed Rows") {
