@@ -1077,7 +1077,7 @@ auto set_fullscreen_mode() -> void {
     windowed_height = system_state.screen_height;
   }
   if (window != nullptr) {
-    SDL_SetWindowFullscreen(window.get(), SDL_WINDOW_FULLSCREEN);
+    SDL_SetWindowFullscreen(window.get(), SDL_WINDOW_FULLSCREEN_DESKTOP);
   }
   if (system_state.mode != app_mode_debug) {
     SDL_ShowCursor(SDL_DISABLE);
@@ -1147,7 +1147,7 @@ auto frame_create_window() -> int {
 
   Uint32 flags = 0;
   if (system_state.fullscreen) {
-    flags |= SDL_WINDOW_FULLSCREEN;
+    flags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
   }
 
   if (window == nullptr) {

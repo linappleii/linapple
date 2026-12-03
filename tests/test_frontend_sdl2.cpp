@@ -190,20 +190,12 @@ TEST_CASE("SDL2 Frontend Draws Only Changed Rows Into the Window Surface") {
 
 namespace {
 
-// SDL2's dummy window keeps its size in fullscreen: a 1280x720 TV, the
-// picture fitted between side margins.
+// On the dummy driver, desktop fullscreen either adopts the dummy display's
+// 1024x768 (top/bottom margins) or keeps the 1280x720 window size (side
+// margins), depending on SDL2 vs sdl2-compat.
 constexpr int tv_width = 1280;
 constexpr int tv_height = 720;
-constexpr int fullscreen_width = tv_width;
-constexpr int fullscreen_height = tv_height;
-constexpr int picture_x = 115;
-constexpr int picture_y = 0;
-constexpr int picture_w = 1050;
-constexpr int picture_h = 720;
-constexpr SDL_Point margin_a{57, 360};
-constexpr SDL_Point margin_b{1222, 360};
 constexpr uint32_t rgb_mask = 0x00FFFFFFU;
-constexpr SDL_Point picture_point{640, 360};
 
 // The dummy video driver, initialised for one case and quit however it ends.
 struct DummyVideo {
@@ -258,18 +250,39 @@ struct FullscreenWindowSurface {
   Assets assets;
   FullscreenWindow fullscreen;
   SDL_Surface* shown = nullptr;
+  int fullscreen_width = 0;
+  int fullscreen_height = 0;
+  SDL_Point margin_a{};
+  SDL_Point margin_b{};
+  SDL_Point picture_point{};
 
   FullscreenWindowSurface() {
+    SDL_GetWindowSize(window.get(), &fullscreen_width, &fullscreen_height);
     frame_on_resize(fullscreen_width, fullscreen_height);
     REQUIRE(renderer == nullptr);
     shown = SDL_GetWindowSurface(window.get());
     REQUIRE(shown != nullptr);
     REQUIRE(shown->w == screen->w);
     REQUIRE(shown->h == screen->h);
-    REQUIRE(new_rect.x == picture_x);
-    REQUIRE(new_rect.y == picture_y);
-    REQUIRE(new_rect.w == picture_w);
-    REQUIRE(new_rect.h == picture_h);
+    if (fullscreen_width == 1024 && fullscreen_height == 768) {
+      REQUIRE(new_rect.x == 0);
+      REQUIRE(new_rect.y == 33);
+      REQUIRE(new_rect.w == 1024);
+      REQUIRE(new_rect.h == 702);
+      margin_a = SDL_Point{512, 16};
+      margin_b = SDL_Point{512, 751};
+      picture_point = SDL_Point{512, 384};
+    } else {
+      REQUIRE(fullscreen_width == tv_width);
+      REQUIRE(fullscreen_height == tv_height);
+      REQUIRE(new_rect.x == 115);
+      REQUIRE(new_rect.y == 0);
+      REQUIRE(new_rect.w == 1050);
+      REQUIRE(new_rect.h == 720);
+      margin_a = SDL_Point{57, 360};
+      margin_b = SDL_Point{1222, 360};
+      picture_point = SDL_Point{640, 360};
+    }
   }
   ~FullscreenWindowSurface() = default;
   FullscreenWindowSurface(const FullscreenWindowSurface&) = delete;
@@ -306,9 +319,9 @@ constexpr uint32_t picture_colour = 0x00336699;
 
 // The Disk Chooser draws across the whole of screen, margins included, and
 // shows it; closing it clears screen. The next frame must clear the margins
-// on the window surface too, not only redraw the picture. In fullscreen
-// the dummy window keeps its 1280x720, and the picture (1050x720) sits
-// between side margins, as on a 1280x720 TV.
+// on the window surface too, not only redraw the picture. In desktop
+// fullscreen the dummy window takes 1024x768, and the picture (1024x702) sits
+// between top and bottom margins.
 TEST_CASE(
     "SDL2 Frontend Clears the Window Surface's Margins After the Disk "
     "Chooser") {
@@ -321,15 +334,15 @@ TEST_CASE(
   // What the Disk Chooser does: draw over all of screen and show it.
   SDL_FillRect(screen.get(), nullptr, white);
   frame_refresh();
-  REQUIRE(fws.pixel(margin_a) == white);
-  REQUIRE(fws.pixel(margin_b) == white);
+  REQUIRE(fws.pixel(fws.margin_a) == white);
+  REQUIRE(fws.pixel(fws.margin_b) == white);
 
   // Closing it clears screen; the next frame must clear the margins.
   frame_clear_screen();
   FullscreenWindowSurface::draw(picture_colour);
-  CHECK(fws.pixel(margin_a) == 0);
-  CHECK(fws.pixel(margin_b) == 0);
-  CHECK(fws.pixel(picture_point) == picture_colour);
+  CHECK(fws.pixel(fws.margin_a) == 0);
+  CHECK(fws.pixel(fws.margin_b) == 0);
+  CHECK(fws.pixel(fws.picture_point) == picture_colour);
 }
 
 // After an expose the window may have lost what was on it: the next frame is
@@ -341,12 +354,12 @@ TEST_CASE("SDL2 Frontend Shows the Whole Window After an Expose") {
   FullscreenWindowSurface::draw(picture_colour);
   FullscreenWindowSurface::draw(picture_colour);
   // Something else drew on the window (as when it was covered).
-  fws.set_pixel(margin_a, marker);
-  fws.set_pixel(picture_point, marker);
+  fws.set_pixel(fws.margin_a, marker);
+  fws.set_pixel(fws.picture_point, marker);
   frame_on_expose();
   FullscreenWindowSurface::draw(picture_colour);
-  CHECK(fws.pixel(margin_a) == 0);
-  CHECK(fws.pixel(picture_point) == picture_colour);
+  CHECK(fws.pixel(fws.margin_a) == 0);
+  CHECK(fws.pixel(fws.picture_point) == picture_colour);
 }
 
 // A resize gives screen and the window surface new pixels: the next frame is
@@ -357,14 +370,14 @@ TEST_CASE("SDL2 Frontend Shows the Whole Window After a Resize") {
 
   FullscreenWindowSurface::draw(picture_colour);
   FullscreenWindowSurface::draw(picture_colour);
-  fws.set_pixel(margin_a, marker);
-  fws.set_pixel(picture_point, marker);
-  frame_on_resize(fullscreen_width, fullscreen_height);
+  fws.set_pixel(fws.margin_a, marker);
+  fws.set_pixel(fws.picture_point, marker);
+  frame_on_resize(fws.fullscreen_width, fws.fullscreen_height);
   fws.shown = SDL_GetWindowSurface(window.get());
   REQUIRE(fws.shown != nullptr);
   FullscreenWindowSurface::draw(picture_colour);
-  CHECK(fws.pixel(margin_a) == 0);
-  CHECK(fws.pixel(picture_point) == picture_colour);
+  CHECK(fws.pixel(fws.margin_a) == 0);
+  CHECK(fws.pixel(fws.picture_point) == picture_colour);
 }
 
 TEST_CASE("SDL2 Frontend Fullscreen Toggle Preserves Scaled Dimensions") {
@@ -385,6 +398,8 @@ TEST_CASE("SDL2 Frontend Fullscreen Toggle Preserves Scaled Dimensions") {
 
   // 2. Toggle into fullscreen mode
   set_fullscreen_mode();
+  CHECK((SDL_GetWindowFlags(window.get()) & SDL_WINDOW_FULLSCREEN_DESKTOP) ==
+        SDL_WINDOW_FULLSCREEN_DESKTOP);
   // Simulate monitor resolution delivered via SDL resize event in fullscreen
   frame_on_resize(1920, 1080);
   CHECK(screen->w == 1920);
