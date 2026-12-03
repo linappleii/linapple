@@ -7,12 +7,14 @@
 #include <SDL3/SDL_keycode.h>
 #include <SDL3/SDL_mouse.h>
 #include <SDL3/SDL_pixels.h>
+#include <SDL3/SDL_rect.h>
 #include <SDL3/SDL_render.h>
 #include <SDL3/SDL_scancode.h>
 #include <SDL3/SDL_stdinc.h>
 #include <SDL3/SDL_surface.h>
 #include <SDL3/SDL_video.h>
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -137,10 +139,13 @@ TEST_CASE("SDL3 Frontend draw_frame_window Scaled Stretching") {
   frame_ready = true;
   draw_frame_window();
 
-  // Inspect scaled screen pixels (1120x768)
-  const auto* screen_pixels =
-      reinterpret_cast<const uint32_t*>(screen->pixels);
-  int pitch_pixels = screen->pitch / 4;
+  // Inspect the scaled pixels on show (1120x768): with a software renderer
+  // the frontend draws into the window surface and has no renderer.
+  SDL_Surface* shown =
+      renderer == nullptr ? SDL_GetWindowSurface(window.get()) : screen.get();
+  REQUIRE(shown != nullptr);
+  const auto* screen_pixels = reinterpret_cast<const uint32_t*>(shown->pixels);
+  int pitch_pixels = shown->pitch / 4;
 
   CHECK(screen_pixels[0] == 0x00FF0000);
   CHECK(screen_pixels[1119] == 0x0000FF00);
@@ -151,6 +156,251 @@ TEST_CASE("SDL3 Frontend draw_frame_window Scaled Stretching") {
   frame_destroy_window();
   asset_quit();
   SDL_Quit();
+}
+
+// With only a software renderer (the dummy driver's), frames go into the
+// window surface, and after the first one only the rows that changed.
+TEST_CASE("SDL3 Frontend Draws Only Changed Rows Into the Window Surface") {
+  SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+  REQUIRE(SDL_Init(SDL_INIT_VIDEO));
+  REQUIRE(asset_init());
+  system_state.screen_width = 1120;
+  system_state.screen_height = 768;
+  system_state.mode = app_mode_logo;
+  REQUIRE(frame_create_window() == 0);
+  REQUIRE(renderer == nullptr);
+  SDL_Surface* shown = SDL_GetWindowSurface(window.get());
+  REQUIRE(shown != nullptr);
+
+  // At 2x, source row 100 is window rows 200 and 201. The marker sits far
+  // from them, so only a full redraw would paint over it.
+  constexpr int width = 1120;
+  constexpr int height = 768;
+  constexpr int changed_row = 100;
+  constexpr int marker_xy = 5;
+  constexpr int probe_x = 10;
+  constexpr uint32_t background = 0x00102030;
+  constexpr uint32_t changed = 0x00FF0000;
+  constexpr uint32_t marker = 0x00ABCDEF;
+  auto pixel_at = [](const SDL_Surface* s, int x, int y) -> uint32_t {
+    const auto* row = reinterpret_cast<const uint32_t*>(
+        static_cast<const uint8_t*>(s->pixels) +
+        (static_cast<ptrdiff_t>(y) * s->pitch));
+    return row[x];
+  };
+
+  uint32_t* output = video_get_output_buffer();
+  REQUIRE(output != nullptr);
+  const size_t pixels = static_cast<size_t>(SCREEN_WIDTH) * SCREEN_HEIGHT;
+  std::fill(output, output + pixels, background);
+  // A new window's first frame goes through screen and the next is drawn
+  // whole; only after that are the rows narrowed to those that changed.
+  frame_ready = true;
+  draw_frame_window();
+  frame_ready = true;
+  draw_frame_window();
+  CHECK(pixel_at(shown, 0, 0) == background);
+  CHECK(pixel_at(shown, width - 1, height - 1) == background);
+
+  auto* marker_row = reinterpret_cast<uint32_t*>(
+      static_cast<uint8_t*>(shown->pixels) +
+      (static_cast<ptrdiff_t>(marker_xy) * shown->pitch));
+  marker_row[marker_xy] = marker;
+  std::fill(output + (static_cast<size_t>(changed_row) * SCREEN_WIDTH),
+            output + (static_cast<size_t>(changed_row + 1) * SCREEN_WIDTH),
+            changed);
+  frame_ready = true;
+  draw_frame_window();
+  CHECK(pixel_at(shown, probe_x, (2 * changed_row) - 1) == background);
+  CHECK(pixel_at(shown, probe_x, 2 * changed_row) == changed);
+  CHECK(pixel_at(shown, probe_x, (2 * changed_row) + 1) == changed);
+  CHECK(pixel_at(shown, probe_x, (2 * changed_row) + 2) == background);
+  CHECK(pixel_at(shown, marker_xy, marker_xy) == marker);
+
+  frame_destroy_window();
+  asset_quit();
+  SDL_Quit();
+}
+
+namespace {
+
+// SDL3's dummy window takes the dummy display's 1024x768 in fullscreen: the
+// picture fitted between margins above and below.
+constexpr int tv_width = 1280;
+constexpr int tv_height = 720;
+constexpr int fullscreen_width = 1024;
+constexpr int fullscreen_height = 768;
+constexpr int picture_x = 0;
+constexpr int picture_y = 33;
+constexpr int picture_w = 1024;
+constexpr int picture_h = 702;
+constexpr SDL_Point margin_a{512, 16};
+constexpr SDL_Point margin_b{512, 751};
+constexpr uint32_t rgb_mask = 0x00FFFFFFU;
+constexpr SDL_Point picture_point{512, 384};
+
+// The dummy video driver, initialised for one case and quit however it ends.
+struct DummyVideo {
+  DummyVideo() {
+    SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+    REQUIRE(SDL_Init(SDL_INIT_VIDEO));
+  }
+  ~DummyVideo() { SDL_Quit(); }
+  DummyVideo(const DummyVideo&) = delete;
+  auto operator=(const DummyVideo&) -> DummyVideo& = delete;
+  DummyVideo(DummyVideo&&) = delete;
+  auto operator=(DummyVideo&&) -> DummyVideo& = delete;
+};
+
+// The frontend's assets, loaded for one case and released however it ends.
+struct Assets {
+  Assets() { REQUIRE(asset_init()); }
+  ~Assets() { asset_quit(); }
+  Assets(const Assets&) = delete;
+  auto operator=(const Assets&) -> Assets& = delete;
+  Assets(Assets&&) = delete;
+  auto operator=(Assets&&) -> Assets& = delete;
+};
+
+// The frontend's window, in fullscreen, put back and destroyed however the
+// case ends.
+struct FullscreenWindow {
+  FullscreenWindow() {
+    system_state.screen_width = tv_width;
+    system_state.screen_height = tv_height;
+    system_state.mode = app_mode_logo;
+    REQUIRE(frame_create_window() == 0);
+    set_fullscreen_mode();
+  }
+  ~FullscreenWindow() {
+    set_normal_mode();
+    frame_destroy_window();
+  }
+  FullscreenWindow(const FullscreenWindow&) = delete;
+  auto operator=(const FullscreenWindow&) -> FullscreenWindow& = delete;
+  FullscreenWindow(FullscreenWindow&&) = delete;
+  auto operator=(FullscreenWindow&&) -> FullscreenWindow& = delete;
+};
+
+// A fullscreen window on the dummy driver, drawn through the window surface
+// (the software renderer).
+struct FullscreenWindowSurface {
+  DummyVideo video;
+  Assets assets;
+  FullscreenWindow fullscreen;
+  SDL_Surface* shown = nullptr;
+
+  FullscreenWindowSurface() {
+    int w = 0;
+    int h = 0;
+    SDL_GetWindowSizeInPixels(window.get(), &w, &h);
+    REQUIRE(w == fullscreen_width);
+    REQUIRE(h == fullscreen_height);
+    frame_on_resize(w, h);
+    REQUIRE(renderer == nullptr);
+    shown = SDL_GetWindowSurface(window.get());
+    REQUIRE(shown != nullptr);
+    REQUIRE(shown->w == screen->w);
+    REQUIRE(shown->h == screen->h);
+    REQUIRE(new_rect.x == picture_x);
+    REQUIRE(new_rect.y == picture_y);
+    REQUIRE(new_rect.w == picture_w);
+    REQUIRE(new_rect.h == picture_h);
+  }
+  ~FullscreenWindowSurface() = default;
+  FullscreenWindowSurface(const FullscreenWindowSurface&) = delete;
+  auto operator=(const FullscreenWindowSurface&)
+      -> FullscreenWindowSurface& = delete;
+  FullscreenWindowSurface(FullscreenWindowSurface&&) = delete;
+  auto operator=(FullscreenWindowSurface&&)
+      -> FullscreenWindowSurface& = delete;
+
+  // One emulator frame of a single colour, drawn.
+  static auto draw(uint32_t colour) -> void {
+    uint32_t* output = video_get_output_buffer();
+    REQUIRE(output != nullptr);
+    const size_t pixels = static_cast<size_t>(SCREEN_WIDTH) * SCREEN_HEIGHT;
+    std::fill(output, output + pixels, colour);
+    frame_ready = true;
+    draw_frame_window();
+  }
+  auto at(SDL_Point p) const -> uint32_t* {
+    return reinterpret_cast<uint32_t*>(
+               static_cast<uint8_t*>(shown->pixels) +
+               (static_cast<ptrdiff_t>(p.y) * shown->pitch)) +
+           p.x;
+  }
+  auto pixel(SDL_Point p) const -> uint32_t { return *at(p) & rgb_mask; }
+  auto set_pixel(SDL_Point p, uint32_t colour) const -> void {
+    *at(p) = colour;
+  }
+};
+
+constexpr uint32_t picture_colour = 0x00336699;
+
+}  // namespace
+
+// The Disk Chooser draws across the whole of screen, margins included, and
+// shows it; closing it clears screen. The next frame must clear the margins
+// on the window surface too, not only redraw the picture. In fullscreen
+// the dummy window takes the dummy display's 1024x768, and the picture
+// (1024x702) sits between margins above and below.
+TEST_CASE(
+    "SDL3 Frontend Clears the Window Surface's Margins After the Disk "
+    "Chooser") {
+  const FullscreenWindowSurface fws;
+  constexpr uint32_t white = 0x00FFFFFF;
+
+  FullscreenWindowSurface::draw(picture_colour);
+  FullscreenWindowSurface::draw(picture_colour);
+
+  // What the Disk Chooser does: draw over all of screen and show it.
+  SDL_FillSurfaceRect(screen.get(), nullptr, white);
+  frame_refresh();
+  REQUIRE(fws.pixel(margin_a) == white);
+  REQUIRE(fws.pixel(margin_b) == white);
+
+  // Closing it clears screen; the next frame must clear the margins.
+  frame_clear_screen();
+  FullscreenWindowSurface::draw(picture_colour);
+  CHECK(fws.pixel(margin_a) == 0);
+  CHECK(fws.pixel(margin_b) == 0);
+  CHECK(fws.pixel(picture_point) == picture_colour);
+}
+
+// After an expose the window may have lost what was on it: the next frame is
+// shown whole, margins included, not only the rows that changed.
+TEST_CASE("SDL3 Frontend Shows the Whole Window After an Expose") {
+  const FullscreenWindowSurface fws;
+  constexpr uint32_t marker = 0x00ABCDEF;
+
+  FullscreenWindowSurface::draw(picture_colour);
+  FullscreenWindowSurface::draw(picture_colour);
+  // Something else drew on the window (as when it was covered).
+  fws.set_pixel(margin_a, marker);
+  fws.set_pixel(picture_point, marker);
+  frame_on_expose();
+  FullscreenWindowSurface::draw(picture_colour);
+  CHECK(fws.pixel(margin_a) == 0);
+  CHECK(fws.pixel(picture_point) == picture_colour);
+}
+
+// A resize gives screen and the window surface new pixels: the next frame is
+// shown whole, margins included, not only the rows that changed.
+TEST_CASE("SDL3 Frontend Shows the Whole Window After a Resize") {
+  FullscreenWindowSurface fws;
+  constexpr uint32_t marker = 0x00ABCDEF;
+
+  FullscreenWindowSurface::draw(picture_colour);
+  FullscreenWindowSurface::draw(picture_colour);
+  fws.set_pixel(margin_a, marker);
+  fws.set_pixel(picture_point, marker);
+  frame_on_resize(fullscreen_width, fullscreen_height);
+  fws.shown = SDL_GetWindowSurface(window.get());
+  REQUIRE(fws.shown != nullptr);
+  FullscreenWindowSurface::draw(picture_colour);
+  CHECK(fws.pixel(margin_a) == 0);
+  CHECK(fws.pixel(picture_point) == picture_colour);
 }
 
 TEST_CASE("SDL3 Frontend Fullscreen Toggle Preserves Scaled Dimensions") {
@@ -1667,8 +1917,12 @@ TEST_CASE("SDL3 Frontend Screenshot and Mode Transitions") {
   system_state.mode = app_mode_running;
   frame_ready = true;
   draw_frame_window();
-  const auto* screen_pixels =
-      reinterpret_cast<const uint32_t*>(screen->pixels);
+  // With a software renderer the frontend draws into the window surface and
+  // has no renderer.
+  SDL_Surface* shown =
+      renderer == nullptr ? SDL_GetWindowSurface(window.get()) : screen.get();
+  REQUIRE(shown != nullptr);
+  const auto* screen_pixels = reinterpret_cast<const uint32_t*>(shown->pixels);
   CHECK(screen_pixels[0] == 0x00FF0000);
 
   frame_destroy_window();
