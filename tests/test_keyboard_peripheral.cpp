@@ -1739,3 +1739,59 @@ TEST_CASE(
   CHECK(keyboard_data() == (0x5A | strobe_bit));
   CHECK_FALSE(any_key_down());
 }
+
+TEST_CASE(
+    "Keyboard: keyboard_query_any_key_down reports held matrix keys without "
+    "clearing the strobe") {
+  BenchHost bench;
+  void* card = bench.create();
+  REQUIRE(card != nullptr);
+
+  size_t size = 0;
+  CHECK(keyboard_card()->query(nullptr, keyboard_query_any_key_down, nullptr,
+                               &size) == peripheral_error);
+  CHECK(keyboard_card()->query(card, keyboard_query_any_key_down, nullptr,
+                               nullptr) == peripheral_error);
+
+  // Sizing probe returns sizeof(uint8_t).
+  CHECK(keyboard_card()->query(card, keyboard_query_any_key_down, nullptr,
+                               &size) == peripheral_ok);
+  CHECK(size == sizeof(uint8_t));
+
+  uint8_t held = 0xFF;
+  size = 0;
+  CHECK(keyboard_card()->query(card, keyboard_query_any_key_down, &held,
+                               &size) == peripheral_error);
+  CHECK(size == sizeof(uint8_t));
+
+  size = sizeof(held);
+  CHECK(keyboard_card()->query(card, keyboard_query_any_key_down, &held,
+                               &size) == peripheral_ok);
+  CHECK(held == 0);
+
+  const KeyboardKeyEvent down_ev = {1, 'A', 1, {0, 0, 0, 0, 0, 0}};
+  REQUIRE(bench.command(keyboard_cmd_key, &down_ev, sizeof(down_ev)) ==
+          peripheral_ok);
+  size = sizeof(held);
+  CHECK(keyboard_card()->query(card, keyboard_query_any_key_down, &held,
+                               &size) == peripheral_ok);
+  CHECK(held == 1);
+  // Querying must not disturb the keyboard strobe.
+  CHECK((bench.read(0xC000) & strobe_bit) != 0);
+
+  const KeyboardKeyEvent up_ev = {1, 'A', 0, {0, 0, 0, 0, 0, 0}};
+  REQUIRE(bench.command(keyboard_cmd_key, &up_ev, sizeof(up_ev)) ==
+          peripheral_ok);
+  size = sizeof(held);
+  CHECK(keyboard_card()->query(card, keyboard_query_any_key_down, &held,
+                               &size) == peripheral_ok);
+  CHECK(held == 0);
+
+  REQUIRE(bench.command(keyboard_cmd_key, &down_ev, sizeof(down_ev)) ==
+          peripheral_ok);
+  REQUIRE(bench.command(keyboard_cmd_release_all, nullptr, 0) == peripheral_ok);
+  size = sizeof(held);
+  CHECK(keyboard_card()->query(card, keyboard_query_any_key_down, &held,
+                               &size) == peripheral_ok);
+  CHECK(held == 0);
+}

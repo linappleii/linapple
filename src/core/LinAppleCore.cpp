@@ -4,9 +4,9 @@
 #include <strings.h>
 
 #include <algorithm>
-
 #include <chrono>
 #include <cinttypes>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -91,8 +91,20 @@ bool was_turbo = false;
 bool user_turbo = false;
 bool disk_turbo_enabled = true;
 
+auto any_key_held() -> bool {
+  uint8_t held = 0;
+  size_t size = sizeof(held);
+  if (peripheral_query_by_id(0, "linapple.keyboard",
+                             keyboard_query_any_key_down, &held,
+                             &size) != peripheral_ok) {
+    return false;
+  }
+  return held != 0;
+}
+
+// Pause disk turbo while a key is held so bursts don't trip //e auto-repeat.
 auto is_disk_turbo() -> bool {
-  return disk_turbo_enabled && peripheral_is_any_active();
+  return disk_turbo_enabled && peripheral_is_any_active() && !any_key_held();
 }
 
 auto is_user_turbo() -> bool {
@@ -435,7 +447,11 @@ static auto run_frame_cycles(uint32_t cycles) -> uint32_t {
   uint32_t executed = 0;
   for (int i = 0; i < full_speed_disk_iterations; ++i) {
     executed += internal_run_cycles(cycles);
-    if (disk_turbo && !peripheral_is_any_active()) {
+    if (disk_turbo && (!peripheral_is_any_active() || any_key_held())) {
+      if (any_key_held() && !is_user_turbo()) {
+        full_speed = false;
+        was_turbo = false;
+      }
       break;
     }
   }
