@@ -30,6 +30,12 @@ typedef enum {
   keyboard_cmd_rept = PERIPHERAL_SUBSYSTEM_KEYBOARD | 0x000B,
 } KeyboardCmd;
 
+typedef enum {
+  /* Whether any matrix key is currently held down (0=no, 1=yes).
+   * data: uint8_t */
+  keyboard_query_any_key_down = PERIPHERAL_SUBSYSTEM_KEYBOARD | 0x0003,
+} KeyboardQuery;
+
 /* host_key is the host's identity for the key, so a release pairs with its
  * press whatever the modifiers did in between; the card never interprets it.
  * An apple_code above 127 is refused. */
