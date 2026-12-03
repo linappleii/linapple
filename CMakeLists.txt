@@ -803,6 +803,11 @@ if(BUILD_TESTING)
     target_include_directories(test-app-config PRIVATE src src/core tests ${DOCTEST_INCLUDE_DIR})
     add_test(NAME AppConfig COMMAND test-app-config)
 
+    add_executable(test-joystick-hat tests/test_joystick_hat.cpp)
+    target_include_directories(test-joystick-hat PRIVATE src ${DOCTEST_INCLUDE_DIR})
+    add_test(NAME test-joystick-hat COMMAND test-joystick-hat)
+    set_tests_properties(test-joystick-hat PROPERTIES TIMEOUT 5)
+
     add_executable(test-app-args tests/test_app_args.cpp src/frontends/common/AppArgs.cpp src/core/Registry.cpp src/core/Log.cpp)
     target_include_directories(test-app-args PRIVATE src src/core tests ${DOCTEST_INCLUDE_DIR})
     add_test(NAME AppArgs COMMAND test-app-args)

@@ -39,6 +39,7 @@
 #include "frontends/common/sdl/MouseInput.h"
 #include "frontends/sdl1/DiskChoose.h"
 #include "frontends/sdl1/Frame.h"
+#include "frontends/sdl1/SdlBackend.h"
 #include "test_fixtures.h"
 #include "test_fixtures_core.h"
 
@@ -1646,4 +1647,9 @@ TEST_CASE("SDL1 Frontend Direct 16-bit RGB565 draw_frame_window") {
   frame_destroy_window();
   asset_quit();
   SDL_Quit();
+}
+
+// SDL 1.2 has no virtual joysticks; with no pad, the d-pad reads as centred.
+TEST_CASE("SDL1 Frontend Reads No Pad's D-Pad as Centred") {
+  CHECK(sdl_compat_get_joystick_hat(nullptr, 0) == 0);
 }
