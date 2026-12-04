@@ -217,7 +217,6 @@ find_package(PkgConfig REQUIRED)
 
 if(FRONTEND_LOWER STREQUAL "all")
     find_package(SDL3 REQUIRED)
-    find_package(SDL3_image REQUIRED)
     find_package(SDL2 REQUIRED)
     find_package(SDL REQUIRED)
     find_package(SDL_image REQUIRED)
@@ -225,7 +224,6 @@ if(FRONTEND_LOWER STREQUAL "all")
     pkg_check_modules(ALSA alsa)
 elseif(FRONTEND_LOWER STREQUAL "sdl3")
     find_package(SDL3 REQUIRED)
-    find_package(SDL3_image REQUIRED)
 elseif(FRONTEND_LOWER STREQUAL "sdl3-imgui")
     find_package(SDL3 REQUIRED)
     set(SDL3_IMGUI_LIBS "")
@@ -424,6 +422,7 @@ set(SOURCES_CORE
     src/frontends/common/SaveStateManager.cpp
     src/frontends/common/VideoSurface.cpp
     src/frontends/common/VideoStretch.cpp
+    src/frontends/common/ChangedRows.cpp
     src/frontends/common/SuperSerialFrontend.cpp
     src/frontends/common/PrinterFrontend.cpp
     src/frontends/common/HostSink.cpp
@@ -768,7 +767,6 @@ function(add_linapple_executable TARGET_NAME FE_NAME FE_SOURCES DBG_SOURCES EXTR
     target_compile_definitions(${TARGET_NAME} PRIVATE
         ASSET_DIR="${CMAKE_INSTALL_FULL_DATADIR}/linapple"
         SYSCONF_DIR="${CMAKE_INSTALL_FULL_SYSCONFDIR}/linapple"
-        SOURCE_RES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/res"
         LINAPPLE_FRONTEND_NAME="${FE_NAME}"
         ${PERIPHERAL_DEFINITIONS}
         ${EXTRA_DEFS}
@@ -786,13 +784,13 @@ if(ALSA_FOUND)
 endif()
 
 if(FRONTEND_LOWER STREQUAL "all")
-    add_linapple_executable(linapple-sdl3 "sdl3" "${SOURCES_FE_SDL3}" "${SOURCES_DBG_FULL}" "SDL3::SDL3;SDL3_image::SDL3_image;${FTP_LIBRARIES}" "" "")
+    add_linapple_executable(linapple-sdl3 "sdl3" "${SOURCES_FE_SDL3}" "${SOURCES_DBG_FULL}" "SDL3::SDL3;${FTP_LIBRARIES}" "" "")
     add_linapple_executable(linapple-sdl2 "sdl2" "${SOURCES_FE_SDL2}" "${SOURCES_DBG_FULL}" "SDL2::SDL2;${FTP_LIBRARIES}" "" "")
     add_linapple_executable(linapple-sdl1 "sdl1" "${SOURCES_FE_SDL1}" "${SOURCES_DBG_FULL}" "${SDL_LIBRARY};${SDL_IMAGE_LIBRARIES};${FTP_LIBRARIES}" "${SDL_INCLUDE_DIR}" "")
     add_linapple_executable(linapple-headless "headless" "${SOURCES_FE_HEADLESS}" "${SOURCES_DBG_STUBS}" "" "" "-DHEADLESS")
     add_linapple_executable(linapple-tui "tui" "${SOURCES_FE_TUI}" "${SOURCES_DBG_FULL}" "${PULSE_SIMPLE_LIBRARIES};${ALSA_LIBRARIES}" "" "${TUI_EXTRA_DEFS}")
 elseif(FRONTEND_LOWER STREQUAL "sdl3")
-    add_linapple_executable(linapple "sdl3" "${SOURCES_FE_SDL3}" "${SOURCES_DBG}" "SDL3::SDL3;SDL3_image::SDL3_image;${FTP_LIBRARIES}" "" "")
+    add_linapple_executable(linapple "sdl3" "${SOURCES_FE_SDL3}" "${SOURCES_DBG}" "SDL3::SDL3;${FTP_LIBRARIES}" "" "")
 elseif(FRONTEND_LOWER STREQUAL "sdl3-imgui")
     add_linapple_executable(linapple "sdl3-imgui" "${SOURCES_FE_SDL3_IMGUI}" "${SOURCES_DBG}" "SDL3::SDL3;${SDL3_IMGUI_LIBS};${FTP_LIBRARIES}" "" "")
 elseif(FRONTEND_LOWER STREQUAL "sdl2")
@@ -804,6 +802,17 @@ elseif(FRONTEND_LOWER STREQUAL "headless")
 elseif(FRONTEND_LOWER STREQUAL "tui")
     add_linapple_executable(linapple "tui" "${SOURCES_FE_TUI}" "${SOURCES_DBG}" "${PULSE_SIMPLE_LIBRARIES};${ALSA_LIBRARIES}" "" "${TUI_EXTRA_DEFS}")
 endif()
+
+# Stage runtime assets into the build tree so running from any build directory
+# (nested or out-of-tree) resolves them via exec_dir/res/ without embedding
+# source tree paths in the executable.
+foreach(RUNTIME_ASSET Master.dsk icon.bmp linapple.conf)
+    configure_file(
+        "${RES_DIR}/${RUNTIME_ASSET}"
+        "${CMAKE_CURRENT_BINARY_DIR}/res/${RUNTIME_ASSET}"
+        COPYONLY
+    )
+endforeach()
 
 # --- Installation ---
 if(PERIPHERAL_MODULES)
@@ -863,9 +872,18 @@ if(BUILD_TESTING)
     target_include_directories(test-app-config PRIVATE src src/core tests ${DOCTEST_INCLUDE_DIR})
     add_test(NAME AppConfig COMMAND test-app-config)
 
+    add_executable(test-joystick-hat tests/test_joystick_hat.cpp)
+    target_include_directories(test-joystick-hat PRIVATE src ${DOCTEST_INCLUDE_DIR})
+    add_test(NAME test-joystick-hat COMMAND test-joystick-hat)
+    set_tests_properties(test-joystick-hat PROPERTIES TIMEOUT 5)
+
     add_executable(test-app-args tests/test_app_args.cpp src/frontends/common/AppArgs.cpp src/core/Registry.cpp src/core/Log.cpp)
     target_include_directories(test-app-args PRIVATE src src/core tests ${DOCTEST_INCLUDE_DIR})
     add_test(NAME AppArgs COMMAND test-app-args)
+
+    add_executable(test-changed-rows tests/test_changed_rows.cpp src/frontends/common/ChangedRows.cpp src/frontends/common/VideoStretch.cpp src/frontends/common/VideoSurface.cpp)
+    target_include_directories(test-changed-rows PRIVATE src tests ${DOCTEST_INCLUDE_DIR})
+    add_test(NAME test-changed-rows COMMAND test-changed-rows)
 
     add_executable(test-fixtures tests/test_fixtures.cpp)
     target_include_directories(test-fixtures PRIVATE tests ${DOCTEST_INCLUDE_DIR})
@@ -1180,6 +1198,10 @@ done
 
     add_executable(test-util-path tests/test_util_path.cpp)
     target_include_directories(test-util-path PRIVATE src src/core ${DOCTEST_INCLUDE_DIR})
+    target_compile_definitions(test-util-path PRIVATE
+        ASSET_DIR="/opt/linapple-test-assets"
+        SYSCONF_DIR="/etc/linapple-test-conf"
+    )
     add_test(NAME test-util-path COMMAND test-util-path)
 
     add_executable(test-util-text tests/test_util_text.cpp)
@@ -1493,7 +1515,7 @@ EOF
         add_dependencies(test-frontend-sdl3 generate_xpms generate_embedded_roms)
         target_include_directories(test-frontend-sdl3 PRIVATE ${LINAPPLE_INCLUDES} ${DOCTEST_INCLUDE_DIR} tests src "${CMAKE_CURRENT_SOURCE_DIR}/src/frontends/sdl3")
         target_compile_definitions(test-frontend-sdl3 PRIVATE ${PERIPHERAL_DEFINITIONS} ENABLE_RIFF TEST_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures" SOURCE_RES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/res")
-        target_link_libraries(test-frontend-sdl3 PRIVATE SDL3::SDL3 SDL3_image::SDL3_image ${FTP_LIBRARIES} ${COMMON_LIBS} ${MEDIA_TARGETS})
+        target_link_libraries(test-frontend-sdl3 PRIVATE SDL3::SDL3 ${FTP_LIBRARIES} ${COMMON_LIBS} ${MEDIA_TARGETS})
         add_test(NAME test-frontend-sdl3 COMMAND test-frontend-sdl3)
         linapple_test_home(test-frontend-sdl3 frontend-sdl3)
         if(ENABLE_PERIPHERAL_MOUSE)

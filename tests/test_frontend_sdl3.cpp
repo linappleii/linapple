@@ -1,21 +1,27 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
+#include <SDL3/SDL_error.h>
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_hints.h>
 #include <SDL3/SDL_init.h>
+#include <SDL3/SDL_joystick.h>
 #include <SDL3/SDL_keyboard.h>
 #include <SDL3/SDL_keycode.h>
 #include <SDL3/SDL_mouse.h>
 #include <SDL3/SDL_pixels.h>
+#include <SDL3/SDL_rect.h>
 #include <SDL3/SDL_render.h>
 #include <SDL3/SDL_scancode.h>
 #include <SDL3/SDL_stdinc.h>
 #include <SDL3/SDL_surface.h>
+#include <SDL3/SDL_timer.h>
 #include <SDL3/SDL_video.h>
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -42,6 +48,8 @@
 #include "frontends/common/sdl/MouseInput.h"
 #include "frontends/sdl3/DiskChoose.h"
 #include "frontends/sdl3/Frame.h"
+#include "frontends/sdl3/SdlBackend.h"
+#include "frontends/sdl3/SdlPtr.h"
 #include "test_fixtures.h"
 #include "test_fixtures_core.h"
 
@@ -137,10 +145,13 @@ TEST_CASE("SDL3 Frontend draw_frame_window Scaled Stretching") {
   frame_ready = true;
   draw_frame_window();
 
-  // Inspect scaled screen pixels (1120x768)
-  const auto* screen_pixels =
-      reinterpret_cast<const uint32_t*>(screen->pixels);
-  int pitch_pixels = screen->pitch / 4;
+  // Inspect the scaled pixels on show (1120x768): with a software renderer
+  // the frontend draws into the window surface and has no renderer.
+  SDL_Surface* shown =
+      renderer == nullptr ? SDL_GetWindowSurface(window.get()) : screen.get();
+  REQUIRE(shown != nullptr);
+  const auto* screen_pixels = reinterpret_cast<const uint32_t*>(shown->pixels);
+  int pitch_pixels = shown->pitch / 4;
 
   CHECK(screen_pixels[0] == 0x00FF0000);
   CHECK(screen_pixels[1119] == 0x0000FF00);
@@ -151,6 +162,251 @@ TEST_CASE("SDL3 Frontend draw_frame_window Scaled Stretching") {
   frame_destroy_window();
   asset_quit();
   SDL_Quit();
+}
+
+// With only a software renderer (the dummy driver's), frames go into the
+// window surface, and after the first one only the rows that changed.
+TEST_CASE("SDL3 Frontend Draws Only Changed Rows Into the Window Surface") {
+  SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+  REQUIRE(SDL_Init(SDL_INIT_VIDEO));
+  REQUIRE(asset_init());
+  system_state.screen_width = 1120;
+  system_state.screen_height = 768;
+  system_state.mode = app_mode_logo;
+  REQUIRE(frame_create_window() == 0);
+  REQUIRE(renderer == nullptr);
+  SDL_Surface* shown = SDL_GetWindowSurface(window.get());
+  REQUIRE(shown != nullptr);
+
+  // At 2x, source row 100 is window rows 200 and 201. The marker sits far
+  // from them, so only a full redraw would paint over it.
+  constexpr int width = 1120;
+  constexpr int height = 768;
+  constexpr int changed_row = 100;
+  constexpr int marker_xy = 5;
+  constexpr int probe_x = 10;
+  constexpr uint32_t background = 0x00102030;
+  constexpr uint32_t changed = 0x00FF0000;
+  constexpr uint32_t marker = 0x00ABCDEF;
+  auto pixel_at = [](const SDL_Surface* s, int x, int y) -> uint32_t {
+    const auto* row = reinterpret_cast<const uint32_t*>(
+        static_cast<const uint8_t*>(s->pixels) +
+        (static_cast<ptrdiff_t>(y) * s->pitch));
+    return row[x];
+  };
+
+  uint32_t* output = video_get_output_buffer();
+  REQUIRE(output != nullptr);
+  const size_t pixels = static_cast<size_t>(SCREEN_WIDTH) * SCREEN_HEIGHT;
+  std::fill(output, output + pixels, background);
+  // A new window's first frame goes through screen and the next is drawn
+  // whole; only after that are the rows narrowed to those that changed.
+  frame_ready = true;
+  draw_frame_window();
+  frame_ready = true;
+  draw_frame_window();
+  CHECK(pixel_at(shown, 0, 0) == background);
+  CHECK(pixel_at(shown, width - 1, height - 1) == background);
+
+  auto* marker_row = reinterpret_cast<uint32_t*>(
+      static_cast<uint8_t*>(shown->pixels) +
+      (static_cast<ptrdiff_t>(marker_xy) * shown->pitch));
+  marker_row[marker_xy] = marker;
+  std::fill(output + (static_cast<size_t>(changed_row) * SCREEN_WIDTH),
+            output + (static_cast<size_t>(changed_row + 1) * SCREEN_WIDTH),
+            changed);
+  frame_ready = true;
+  draw_frame_window();
+  CHECK(pixel_at(shown, probe_x, (2 * changed_row) - 1) == background);
+  CHECK(pixel_at(shown, probe_x, 2 * changed_row) == changed);
+  CHECK(pixel_at(shown, probe_x, (2 * changed_row) + 1) == changed);
+  CHECK(pixel_at(shown, probe_x, (2 * changed_row) + 2) == background);
+  CHECK(pixel_at(shown, marker_xy, marker_xy) == marker);
+
+  frame_destroy_window();
+  asset_quit();
+  SDL_Quit();
+}
+
+namespace {
+
+// SDL3's dummy window takes the dummy display's 1024x768 in fullscreen: the
+// picture fitted between margins above and below.
+constexpr int tv_width = 1280;
+constexpr int tv_height = 720;
+constexpr int fullscreen_width = 1024;
+constexpr int fullscreen_height = 768;
+constexpr int picture_x = 0;
+constexpr int picture_y = 33;
+constexpr int picture_w = 1024;
+constexpr int picture_h = 702;
+constexpr SDL_Point margin_a{512, 16};
+constexpr SDL_Point margin_b{512, 751};
+constexpr uint32_t rgb_mask = 0x00FFFFFFU;
+constexpr SDL_Point picture_point{512, 384};
+
+// The dummy video driver, initialised for one case and quit however it ends.
+struct DummyVideo {
+  DummyVideo() {
+    SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+    REQUIRE(SDL_Init(SDL_INIT_VIDEO));
+  }
+  ~DummyVideo() { SDL_Quit(); }
+  DummyVideo(const DummyVideo&) = delete;
+  auto operator=(const DummyVideo&) -> DummyVideo& = delete;
+  DummyVideo(DummyVideo&&) = delete;
+  auto operator=(DummyVideo&&) -> DummyVideo& = delete;
+};
+
+// The frontend's assets, loaded for one case and released however it ends.
+struct Assets {
+  Assets() { REQUIRE(asset_init()); }
+  ~Assets() { asset_quit(); }
+  Assets(const Assets&) = delete;
+  auto operator=(const Assets&) -> Assets& = delete;
+  Assets(Assets&&) = delete;
+  auto operator=(Assets&&) -> Assets& = delete;
+};
+
+// The frontend's window, in fullscreen, put back and destroyed however the
+// case ends.
+struct FullscreenWindow {
+  FullscreenWindow() {
+    system_state.screen_width = tv_width;
+    system_state.screen_height = tv_height;
+    system_state.mode = app_mode_logo;
+    REQUIRE(frame_create_window() == 0);
+    set_fullscreen_mode();
+  }
+  ~FullscreenWindow() {
+    set_normal_mode();
+    frame_destroy_window();
+  }
+  FullscreenWindow(const FullscreenWindow&) = delete;
+  auto operator=(const FullscreenWindow&) -> FullscreenWindow& = delete;
+  FullscreenWindow(FullscreenWindow&&) = delete;
+  auto operator=(FullscreenWindow&&) -> FullscreenWindow& = delete;
+};
+
+// A fullscreen window on the dummy driver, drawn through the window surface
+// (the software renderer).
+struct FullscreenWindowSurface {
+  DummyVideo video;
+  Assets assets;
+  FullscreenWindow fullscreen;
+  SDL_Surface* shown = nullptr;
+
+  FullscreenWindowSurface() {
+    int w = 0;
+    int h = 0;
+    SDL_GetWindowSizeInPixels(window.get(), &w, &h);
+    REQUIRE(w == fullscreen_width);
+    REQUIRE(h == fullscreen_height);
+    frame_on_resize(w, h);
+    REQUIRE(renderer == nullptr);
+    shown = SDL_GetWindowSurface(window.get());
+    REQUIRE(shown != nullptr);
+    REQUIRE(shown->w == screen->w);
+    REQUIRE(shown->h == screen->h);
+    REQUIRE(new_rect.x == picture_x);
+    REQUIRE(new_rect.y == picture_y);
+    REQUIRE(new_rect.w == picture_w);
+    REQUIRE(new_rect.h == picture_h);
+  }
+  ~FullscreenWindowSurface() = default;
+  FullscreenWindowSurface(const FullscreenWindowSurface&) = delete;
+  auto operator=(const FullscreenWindowSurface&)
+      -> FullscreenWindowSurface& = delete;
+  FullscreenWindowSurface(FullscreenWindowSurface&&) = delete;
+  auto operator=(FullscreenWindowSurface&&)
+      -> FullscreenWindowSurface& = delete;
+
+  // One emulator frame of a single colour, drawn.
+  static auto draw(uint32_t colour) -> void {
+    uint32_t* output = video_get_output_buffer();
+    REQUIRE(output != nullptr);
+    const size_t pixels = static_cast<size_t>(SCREEN_WIDTH) * SCREEN_HEIGHT;
+    std::fill(output, output + pixels, colour);
+    frame_ready = true;
+    draw_frame_window();
+  }
+  auto at(SDL_Point p) const -> uint32_t* {
+    return reinterpret_cast<uint32_t*>(
+               static_cast<uint8_t*>(shown->pixels) +
+               (static_cast<ptrdiff_t>(p.y) * shown->pitch)) +
+           p.x;
+  }
+  auto pixel(SDL_Point p) const -> uint32_t { return *at(p) & rgb_mask; }
+  auto set_pixel(SDL_Point p, uint32_t colour) const -> void {
+    *at(p) = colour;
+  }
+};
+
+constexpr uint32_t picture_colour = 0x00336699;
+
+}  // namespace
+
+// The Disk Chooser draws across the whole of screen, margins included, and
+// shows it; closing it clears screen. The next frame must clear the margins
+// on the window surface too, not only redraw the picture. In fullscreen
+// the dummy window takes the dummy display's 1024x768, and the picture
+// (1024x702) sits between margins above and below.
+TEST_CASE(
+    "SDL3 Frontend Clears the Window Surface's Margins After the Disk "
+    "Chooser") {
+  const FullscreenWindowSurface fws;
+  constexpr uint32_t white = 0x00FFFFFF;
+
+  FullscreenWindowSurface::draw(picture_colour);
+  FullscreenWindowSurface::draw(picture_colour);
+
+  // What the Disk Chooser does: draw over all of screen and show it.
+  SDL_FillSurfaceRect(screen.get(), nullptr, white);
+  frame_refresh();
+  REQUIRE(fws.pixel(margin_a) == white);
+  REQUIRE(fws.pixel(margin_b) == white);
+
+  // Closing it clears screen; the next frame must clear the margins.
+  frame_clear_screen();
+  FullscreenWindowSurface::draw(picture_colour);
+  CHECK(fws.pixel(margin_a) == 0);
+  CHECK(fws.pixel(margin_b) == 0);
+  CHECK(fws.pixel(picture_point) == picture_colour);
+}
+
+// After an expose the window may have lost what was on it: the next frame is
+// shown whole, margins included, not only the rows that changed.
+TEST_CASE("SDL3 Frontend Shows the Whole Window After an Expose") {
+  const FullscreenWindowSurface fws;
+  constexpr uint32_t marker = 0x00ABCDEF;
+
+  FullscreenWindowSurface::draw(picture_colour);
+  FullscreenWindowSurface::draw(picture_colour);
+  // Something else drew on the window (as when it was covered).
+  fws.set_pixel(margin_a, marker);
+  fws.set_pixel(picture_point, marker);
+  frame_on_expose();
+  FullscreenWindowSurface::draw(picture_colour);
+  CHECK(fws.pixel(margin_a) == 0);
+  CHECK(fws.pixel(picture_point) == picture_colour);
+}
+
+// A resize gives screen and the window surface new pixels: the next frame is
+// shown whole, margins included, not only the rows that changed.
+TEST_CASE("SDL3 Frontend Shows the Whole Window After a Resize") {
+  FullscreenWindowSurface fws;
+  constexpr uint32_t marker = 0x00ABCDEF;
+
+  FullscreenWindowSurface::draw(picture_colour);
+  FullscreenWindowSurface::draw(picture_colour);
+  fws.set_pixel(margin_a, marker);
+  fws.set_pixel(picture_point, marker);
+  frame_on_resize(fullscreen_width, fullscreen_height);
+  fws.shown = SDL_GetWindowSurface(window.get());
+  REQUIRE(fws.shown != nullptr);
+  FullscreenWindowSurface::draw(picture_colour);
+  CHECK(fws.pixel(margin_a) == 0);
+  CHECK(fws.pixel(picture_point) == picture_colour);
 }
 
 TEST_CASE("SDL3 Frontend Fullscreen Toggle Preserves Scaled Dimensions") {
@@ -1606,4 +1862,329 @@ TEST_CASE(
   CHECK(frame_status_led(lamp_harddisk) == lamp_base + harddisk_status_prot);
 }
 
+#endif
+
+namespace {
+
+struct ScopedCwd {
+  std::array<char, 4096> prev{};
+  bool valid = false;
+
+  explicit ScopedCwd(const std::string& target) {
+    if (getcwd(prev.data(), prev.size()) != nullptr) {
+      valid = (chdir(target.c_str()) == 0);
+    }
+  }
+  ~ScopedCwd() {
+    if (valid) {
+      (void)chdir(prev.data());
+    }
+  }
+  ScopedCwd(const ScopedCwd&) = delete;
+  auto operator=(const ScopedCwd&) -> ScopedCwd& = delete;
+};
+
+}  // namespace
+
+TEST_CASE("SDL3 Frontend Screenshot and Mode Transitions") {
+  SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+  REQUIRE(SDL_Init(SDL_INIT_VIDEO));
+  REQUIRE(asset_init());
+
+  const TestFixtures::ScopedTempDir temp_dir("linapple_sdl3_bmp_");
+  const ScopedCwd cwd(temp_dir.path());
+  REQUIRE(cwd.valid);
+
+  system_state.screen_width = 1120;
+  system_state.screen_height = 768;
+  system_state.mode = app_mode_running;
+  REQUIRE(frame_create_window() == 0);
+
+  uint32_t* output = video_get_output_buffer();
+  REQUIRE(output != nullptr);
+  output[0] = 0x00FF0000;
+  output[559] = 0x0000FF00;
+
+  frame_ready = true;
+  draw_frame_window();
+  frame_refresh();  // Repeated refresh without intervening draw_frame_window
+
+  // F8 screenshot saves a valid BMP in the ephemeral working directory.
+  process_button_click(btn_setup, 0);
+  SdlSurfacePtr loaded(SDL_LoadBMP("linapple      1.bmp"));
+  REQUIRE(loaded != nullptr);
+  CHECK(loaded->w == 1120);
+  CHECK(loaded->h == 768);
+
+  // Transition running -> debug -> running cleanly.
+  system_state.mode = app_mode_debug;
+  frame_ready = true;
+  draw_frame_window();
+  system_state.mode = app_mode_running;
+  frame_ready = true;
+  draw_frame_window();
+  // With a software renderer the frontend draws into the window surface and
+  // has no renderer.
+  SDL_Surface* shown =
+      renderer == nullptr ? SDL_GetWindowSurface(window.get()) : screen.get();
+  REQUIRE(shown != nullptr);
+  const auto* screen_pixels = reinterpret_cast<const uint32_t*>(shown->pixels);
+  CHECK(screen_pixels[0] == 0x00FF0000);
+
+  frame_destroy_window();
+  asset_quit();
+  SDL_Quit();
+}
+
+#ifdef ENABLE_PERIPHERAL_JOYSTICK
+namespace {
+
+// SDL initialised for one test case, and quit however the case ends.
+struct SdlSession {
+  explicit SdlSession(Uint32 flags) { REQUIRE(SDL_Init(flags)); }
+  ~SdlSession() { SDL_Quit(); }
+  SdlSession(const SdlSession&) = delete;
+  auto operator=(const SdlSession&) -> SdlSession& = delete;
+  SdlSession(SdlSession&&) = delete;
+  auto operator=(SdlSession&&) -> SdlSession& = delete;
+};
+
+// A virtual joystick (two axes, two buttons, hats as asked), attached for
+// one test case and detached however it ends.
+struct VirtualAttachment {
+  SDL_JoystickID id = 0;
+
+  explicit VirtualAttachment(int hats) {
+    SDL_VirtualJoystickDesc desc{};
+    SDL_INIT_INTERFACE(&desc);
+    desc.type = SDL_JOYSTICK_TYPE_GAMEPAD;
+    desc.naxes = 2;
+    desc.nbuttons = 2;
+    desc.nhats = static_cast<Uint16>(hats);
+    id = SDL_AttachVirtualJoystick(&desc);
+    REQUIRE(id != 0);
+  }
+  ~VirtualAttachment() { CHECK(SDL_DetachVirtualJoystick(id)); }
+  VirtualAttachment(const VirtualAttachment&) = delete;
+  auto operator=(const VirtualAttachment&) -> VirtualAttachment& = delete;
+  VirtualAttachment(VirtualAttachment&&) = delete;
+  auto operator=(VirtualAttachment&&) -> VirtualAttachment& = delete;
+};
+
+// A virtual pad, attached and opened, with its own handle for driving it;
+// closed and detached however the case ends.
+struct VirtualPad {
+  VirtualAttachment attachment;
+  SdlJoystickPtr handle;
+
+  explicit VirtualPad(int hats) : attachment(hats) {
+    handle.reset(SDL_OpenJoystick(attachment.id));
+    REQUIRE(handle != nullptr);
+  }
+  ~VirtualPad() = default;
+  VirtualPad(const VirtualPad&) = delete;
+  auto operator=(const VirtualPad&) -> VirtualPad& = delete;
+  VirtualPad(VirtualPad&&) = delete;
+  auto operator=(VirtualPad&&) -> VirtualPad& = delete;
+
+  auto axis(int n, Sint16 value) const -> void {
+    REQUIRE(SDL_SetJoystickVirtualAxis(handle.get(), n, value));
+  }
+  auto hat(Uint8 value) const -> void {
+    REQUIRE(SDL_SetJoystickVirtualHat(handle.get(), 0, value));
+  }
+};
+
+constexpr uint16_t pad_program_start = 0x0300;
+constexpr uint16_t pad_rom_pread = 0xFB1E;
+constexpr uint32_t pad_pread_cycle_cap = 10000;
+
+// LDA #$20; JSR $FCA8; LDX #paddle; JSR $FB1E; NOP: the Monitor's WAIT for
+// about 3,000 cycles first, so every paddle timer a previous read started
+// has run out (the longest pulse is 2,829), as a program reading both
+// paddles must; then its PREAD answers the paddle's position in Y.
+auto pad_pread(uint8_t paddle) -> uint8_t {
+  peripheral_manager_think(0);
+  const std::array<uint8_t, 11> caller = {0xA9,   0x20, 0x20, 0xA8, 0xFC, 0xA2,
+                                          paddle, 0x20, 0x1E, 0xFB, 0xEA};
+  constexpr uint16_t sentinel = pad_program_start + 10;
+  TestFixtures::ScopedCore::poke(pad_program_start, caller);
+  TestFixtures::enter_at({pad_program_start, 0, 0, 0});
+  TestFixtures::step_until_pc(pad_rom_pread, pad_pread_cycle_cap);
+  REQUIRE(cpu_get_registers()->pc == pad_rom_pread);
+  TestFixtures::step_until_pc(sentinel, pad_pread_cycle_cap);
+  REQUIRE(cpu_get_registers()->pc == sentinel);
+  return cpu_get_registers()->y;
+}
+
+// How many joysticks SDL sees: only the test's own virtual pads, or the
+// readings would depend on what is plugged into the machine.
+auto joystick_count() -> int {
+  int count = 0;
+  const std::unique_ptr<SDL_JoystickID, decltype(&SDL_free)> ids(
+      SDL_GetJoysticks(&count), &SDL_free);
+  return count;
+}
+
+// Joysticks 0 and 1 are the first and second SDL joysticks.
+auto pads_as_joysticks() -> TestFixtures::ScopedTestConfig::Description {
+  TestFixtures::ScopedTestConfig::Description description;
+  description.extras.push_back({"Configuration", "Joystick 0", "1"});
+  description.extras.push_back({"Configuration", "Joystick 0 Index", "0"});
+  description.extras.push_back({"Configuration", "Joystick 0 Axis 0", "0"});
+  description.extras.push_back({"Configuration", "Joystick 0 Axis 1", "1"});
+  description.extras.push_back({"Configuration", "Joystick 1", "1"});
+  description.extras.push_back({"Configuration", "Joystick 1 Index", "1"});
+  description.extras.push_back({"Configuration", "Joystick 1 Axis 0", "0"});
+  description.extras.push_back({"Configuration", "Joystick 1 Axis 1", "1"});
+  return description;
+}
+
+// The machine, SDL, two virtual pads with a d-pad each, and the joystick
+// frontend, in that order, torn down in reverse.
+
+struct PadMachine {
+  TestFixtures::ScopedTestConfig config;
+  TestFixtures::ScopedCore core;
+  SdlSession sdl;
+  VirtualPad pad;
+  VirtualPad pad2;
+
+  PadMachine()
+      : config(pads_as_joysticks()),
+        core(config),
+        sdl(SDL_INIT_VIDEO | SDL_INIT_JOYSTICK),
+        pad(1),
+        pad2(1) {
+    REQUIRE(joystick_count() == 2);
+    peripheral_manager_init();
+    linapple_register_peripherals();
+    linapple_reset_hard();
+    joy_frontend_initialize();
+  }
+  ~PadMachine() { joy_frontend_shutdown(); }
+  PadMachine(const PadMachine&) = delete;
+  auto operator=(const PadMachine&) -> PadMachine& = delete;
+  PadMachine(PadMachine&&) = delete;
+  auto operator=(PadMachine&&) -> PadMachine& = delete;
+
+  // The frontend polls the pad at most every 10 ms.
+  static constexpr Uint32 poll_wait_ms = 11;
+  static auto poll() -> void {
+    SDL_Delay(poll_wait_ms);
+    joy_frontend_update();
+  }
+};
+
+}  // namespace
+
+// A pad's d-pad, through SDL's virtual joystick: every direction reaches the
+// frontend as SDL's hat value.
+TEST_CASE("SDL3 Frontend Reads Every Direction of a Pad's D-Pad") {
+  const SdlSession sdl(SDL_INIT_JOYSTICK);
+  const VirtualPad pad(1);
+
+  const std::array<uint8_t, 9> directions{
+      {SDL_HAT_CENTERED, SDL_HAT_LEFT, SDL_HAT_RIGHT, SDL_HAT_UP, SDL_HAT_DOWN,
+       SDL_HAT_LEFTUP, SDL_HAT_RIGHTUP, SDL_HAT_LEFTDOWN, SDL_HAT_RIGHTDOWN}};
+  for (const uint8_t direction : directions) {
+    CAPTURE(static_cast<int>(direction));
+    pad.hat(direction);
+    sdl_compat_update_joysticks();
+    CHECK(sdl_compat_get_joystick_hat(pad.handle.get(), 0) == direction);
+  }
+}
+
+// No pad, or a pad without a d-pad, reads as centred, and asking doesn't set
+// SDL's error (the frontend asks at every poll).
+TEST_CASE("SDL3 Frontend Reads No Pad, or a Pad Without a D-Pad, as Centred") {
+  const SdlSession sdl(SDL_INIT_JOYSTICK);
+  SDL_ClearError();
+  CHECK(sdl_compat_get_joystick_hat(nullptr, 0) == 0);
+  CHECK(std::string(SDL_GetError()).empty());
+
+  const VirtualPad pad(0);
+  SDL_ClearError();
+  CHECK(sdl_compat_get_joystick_hat(pad.handle.get(), 0) == 0);
+  CHECK(sdl_compat_get_joystick_hat(pad.handle.get(), -1) == 0);
+  CHECK(std::string(SDL_GetError()).empty());
+}
+
+// The whole path, as a game sees it: the pad through joy_frontend_update()
+// to the game port, read with PREAD. The stick sits mid-way across and low
+// (where square_stick would pull a full-left x's y further down, so a
+// d-pad applied before it would show); a pressed d-pad axis reads full
+// travel while the other axis keeps the stick's position.
+TEST_CASE(
+    "SDL3 Frontend Sends a Pressed D-Pad to the Game Port Over the Stick") {
+  const PadMachine machine;
+  constexpr Sint16 stick_x = 5632;
+  constexpr Sint16 stick_y = -22528;
+  machine.pad.axis(0, stick_x);
+  machine.pad.axis(1, stick_y);
+
+  constexpr uint8_t stick_pdl_x = 150;
+  constexpr uint8_t stick_pdl_y = 40;
+  machine.pad.hat(SDL_HAT_CENTERED);
+  PadMachine::poll();
+  REQUIRE(pad_pread(0) == stick_pdl_x);
+  REQUIRE(pad_pread(1) == stick_pdl_y);
+
+  machine.pad.hat(SDL_HAT_LEFT);
+  PadMachine::poll();
+  CHECK(pad_pread(0) == 0);
+  CHECK(pad_pread(1) == stick_pdl_y);
+
+  machine.pad.hat(SDL_HAT_LEFT | SDL_HAT_RIGHT);
+  PadMachine::poll();
+  CHECK(pad_pread(0) == 0);
+  CHECK(pad_pread(1) == stick_pdl_y);
+
+  machine.pad.hat(SDL_HAT_UP);
+  PadMachine::poll();
+  CHECK(pad_pread(0) == stick_pdl_x);
+  CHECK(pad_pread(1) == 0);
+
+  machine.pad.hat(SDL_HAT_RIGHTDOWN);
+  PadMachine::poll();
+  CHECK(pad_pread(0) == 255);
+  CHECK(pad_pread(1) == 255);
+
+  machine.pad.hat(SDL_HAT_CENTERED);
+  PadMachine::poll();
+  CHECK(pad_pread(0) == stick_pdl_x);
+  CHECK(pad_pread(1) == stick_pdl_y);
+}
+
+// The second joystick's d-pad: paddles 2 and 3, without square_stick, and
+// joystick 0's paddles left alone.
+TEST_CASE("SDL3 Frontend Sends the Second Pad's D-Pad to Paddles 2 and 3") {
+  const PadMachine machine;
+  constexpr Sint16 stick_x = 5632;
+  constexpr Sint16 stick_y = -22528;
+  machine.pad2.axis(0, stick_x);
+  machine.pad2.axis(1, stick_y);
+
+  constexpr uint8_t stick_pdl_x = 150;
+  constexpr uint8_t stick_pdl_y = 40;
+  constexpr uint8_t pad_at_rest = 128;
+  machine.pad2.hat(SDL_HAT_CENTERED);
+  PadMachine::poll();
+  REQUIRE(pad_pread(2) == stick_pdl_x);
+  REQUIRE(pad_pread(3) == stick_pdl_y);
+  REQUIRE(pad_pread(0) == pad_at_rest);
+  REQUIRE(pad_pread(1) == pad_at_rest);
+
+  machine.pad2.hat(SDL_HAT_LEFT);
+  PadMachine::poll();
+  CHECK(pad_pread(2) == 0);
+  CHECK(pad_pread(3) == stick_pdl_y);
+  CHECK(pad_pread(0) == pad_at_rest);
+  CHECK(pad_pread(1) == pad_at_rest);
+
+  machine.pad2.hat(SDL_HAT_RIGHTDOWN);
+  PadMachine::poll();
+  CHECK(pad_pread(2) == 255);
+  CHECK(pad_pread(3) == 255);
+}
 #endif
