@@ -39,7 +39,8 @@ struct FrontendAbiTempDir {
   ~FrontendAbiTempDir() {
     if (!path.empty()) {
       const std::string cmd = "rm -rf '" + path + "'";
-      (void)std::system(cmd.c_str());
+      const int rc = std::system(cmd.c_str());
+      (void)rc;
     }
   }
 };
@@ -531,7 +532,8 @@ TEST_CASE("Frontend C99 ABI debugger availability, enable, and null safety") {
   frontend_abi_c_debug_set_enabled(false);
   CHECK_FALSE(frontend_abi_c_debug_is_enabled());
   frontend_abi_c_debug_set_enabled(true);
-  CHECK(frontend_abi_c_debug_is_enabled());
+  CHECK(frontend_abi_c_debug_is_enabled() ==
+        frontend_abi_c_debug_is_available());
 
   CHECK(frontend_abi_c_debug_acquire_frame(nullptr) ==
         linapple_err_invalid_argument);

@@ -605,9 +605,10 @@ TEST_CASE(
   CHECK(host->SinkOpen(instance, -1, peripheral_sink_printer) == nullptr);
   CHECK(host->SinkOpen(instance, 1, static_cast<PeripheralSinkKind>(0)) ==
         nullptr);
-  CHECK(host->SinkOpen(instance, 1, static_cast<PeripheralSinkKind>(3)) ==
+  CHECK(host->SinkOpen(instance, 1, static_cast<PeripheralSinkKind>(4)) ==
         nullptr);
   CHECK(host->SinkOpen(instance, 1, peripheral_sink_printer) != nullptr);
+  CHECK(host->SinkOpen(instance, 6, peripheral_sink_midi) != nullptr);
   CHECK(host->SinkOpen(instance, 7, peripheral_sink_serial) != nullptr);
 
   // Until the first use nothing is open, so the slot may still change kind.
