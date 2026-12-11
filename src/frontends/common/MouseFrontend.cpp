@@ -8,6 +8,7 @@
 
 #include "apple2/peripherals/Peripheral_Types.h"
 #include "apple2/peripherals/mouse/MouseCommands.h"
+#include "core/LinAppleCore.h"
 #include "core/Registry.h"
 
 namespace {

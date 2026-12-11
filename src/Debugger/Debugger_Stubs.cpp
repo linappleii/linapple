@@ -3,6 +3,7 @@
 #include <cstring>
 
 #include "core/LinAppleCore_Debug.h"
+#include "core/LinAppleCore_Types.h"
 #include "frontends/common/VideoSurface.h"
 
 // Dummy coordinates and configurations for

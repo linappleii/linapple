@@ -24,7 +24,6 @@
 #include "frontends/common/FileBrowser.h"
 #include "frontends/common/HelpText.h"
 #include "frontends/common/MouseFrontend.h"
-#include "frontends/common/VideoSurface.h"
 
 namespace {
 

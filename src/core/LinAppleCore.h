@@ -20,7 +20,7 @@
 #ifdef __cplusplus
 #include <array>
 
-#include "apple2/Apple2Types.h"
+#include "apple2/Apple2Types.h" /* IWYU pragma: export */
 
 constexpr size_t path_max_len = 260;
 constexpr size_t ftp_user_pass_max_len = 512;

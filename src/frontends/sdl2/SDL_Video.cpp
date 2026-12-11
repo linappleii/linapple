@@ -7,7 +7,6 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <mutex>
 
 #include "SdlBackend.h"
 #include "core/LinAppleCore.h"
