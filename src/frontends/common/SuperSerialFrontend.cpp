@@ -19,9 +19,9 @@
 #include <cstring>
 #include <string>
 
-#include "apple2/peripherals/Peripheral_Internal.h"
 #include "apple2/peripherals/Peripheral_Types.h"
 #include "apple2/peripherals/super_serial_card/SuperSerialCommands.h"
+#include "core/LinAppleCore_Peripheral.h"
 #include "core/LinAppleCore.h"
 #include "core/Log.h"
 #include "core/Util_Path.h"

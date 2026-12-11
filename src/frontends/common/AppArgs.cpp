@@ -7,7 +7,6 @@
 #include <cstdlib>
 #include <cstring>
 
-#include "apple2/Apple2Types.h"
 #include "core/LinAppleCore.h"
 #include "core/Registry.h"
 #include "core/Util_Text.h"

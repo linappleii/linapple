@@ -10,14 +10,11 @@
 #include <mutex>
 
 #include "SdlBackend.h"
-#include "apple2/Video.h"
+#include "core/LinAppleCore.h"
 #include "frontends/common/VideoSurface.h"
 
-extern std::recursive_mutex video_draw_mutex;
-
 auto stretch_blt_mem_to_frame_dc() -> void {
-  const std::lock_guard<std::recursive_mutex> lock(video_draw_mutex);
-  video_set_frame_ready(true);
+  linapple_video_set_frame_ready(true);
 }
 
 ScopedSurfaceLock::ScopedSurfaceLock(SDL_Surface* surface) : surface_(surface) {

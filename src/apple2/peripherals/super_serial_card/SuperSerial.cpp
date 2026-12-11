@@ -4,12 +4,14 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <memory>
 #include <new>
 
 #include "apple2/chips/6551.h"
 #include "apple2/peripherals/Peripheral.h"
+#include "apple2/peripherals/Peripheral_Controls.h"
 #include "apple2/peripherals/Peripheral_Subsystems.h"
 #include "apple2/peripherals/Peripheral_Types.h"
 #include "apple2/peripherals/super_serial_card/SuperSerialCommands.h"
@@ -328,8 +330,8 @@ auto super_serial_abi_init(int slot, HostInterface* host) -> void* {
     return nullptr;
   }
 
-  auto card = std::unique_ptr<SuperSerialCard>(new (std::nothrow)
-                                                     SuperSerialCard());
+  auto card =
+      std::unique_ptr<SuperSerialCard>(new (std::nothrow) SuperSerialCard());
   if (!card) {
     return nullptr;
   }
@@ -400,11 +402,230 @@ auto super_serial_abi_think(void* instance, uint32_t elapsed_cycles) -> void {
   settle(card, now);
 }
 
+constexpr uint32_t ssc_control_count = 5;
+constexpr uint8_t ssc_sw1_baud_mask = 0x0F;
+constexpr uint8_t ssc_sw1_mode_shift = 4;
+constexpr uint8_t ssc_sw1_mode_mask = 0x03;
+constexpr uint8_t ssc_sw2_auto_lf_bit = 0x10;
+
+// SW1-1..4 sit in sw1 bits 0..3 (1 = ON/closed), while the card's 74LS365
+// presents them at $C0n1 bits 7..4 bit-reversed and inverted (closed = 0).
+// Converting between the two is an involution: bit-reverse the low nibble and
+// invert it so 0b1000 (default_switches_1 & 0x0F) <-> 0b1110 (14 = 9600 bps).
+auto ssc_sw1_nibble_to_baud_index(uint8_t sw1_nibble) -> int32_t {
+  const uint8_t b0 = (sw1_nibble & 0x01U) != 0U ? 0U : 0x08U;
+  const uint8_t b1 = (sw1_nibble & 0x02U) != 0U ? 0U : 0x04U;
+  const uint8_t b2 = (sw1_nibble & 0x04U) != 0U ? 0U : 0x02U;
+  const uint8_t b3 = (sw1_nibble & 0x08U) != 0U ? 0U : 0x01U;
+  return static_cast<int32_t>(b0 | b1 | b2 | b3);
+}
+
+auto ssc_baud_index_to_sw1_nibble(int32_t baud_index) -> uint8_t {
+  return static_cast<uint8_t>(
+      ssc_sw1_nibble_to_baud_index(static_cast<uint8_t>(baud_index & 0x0F)));
+}
+
+auto ssc_copy_cstr(char* dst, size_t dst_size, const char* src) -> void {
+  if (dst == nullptr || dst_size == 0) {
+    return;
+  }
+  if (src == nullptr) {
+    dst[0] = '\0';
+    return;
+  }
+  std::snprintf(dst, dst_size, "%s", src);
+}
+
+auto ssc_fill_control_info(uint32_t index, PeripheralControlInfo* out) -> bool {
+  static constexpr const char* baud_labels[16] = {
+      "External", "50",   "75",   "110",  "135",  "150",  "300",  "600",
+      "1200",     "1800", "2400", "3600", "4800", "7200", "9600", "19200",
+  };
+  static constexpr const char* mode_labels[4] = {
+      "SIC P8",
+      "Printer",
+      "SIC P8A",
+      "Communications",
+  };
+  std::memset(out, 0, sizeof(*out));
+  out->index = index;
+  out->abi_version = peripheral_controls_abi_version;
+
+  switch (index) {
+    case 0:
+      out->type = control_type_enum;
+      out->flags = control_flag_live | control_flag_requires_reset;
+      out->int_min = 0;
+      out->int_max = 15;
+      out->int_default =
+          ssc_sw1_nibble_to_baud_index(default_switches_1 & ssc_sw1_baud_mask);
+      out->choice_count = 16;
+      ssc_copy_cstr(out->key, sizeof(out->key), "sw1_baud");
+      ssc_copy_cstr(out->label, sizeof(out->label), "SW1 Baud Rate");
+      ssc_copy_cstr(out->description, sizeof(out->description),
+                    "DIP switch bank 1 bits 1-4 (default baud rate)");
+      for (uint32_t i = 0; i < 16; ++i) {
+        ssc_copy_cstr(out->choices[i], sizeof(out->choices[i]), baud_labels[i]);
+      }
+      return true;
+    case 1:
+      out->type = control_type_enum;
+      out->flags = control_flag_live | control_flag_requires_reset;
+      out->int_min = 0;
+      out->int_max = 3;
+      out->int_default =
+          (default_switches_1 >> ssc_sw1_mode_shift) & ssc_sw1_mode_mask;
+      out->choice_count = 4;
+      ssc_copy_cstr(out->key, sizeof(out->key), "sw1_mode");
+      ssc_copy_cstr(out->label, sizeof(out->label), "SW1 Mode");
+      ssc_copy_cstr(out->description, sizeof(out->description),
+                    "DIP switch bank 1 bits 5-6 (firmware operating mode)");
+      for (uint32_t i = 0; i < 4; ++i) {
+        ssc_copy_cstr(out->choices[i], sizeof(out->choices[i]), mode_labels[i]);
+      }
+      return true;
+    case 2:
+      out->type = control_type_bool;
+      out->flags = control_flag_live;
+      out->int_min = 0;
+      out->int_max = 1;
+      out->int_default =
+          (default_switches_2 & ssc_sw2_auto_lf_bit) != 0 ? 1 : 0;
+      ssc_copy_cstr(out->key, sizeof(out->key), "sw2_auto_lf");
+      ssc_copy_cstr(out->label, sizeof(out->label), "SW2 Auto LF After CR");
+      ssc_copy_cstr(out->description, sizeof(out->description),
+                    "DIP switch 2-5 (insert line feed after carriage return)");
+      return true;
+    case 3:
+      out->type = control_type_bool;
+      out->flags = control_flag_live;
+      out->int_min = 0;
+      out->int_max = 1;
+      out->int_default = (default_switches_2 & switch_2_6) != 0 ? 1 : 0;
+      ssc_copy_cstr(out->key, sizeof(out->key), "sw2_irq");
+      ssc_copy_cstr(out->label, sizeof(out->label), "SW2 Interrupts Enabled");
+      ssc_copy_cstr(out->description, sizeof(out->description),
+                    "DIP switch 2-6 (connect 6551 ACIA IRQ to slot)");
+      return true;
+    case 4:
+      out->type = control_type_status;
+      out->flags = control_flag_read_only;
+      ssc_copy_cstr(out->key, sizeof(out->key), "active_line");
+      ssc_copy_cstr(out->label, sizeof(out->label), "Active ACIA Line");
+      ssc_copy_cstr(out->description, sizeof(out->description),
+                    "Current 6551 ACIA baud and framing");
+      return true;
+    default:
+      return false;
+  }
+}
+
+auto ssc_fill_control_value(const SuperSerialCard* card, uint32_t index,
+                            PeripheralControlValue* out) -> bool {
+  std::memset(out, 0, sizeof(*out));
+  out->index = index;
+  switch (index) {
+    case 0:
+      out->type = control_type_enum;
+      out->int_value =
+          ssc_sw1_nibble_to_baud_index(card->switches.sw1 & ssc_sw1_baud_mask);
+      return true;
+    case 1:
+      out->type = control_type_enum;
+      out->int_value =
+          (card->switches.sw1 >> ssc_sw1_mode_shift) & ssc_sw1_mode_mask;
+      return true;
+    case 2:
+      out->type = control_type_bool;
+      out->int_value = (card->switches.sw2 & ssc_sw2_auto_lf_bit) != 0 ? 1 : 0;
+      return true;
+    case 3:
+      out->type = control_type_bool;
+      out->int_value = (card->switches.sw2 & switch_2_6) != 0 ? 1 : 0;
+      return true;
+    case 4:
+      out->type = control_type_status;
+      if (card->line_sent.baud > 0) {
+        std::snprintf(out->text_value, sizeof(out->text_value), "%u bps",
+                      card->line_sent.baud);
+      } else {
+        ssc_copy_cstr(out->text_value, sizeof(out->text_value), "Idle");
+      }
+      return true;
+    default:
+      return false;
+  }
+}
+
+auto super_serial_handle_control_set(SuperSerialCard* card, const void* payload,
+                                     size_t payload_size) -> PeripheralStatus {
+  if (payload == nullptr || payload_size != sizeof(PeripheralControlSetCmd)) {
+    return peripheral_error;
+  }
+  PeripheralControlSetCmd cmd{};
+  std::memcpy(&cmd, payload, sizeof(cmd));
+  cmd.key[sizeof(cmd.key) - 1] = '\0';
+
+  if (std::strcmp(cmd.key, "sw1_baud") == 0) {
+    if (cmd.type != control_type_enum || cmd.int_value < 0 ||
+        cmd.int_value > 15) {
+      return peripheral_error;
+    }
+    card->switches.sw1 = static_cast<uint8_t>(
+        (card->switches.sw1 & ~ssc_sw1_baud_mask) |
+        (ssc_baud_index_to_sw1_nibble(cmd.int_value) & ssc_sw1_baud_mask));
+    return peripheral_ok;
+  }
+  if (std::strcmp(cmd.key, "sw1_mode") == 0) {
+    if (cmd.type != control_type_enum || cmd.int_value < 0 ||
+        cmd.int_value > 3) {
+      return peripheral_error;
+    }
+    const auto cleared = static_cast<uint8_t>(
+        card->switches.sw1 &
+        static_cast<uint8_t>(~(ssc_sw1_mode_mask << ssc_sw1_mode_shift)));
+    card->switches.sw1 = static_cast<uint8_t>(
+        cleared | ((static_cast<uint8_t>(cmd.int_value) & ssc_sw1_mode_mask)
+                   << ssc_sw1_mode_shift));
+    return peripheral_ok;
+  }
+  if (std::strcmp(cmd.key, "sw2_auto_lf") == 0) {
+    if (cmd.type != control_type_bool ||
+        (cmd.int_value != 0 && cmd.int_value != 1)) {
+      return peripheral_error;
+    }
+    if (cmd.int_value != 0) {
+      card->switches.sw2 |= ssc_sw2_auto_lf_bit;
+    } else {
+      card->switches.sw2 &= static_cast<uint8_t>(~ssc_sw2_auto_lf_bit);
+    }
+    return peripheral_ok;
+  }
+  if (std::strcmp(cmd.key, "sw2_irq") == 0) {
+    if (cmd.type != control_type_bool ||
+        (cmd.int_value != 0 && cmd.int_value != 1)) {
+      return peripheral_error;
+    }
+    if (cmd.int_value != 0) {
+      card->switches.sw2 |= switch_2_6;
+    } else {
+      card->switches.sw2 &= static_cast<uint8_t>(~switch_2_6);
+    }
+    follow_irq(card);
+    return peripheral_ok;
+  }
+  return peripheral_error;
+}
+
 auto super_serial_abi_command(void* instance, uint32_t command_id,
                               const void* payload, size_t payload_size)
     -> PeripheralStatus {
   if (instance == nullptr) {
     return peripheral_error;
+  }
+  if (command_id == PERIPHERAL_CMD_CONTROL_SET) {
+    return super_serial_handle_control_set(
+        static_cast<SuperSerialCard*>(instance), payload, payload_size);
   }
   if (!peripheral_cmd_is_mine(command_id, PERIPHERAL_SUBSYSTEM_SERIAL)) {
     return peripheral_incompatible;
@@ -429,11 +650,61 @@ auto super_serial_abi_command(void* instance, uint32_t command_id,
 
 auto super_serial_abi_query(void* instance, uint32_t query_id, void* output,
                             size_t* output_size) -> PeripheralStatus {
-  (void)instance;
-  (void)query_id;
-  (void)output;
-  if (output_size == nullptr) {
+  if (instance == nullptr || output_size == nullptr) {
     return peripheral_error;
+  }
+  const auto* card = static_cast<const SuperSerialCard*>(instance);
+
+  if (query_id == PERIPHERAL_QUERY_CONTROLS_COUNT) {
+    if (output == nullptr) {
+      *output_size = sizeof(uint32_t);
+      return peripheral_ok;
+    }
+    if (*output_size < sizeof(uint32_t)) {
+      *output_size = sizeof(uint32_t);
+      return peripheral_error;
+    }
+    std::memcpy(output, &ssc_control_count, sizeof(uint32_t));
+    *output_size = sizeof(uint32_t);
+    return peripheral_ok;
+  }
+  if (query_id == PERIPHERAL_QUERY_CONTROL_INFO) {
+    if (output == nullptr) {
+      *output_size = sizeof(PeripheralControlInfo);
+      return peripheral_ok;
+    }
+    if (*output_size < sizeof(PeripheralControlInfo)) {
+      *output_size = sizeof(PeripheralControlInfo);
+      return peripheral_error;
+    }
+    PeripheralControlInfo req{};
+    std::memcpy(&req, output, sizeof(req));
+    PeripheralControlInfo info{};
+    if (!ssc_fill_control_info(req.index, &info)) {
+      return peripheral_error;
+    }
+    std::memcpy(output, &info, sizeof(info));
+    *output_size = sizeof(info);
+    return peripheral_ok;
+  }
+  if (query_id == PERIPHERAL_QUERY_CONTROL_VALUE) {
+    if (output == nullptr) {
+      *output_size = sizeof(PeripheralControlValue);
+      return peripheral_ok;
+    }
+    if (*output_size < sizeof(PeripheralControlValue)) {
+      *output_size = sizeof(PeripheralControlValue);
+      return peripheral_error;
+    }
+    PeripheralControlValue req{};
+    std::memcpy(&req, output, sizeof(req));
+    PeripheralControlValue val{};
+    if (!ssc_fill_control_value(card, req.index, &val)) {
+      return peripheral_error;
+    }
+    std::memcpy(output, &val, sizeof(val));
+    *output_size = sizeof(val);
+    return peripheral_ok;
   }
   return peripheral_incompatible;
 }

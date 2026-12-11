@@ -3,7 +3,7 @@
 
 #include <string>
 
-#include "apple2/peripherals/Peripheral_Internal.h"
+#include "core/LinAppleCore_Peripheral.h"
 
 struct PrinterFrontendSettings {
   std::string filename;

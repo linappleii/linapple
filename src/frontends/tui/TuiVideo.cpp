@@ -16,13 +16,8 @@
 #include <string>
 #include <vector>
 
-#if ENABLE_DEBUGGER
-#include "Debugger/Debugger_Display.h"
-#endif
 #include "TuiDiskSelect.h"
 #include "TuiShapeDetector.h"
-#include "apple2/Memory.h"
-#include "apple2/Video.h"
 #include "core/LinAppleCore.h"
 #include "core/Registry.h"
 #include "core/Util_Path.h"
@@ -652,66 +647,20 @@ auto tui_video_on_resize() -> void {
                           output_reserve_factor);
 }
 
-static auto get_text_addr(int row, int col) -> uint16_t {
-  static const std::array<uint16_t, a2_text_rows> row_offsets = {
-      0x000, 0x080, 0x100, 0x180, 0x200, 0x280, 0x300, 0x380,
-      0x028, 0x0A8, 0x128, 0x1A8, 0x228, 0x2A8, 0x328, 0x3A8,
-      0x050, 0x0D0, 0x150, 0x1D0, 0x250, 0x2D0, 0x350, 0x3D0,
+static auto rgb_to_tui_pixel(uint32_t rgb) -> TuiPixel {
+  return {
+      static_cast<uint8_t>((rgb >> 16U) & 0xFFU),
+      static_cast<uint8_t>((rgb >> 8U) & 0xFFU),
+      static_cast<uint8_t>(rgb & 0xFFU),
   };
-  return row_offsets.at(static_cast<size_t>(row)) + static_cast<uint16_t>(col);
 }
 
-static auto get_text_fg_color() -> TuiPixel {
-  const VideoColor* pal = video_get_output_palette();
-  if (pal != nullptr) {
-    switch (videotype) {
-      case VT_MONO_AMBER:
-        return {
-            pal[MONOCHROME_AMBER].r,
-            pal[MONOCHROME_AMBER].g,
-            pal[MONOCHROME_AMBER].b,
-        };
-      case VT_MONO_GREEN:
-        return {
-            pal[MONOCHROME_GREEN].r,
-            pal[MONOCHROME_GREEN].g,
-            pal[MONOCHROME_GREEN].b,
-        };
-      case VT_MONO_WHITE:
-        return {
-            pal[MONOCHROME_WHITE].r,
-            pal[MONOCHROME_WHITE].g,
-            pal[MONOCHROME_WHITE].b,
-        };
-      case VT_MONO_CUSTOM:
-        return {
-            pal[MONOCHROME_CUSTOM].r,
-            pal[MONOCHROME_CUSTOM].g,
-            pal[MONOCHROME_CUSTOM].b,
-        };
-      default:
-        break;
-    }
-  }
-  return {255, 255, 255};
-}
-
-static auto render_text_cell(int r, int c, bool is_80col, uint16_t page_offset,
-                             bool alt_charset, bool flash_on, int hw_cursor_x,
-                             int hw_cursor_y, TuiState& cell) -> void {
-  uint8_t code = 0;
-  if (is_80col) {
-    if (c % 2 == 0) {
-      code = *mem_get_aux_ptr(static_cast<uint16_t>(
-          a2_page1_addr + page_offset + get_text_addr(r, c / 2)));
-    } else {
-      code = *mem_get_main_ptr(static_cast<uint16_t>(
-          a2_page1_addr + page_offset + get_text_addr(r, c / 2)));
-    }
-  } else {
-    code = *mem_get_main_ptr(static_cast<uint16_t>(
-        a2_page1_addr + page_offset + get_text_addr(r, c)));
-  }
+static auto render_text_cell(const LinappleTextScreen& screen, int r, int c,
+                             bool flash_on, TuiState& cell) -> void {
+  const uint8_t code = screen.cells[r][c];
+  const bool alt_charset = (screen.alt_charset != 0);
+  const int hw_cursor_x = screen.cursor_x;
+  const int hw_cursor_y = screen.cursor_y;
 
   uint8_t ascii = 0;
   uint8_t attr = 0;
@@ -736,7 +685,7 @@ static auto render_text_cell(int r, int c, bool is_80col, uint16_t page_offset,
 
   cell.glyph.fill(0);
   cell.glyph.at(0) = (ascii < 32 || ascii > 126) ? ' ' : ascii;
-  TuiPixel text_color = get_text_fg_color();
+  TuiPixel text_color = rgb_to_tui_pixel(screen.fg_rgb);
   TuiPixel a2_black = {0, 0, 0};
   cell.fg = text_color;
   cell.bg = a2_black;
@@ -786,11 +735,13 @@ static auto render_gfx_cell(const uint32_t* pixels, int pitch, int width,
   }
 }
 
-#if ENABLE_DEBUGGER
 static auto render_debugger_text_screen() -> void {
-  const VideoColor* pal = video_get_output_palette();
+  LinappleDebugTextScreen dbg{};
+  if (!linapple_debug_read_text_screen(&dbg)) {
+    return;
+  }
 
-  constexpr int target_w = DEBUG_VIRTUAL_TEXT_WIDTH;
+  constexpr int target_w = linapple_debug_text_cols;
   constexpr int disasm_max_rows = 32;
   constexpr int prompt_row = 39;
 
@@ -833,44 +784,24 @@ static auto render_debugger_text_screen() -> void {
         break;
       }
 
-      char ch = ' ';
-      ColorRef fg_raw = WHITE;
-      ColorRef bg_raw = BLACK;
+      uint8_t ch = ' ';
+      uint32_t fg_rgb = 0x00FFFFFFU;
+      uint32_t bg_rgb = 0x00000000U;
 
-      if (src_r >= 0 && src_r < DEBUG_VIRTUAL_TEXT_HEIGHT) {
-        ch = debugger_virtual_text_screen[src_r][c];
-        fg_raw = debugger_virtual_text_screen_fg[src_r][c];
-        bg_raw = debugger_virtual_text_screen_bg[src_r][c];
+      if (src_r >= 0 && src_r < linapple_debug_text_rows) {
+        ch = dbg.cells[src_r][c];
+        fg_rgb = dbg.fg_rgb[src_r][c];
+        bg_rgb = dbg.bg_rgb[src_r][c];
       }
 
       TuiState& cell = next_buffer.at(buffer_cell_index(tx, ty));
       cell.glyph.fill(0);
-      cell.glyph.at(0) =
-          (ch != 0) ? static_cast<uint8_t>(ch) : static_cast<uint8_t>(' ');
-
-      if (pal != nullptr && fg_raw < max_palette_size) {
-        cell.fg = {pal[fg_raw].r, pal[fg_raw].g, pal[fg_raw].b};
-      } else {
-        cell.fg = {
-            static_cast<uint8_t>(fg_raw & 0xFF),
-            static_cast<uint8_t>((fg_raw >> 8) & 0xFF),
-            static_cast<uint8_t>((fg_raw >> 16) & 0xFF),
-        };
-      }
-
-      if (pal != nullptr && bg_raw < max_palette_size) {
-        cell.bg = {pal[bg_raw].r, pal[bg_raw].g, pal[bg_raw].b};
-      } else {
-        cell.bg = {
-            static_cast<uint8_t>(bg_raw & 0xFF),
-            static_cast<uint8_t>((bg_raw >> 8) & 0xFF),
-            static_cast<uint8_t>((bg_raw >> 16) & 0xFF),
-        };
-      }
+      cell.glyph.at(0) = (ch != 0) ? ch : static_cast<uint8_t>(' ');
+      cell.fg = rgb_to_tui_pixel(fg_rgb);
+      cell.bg = rgb_to_tui_pixel(bg_rgb);
     }
   }
 }
-#endif
 
 auto tui_video_render_frame(const uint32_t* pixels, int width, int height,
                             int pitch) -> void {
@@ -880,17 +811,13 @@ auto tui_video_render_frame(const uint32_t* pixels, int width, int height,
   frame_count++;
   bool flash_on = (frame_count / flash_divisor) % 2 == 0;
 
-  bool is_debug_mode = (system_state.mode == app_mode_debug);
-  bool is_text_mode = !is_debug_mode && video_get_sw_text();
-  bool is_mixed_mode = !is_debug_mode && video_get_sw_mixed();
-  bool is_80col = video_get_sw_80col();
-  bool is_page2 = video_get_sw_page2();
-  bool alt_charset = video_get_sw_alt_charset();
-  const bool text_page2 = is_page2 && !video_get_sw_80store();
-  uint16_t page_offset = text_page2 ? a2_page2_offset : 0x000;
+  LinappleTextScreen text_screen{};
+  linapple_video_read_text_screen(&text_screen);
 
-  int hw_cursor_x = *mem_get_main_ptr(a2_cursor_x_addr);
-  int hw_cursor_y = *mem_get_main_ptr(a2_cursor_y_addr);
+  bool is_debug_mode = (system_state.mode == app_mode_debug);
+  bool is_text_mode = !is_debug_mode && (text_screen.is_text != 0);
+  bool is_mixed_mode = !is_debug_mode && (text_screen.is_mixed != 0);
+  bool is_80col = (text_screen.is_80col != 0);
 
   int a2_w_cols = is_80col ? a2_cols_80 : a2_cols_40;
   int avail_rows = term_height;
@@ -910,9 +837,7 @@ auto tui_video_render_frame(const uint32_t* pixels, int width, int height,
   }
 
   if (is_debug_mode) {
-#if ENABLE_DEBUGGER
     render_debugger_text_screen();
-#endif
   } else if (is_text_mode) {
     int display_h = a2_text_rows;
     int display_w = a2_w_cols;
@@ -934,8 +859,7 @@ auto tui_video_render_frame(const uint32_t* pixels, int width, int height,
         }
 
         TuiState& cell = next_buffer.at(buffer_cell_index(tx, ty));
-        render_text_cell(r, c, is_80col, page_offset, alt_charset, flash_on,
-                         hw_cursor_x, hw_cursor_y, cell);
+        render_text_cell(text_screen, r, c, flash_on, cell);
       }
     }
   } else if (is_mixed_mode) {
@@ -991,8 +915,7 @@ auto tui_video_render_frame(const uint32_t* pixels, int width, int height,
           break;
         }
         TuiState& cell = next_buffer.at(buffer_cell_index(tx, ty));
-        render_text_cell(r, c, is_80col, page_offset, alt_charset, flash_on,
-                         hw_cursor_x, hw_cursor_y, cell);
+        render_text_cell(text_screen, r, c, flash_on, cell);
       }
     }
   } else {

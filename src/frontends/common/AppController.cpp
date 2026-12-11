@@ -11,12 +11,6 @@
 #include <string>
 #include <vector>
 
-#include "apple2/Apple2Types.h"
-#include "apple2/CPU.h"
-#include "apple2/Memory.h"
-#include "apple2/Video.h"
-#include "apple2/peripherals/Peripheral.h"
-#include "apple2/peripherals/Peripheral_Internal.h"
 #include "apple2/peripherals/Peripheral_Types.h"
 #include "apple2/peripherals/disk/DiskCommands.h"
 #include "apple2/peripherals/harddisk/HarddiskCommands.h"
@@ -71,8 +65,9 @@ static auto lowest_configured_printer_slot() -> int {
     if (name.empty() || name == "None") {
       continue;
     }
-    const Peripheral* card = peripheral_find_internal(name.c_str());
-    if (card != nullptr && std::strcmp(card->id, "linapple.printer") == 0) {
+    LinapplePeripheralInfo card{};
+    if (linapple_peripheral_find_info(name.c_str(), &card) == linapple_ok &&
+        std::strcmp(card.id, "linapple.printer") == 0) {
       return slot;
     }
   }
@@ -141,7 +136,7 @@ static auto initialize_directory(const char* reg_key, char* target_buffer,
 
 static auto load_custom_rom(const char* rom_path) -> bool {
   if (rom_path == nullptr || *rom_path == '\0') {
-    mem_set_custom_rom_data(nullptr, 0);
+    linapple_set_custom_rom(nullptr, 0);
     return true;
   }
 
@@ -156,20 +151,22 @@ static auto load_custom_rom(const char* rom_path) -> bool {
   }
   if (!f) {
     Logger::error("\nError: Unable to open custom ROM file: %s\n\n", rom_path);
-    mem_set_custom_rom_data(nullptr, 0);
+    linapple_set_custom_rom(nullptr, 0);
     return false;
   }
 
   constexpr int64_t max_rom_file_size = 65536;
   int64_t fsize = Path::file_size(f.get());
-  if (fsize < static_cast<int64_t>(APPLE2_ROM_SIZE) ||
+  constexpr int64_t apple2_min_rom_size = 12288;
+  if (fsize < apple2_min_rom_size ||
       fsize > max_rom_file_size) {
     Logger::error(
         "\nError: Invalid custom ROM file size (%ld bytes, expected at least "
         "%u bytes): %s\n\n",
-        static_cast<long>(fsize), static_cast<unsigned int>(APPLE2_ROM_SIZE),
+        static_cast<long>(fsize),
+        static_cast<unsigned int>(apple2_min_rom_size),
         rom_path);
-    mem_set_custom_rom_data(nullptr, 0);
+    linapple_set_custom_rom(nullptr, 0);
     return false;
   }
 
@@ -177,11 +174,11 @@ static auto load_custom_rom(const char* rom_path) -> bool {
   if (std::fread(custom_rom_buffer.data(), 1, custom_rom_buffer.size(),
                  f.get()) != custom_rom_buffer.size()) {
     Logger::error("\nError: Failed to read custom ROM file: %s\n\n", rom_path);
-    mem_set_custom_rom_data(nullptr, 0);
+    linapple_set_custom_rom(nullptr, 0);
     return false;
   }
 
-  mem_set_custom_rom_data(custom_rom_buffer.data(), custom_rom_buffer.size());
+  linapple_set_custom_rom(custom_rom_buffer.data(), custom_rom_buffer.size());
   return true;
 }
 
@@ -198,9 +195,9 @@ static auto apply_screen_factor() -> void {
     float factor = std::stof(factor_str);
     if (factor >= min_screen_factor && factor <= max_screen_factor) {
       system_state.screen_width =
-          static_cast<int>(static_cast<float>(SCREEN_WIDTH) * factor);
+          static_cast<int>(static_cast<float>(linapple_video_width) * factor);
       system_state.screen_height =
-          static_cast<int>(static_cast<float>(SCREEN_HEIGHT) * factor);
+          static_cast<int>(static_cast<float>(linapple_video_height) * factor);
     }
   } catch (const std::exception&) {
     (void)factor_str;
@@ -273,7 +270,7 @@ auto app_controller_initialize(AppConfig* config) -> int {
   }
 
   if (linapple_init() != 0) {
-    mem_set_custom_rom_data(nullptr, 0);
+    linapple_set_custom_rom(nullptr, 0);
     return -1;
   }
   initialized = true;
@@ -286,13 +283,13 @@ auto app_controller_initialize(AppConfig* config) -> int {
   apply_screen_factor();
 
   if (config->is_pal) {
-    videotype = VT_COLOR_TVEMU;
-    system_state.video_scanner_ntsc = false;
+    linapple_video_set_mode(linapple_video_color_tvemu);
+    linapple_video_set_standard(linapple_video_standard_pal);
     system_state.clks_per_frame = clks_per_frame_pal;
     current_clk_6502 = clock_6502_pal;
   } else {
-    videotype = VT_COLOR_STANDARD;
-    system_state.video_scanner_ntsc = true;
+    linapple_video_set_mode(linapple_video_color_standard);
+    linapple_video_set_standard(linapple_video_standard_ntsc);
     system_state.clks_per_frame = clks_per_frame_ntsc;
     current_clk_6502 = clock_6502_ntsc;
   }
@@ -399,20 +396,20 @@ auto app_controller_handle_diagnostic_commands(const AppConfig* config)
   }
 
   if (config->hardware_info_name.at(0) != '\0') {
-    const Peripheral* card =
-        peripheral_find_internal(config->hardware_info_name.data());
-    if (card == nullptr) {
+    LinapplePeripheralInfo card{};
+    if (linapple_peripheral_find_info(config->hardware_info_name.data(),
+                                      &card) != linapple_ok) {
       fprintf(stderr, "error: Unknown hardware '%s'\n",
               config->hardware_info_name.data());
       return true;
     }
 
-    printf("Hardware info: %s\n", card->name);
-    printf("ABI Version: %d\n", card->abi_version);
+    printf("Hardware info: %s\n", card.name);
+    printf("ABI Version: %d\n", card.abi_version);
     printf("Compatible Slots: ");
     bool first = true;
     for (int i = 0; i < num_slots; ++i) {
-      if ((card->compatible_slots & (1U << static_cast<uint32_t>(i))) == 0) {
+      if ((card.compatible_slots & (1U << static_cast<uint32_t>(i))) == 0) {
         continue;
       }
       if (!first) {
@@ -422,10 +419,8 @@ auto app_controller_handle_diagnostic_commands(const AppConfig* config)
       first = false;
     }
     printf("\n");
-    const char* path =
-        peripheral_get_plugin_path(config->hardware_info_name.data());
-    if (path != nullptr) {
-      printf("Plugin Path: %s\n", path);
+    if (card.is_plugin != 0 && card.plugin_path[0] != '\0') {
+      printf("Plugin Path: %s\n", card.plugin_path);
     }
     return true;
   }
@@ -484,7 +479,7 @@ static auto load_initial_harddisks(const AppConfig& config) -> void {
     return;
   }
 
-  if (peripheral_slot_of(harddisk_card_id) < 0) {
+  if (linapple_peripheral_slot_of(harddisk_card_id) < 0) {
     const int from_args = first_harddisk_from_args(config);
     if (from_args < 0) {
       Logger::warning(
@@ -493,10 +488,12 @@ static auto load_initial_harddisks(const AppConfig& config) -> void {
           first_named + 1);
       return;
     }
+    LinapplePeripheralInfo hd_info{};
+    const bool has_hd_card = linapple_peripheral_find_info(
+                                 harddisk_card_id, &hd_info) == linapple_ok;
     Logger::error("--hd%d: %s; image not mounted\n", from_args + 1,
-                  peripheral_find_internal(harddisk_card_id) == nullptr
-                      ? "this build has no Harddisk card"
-                      : "no free slot for the Harddisk");
+                  !has_hd_card ? "this build has no Harddisk card"
+                               : "no free slot for the Harddisk");
     return;
   }
 
@@ -532,14 +529,12 @@ auto app_controller_load_initial_media(const AppConfig* config) -> void {
   load_initial_harddisks(*config);
 
   if (config->is_boot) {
-    cpu_reset();
-    peripheral_manager_reset();
-    video_redraw_screen();
+    linapple_reset_soft();
   }
 }
 
 auto app_controller_shutdown() -> void {
-  mem_set_custom_rom_data(nullptr, 0);
+  linapple_set_custom_rom(nullptr, 0);
   if (!initialized) {
     return;
   }
@@ -560,7 +555,7 @@ auto app_controller_save_disk_config(int drive) -> void {
   // Commands reach the card through a queue, so the drive holds what the user
   // asked for only once the queue has been drained. What the drive holds after
   // that is what the configuration records, including empty after a failure.
-  peripheral_manager_think(0);
+  linapple_peripheral_flush_commands();
 
   DiskStatus status{};
   size_t size = sizeof(status);
@@ -580,7 +575,7 @@ auto app_controller_save_harddisk_config(int drive) -> void {
     return;
   }
 
-  peripheral_manager_think(0);
+  linapple_peripheral_flush_commands();
 
   HarddiskStatus status{};
   size_t size = sizeof(status);

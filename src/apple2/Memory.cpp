@@ -936,15 +936,21 @@ auto mem_check_slotcxrom() noexcept -> bool {
 }
 
 auto mem_get_aux_ptr(uint16_t addr) noexcept -> uint8_t* {
-  return (active_memory->memshadow[(addr >> 8)] ==
-          (active_memory->memaux + (addr & PAGE_MASK)))
+  if (active_memory == nullptr || active_memory->memaux == nullptr) {
+    return nullptr;
+  }
+  return (mem != nullptr && active_memory->memshadow[(addr >> 8)] ==
+                                (active_memory->memaux + (addr & PAGE_MASK)))
              ? mem + addr
              : active_memory->memaux + addr;
 }
 
 auto mem_get_main_ptr(uint16_t addr) noexcept -> uint8_t* {
-  return (active_memory->memshadow[(addr >> 8)] ==
-          (active_memory->memmain + (addr & 0xFF00)))
+  if (active_memory == nullptr || active_memory->memmain == nullptr) {
+    return nullptr;
+  }
+  return (mem != nullptr && active_memory->memshadow[(addr >> 8)] ==
+                                (active_memory->memmain + (addr & 0xFF00)))
              ? mem + addr
              : active_memory->memmain + addr;
 }

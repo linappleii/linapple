@@ -3,12 +3,11 @@
 #include <memory>
 #include <new>
 
-#include "core/services/ftp/FtpClient.h"
+#include "frontends/common/ftp/FtpClient.h"
 #endif
 
 #include "Frame.h"
 #include "SdlBackend.h"
-#include "apple2/Video.h"
 #include "core/LinAppleCore.h"
 #include "core/Log.h"
 #include "frontends/common/AppController.h"
@@ -21,11 +20,6 @@ using Logger::error;
 #if ENABLE_FTP
 static std::unique_ptr<CurlGlobalGuard> curl_guard;
 #endif
-
-static bool budget_video = false;
-
-auto set_budget_video(bool b) -> void { budget_video = b; }
-auto get_budget_video() noexcept -> bool { return budget_video; }
 
 auto single_step(bool is_reinit) -> void {
   (void)is_reinit;

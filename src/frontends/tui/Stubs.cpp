@@ -1,17 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #include <cstdint>
 
-#include "Apple2Types.h"
-#if ENABLE_DEBUGGER
-#include "Debugger_Display.h"
-#else
-auto stretch_blt_mem_to_frame_dc() -> void;
-#endif
-#include "apple2/CPU.h"
-#include "apple2/Memory.h"
-#include "apple2/Video.h"
 #include "core/LinAppleCore.h"
 #include "frontends/common/Frontend.h"
+
+using iofunction = uint8_t (*)(uint16_t, uint16_t, uint8_t, uint8_t, uint32_t);
 
 [[gnu::weak]] auto frame_refresh_status(int /*drawflags*/) -> void {}
 

@@ -21,10 +21,6 @@
 #include <mutex>
 #include <string>
 
-#include "Debugger/Debug.h"
-#include "apple2/Apple2Types.h"
-#include "apple2/Video.h"
-#include "apple2/peripherals/Peripheral.h"
 #include "apple2/peripherals/Peripheral_Types.h"
 #include "apple2/peripherals/disk/DiskCommands.h"
 #include "apple2/peripherals/disk/DiskError.h"
@@ -40,6 +36,7 @@
 #include "frontends/common/HelpText.h"
 #include "frontends/common/MouseFrontend.h"
 #include "frontends/common/SaveStateManager.h"
+#include "frontends/common/ScopedVideoFrame.h"
 #include "frontends/common/VideoStretch.h"
 #include "frontends/common/VideoSurface.h"
 #include "frontends/common/sdl/DiskUI.h"
@@ -119,12 +116,12 @@ auto handle_btn_run(int mod) -> void {
 #if ENABLE_DEBUGGER
     if (system_state.mode == app_mode_debug ||
         system_state.mode == app_mode_stepping) {
-      debug_end();
+      linapple_debug_exit();
     }
 #endif
     system_state.mode = app_mode_running;
     draw_status_area(draw_title);
-    video_redraw_screen();
+    linapple_video_redraw();
     system_state.reset_timing = true;
   } else if ((mod & KMOD_SHIFT) != 0) {
     system_state.restart = true;
@@ -189,8 +186,9 @@ auto handle_btn_fullscreen(int mod) -> void {
 
 auto handle_btn_setup(int mod) -> void {
   if ((mod & KMOD_SHIFT) != 0) {
-    Configuration::instance().set_int("Configuration", "Video Emulation",
-                                      static_cast<int>(videotype));
+    Configuration::instance().set_int(
+        "Configuration", "Video Emulation",
+        static_cast<int>(linapple_video_get_mode()));
     Configuration::instance().set_int("Configuration", "Emulation Speed",
                                       static_cast<int>(system_state.speed));
     Configuration::instance().set_int("Configuration", "Fullscreen",
@@ -203,12 +201,11 @@ auto handle_btn_setup(int mod) -> void {
 
 auto handle_btn_cycle(int mod) -> void {
   if ((mod & KMOD_SHIFT) != 0) {
-    set_budget_video(!get_budget_video());
+    linapple_video_set_budget_mode(!linapple_video_get_budget_mode());
     return;
   }
 
-  videotype = (videotype + 1) % VT_NUM_MODES;
-  video_reinitialize();
+  linapple_video_cycle_mode();
 
   if (system_state.mode == app_mode_logo) {
     return;
@@ -216,23 +213,22 @@ auto handle_btn_cycle(int mod) -> void {
 
 #if ENABLE_DEBUGGER
   if (system_state.mode == app_mode_debug) {
-    uint32_t debug_video_mode = 0;
-    if (debug_get_video_mode(&debug_video_mode)) {
-      video_redraw_screen();
+    if (linapple_debug_is_viewing_video()) {
+      linapple_video_redraw();
     }
     return;
   }
 #endif
 
-  video_redraw_screen();
+  linapple_video_redraw();
 }
 
 auto compute_aspect_fit_rect(int width, int height) noexcept -> SDL_Rect {
   int target_w = width;
-  int target_h = (target_w * SCREEN_HEIGHT) / SCREEN_WIDTH;
+  int target_h = (target_w * linapple_video_height) / linapple_video_width;
   if (target_h > height) {
     target_h = height;
-    target_w = (target_h * SCREEN_WIDTH) / SCREEN_HEIGHT;
+    target_w = (target_h * linapple_video_width) / linapple_video_height;
   }
   const int offset_x = (width - target_w) / 2;
   const int offset_y = (height - target_h) / 2;
@@ -281,21 +277,20 @@ auto set_video_mode_with_fallback(int width, int height, Uint32 flags)
 }  // namespace
 
 auto draw_apple_content() -> void {
-  const std::lock_guard<std::recursive_mutex> lock(video_draw_mutex);
-  video_realize_palette();
+  linapple_video_realize_palette();
 
   draw_status_area(draw_background | draw_leds);
 
   if (system_state.mode == app_mode_logo) {
-    video_display_logo();
-    video_set_frame_ready(true);
+    linapple_video_display_logo();
+    linapple_video_set_frame_ready(true);
   } else if (system_state.mode == app_mode_debug) {
 #if ENABLE_DEBUGGER
-    debug_display(true);
+    linapple_debug_refresh(true);
 #endif
-    video_set_frame_ready(true);
+    linapple_video_set_frame_ready(true);
   } else {
-    video_redraw_screen();
+    linapple_video_redraw();
   }
 }
 
@@ -308,11 +303,10 @@ auto frame_refresh() -> void {
 }
 
 auto draw_frame_window() -> void {
-  if (!frame_ready) {
+  if (!linapple_video_is_frame_ready()) {
     return;
   }
 
-  const std::lock_guard<std::recursive_mutex> lock(video_draw_mutex);
   if (texture == nullptr || screen == nullptr) {
     return;
   }
@@ -321,26 +315,26 @@ auto draw_frame_window() -> void {
   // The frame was drawn straight into screen, not into texture.
   bool direct = false;
   {
-    const SDL_Rect r{0, 0, SCREEN_WIDTH, SCREEN_HEIGHT};
+    const SDL_Rect r{0, 0, linapple_video_width, linapple_video_height};
     VideoRect src_rect =
         window_resized ? to_video_rect(orig_rect) : to_video_rect(r);
     VideoRect dst_rect =
         window_resized ? to_video_rect(new_rect) : to_video_rect(r);
 
     if (system_state.mode != app_mode_debug) {
-      uint32_t* output = video_get_output_buffer();
-      if (output == nullptr) {
+      const ScopedVideoFrame frame;
+      if (!frame.valid()) {
         return;
       }
-      const VideoSurfaceView vs_output(output, SCREEN_WIDTH, SCREEN_HEIGHT,
-                                       SCREEN_WIDTH * 4, 4);
+      const uint32_t* output = frame.pixels();
+      const VideoSurfaceView vs_output = frame.surface_view();
       direct = is_direct_rgb565(screen);
       if (direct && !screen_holds_frame) {
         // The screen itself holds the frame, and something else drew on it.
         changed_rows_forget(&frame_rows);
       }
-      if (changed_rows_narrow(&frame_rows, output, SCREEN_WIDTH, SCREEN_HEIGHT,
-                              &src_rect, &dst_rect)) {
+      if (changed_rows_narrow(&frame_rows, output, linapple_video_width,
+                              linapple_video_height, &src_rect, &dst_rect)) {
         // Stretch directly into a 16-bit RGB565 framebuffer to avoid an extra
         // 32-bit intermediate copy and software 32->16 blit per frame.
         SDL_Surface* target = direct ? screen : texture.get();
@@ -349,14 +343,14 @@ auto draw_frame_window() -> void {
         band = changed_rows_clip(dst_rect, target->w, target->h);
       }
     } else {
-#if ENABLE_DEBUGGER
-      extern VideoSurface* debug_screen;
-      if (debug_screen != nullptr) {
-        const ScopedSurfaceLock lock_texture(texture.get());
-        video_soft_stretch(debug_screen, &src_rect, lock_texture.view(),
-                           &dst_rect);
+      if (linapple_debug_is_available()) {
+        const ScopedDebugFrame dbg;
+        if (dbg.valid()) {
+          const ScopedSurfaceLock lock_texture(texture.get());
+          video_soft_stretch(dbg.surface_view(), &src_rect, lock_texture.view(),
+                             &dst_rect);
+        }
       }
-#endif
       changed_rows_forget(&frame_rows);
       band = changed_rows_clip(dst_rect, texture->w, texture->h);
     }
@@ -380,7 +374,7 @@ auto draw_frame_window() -> void {
     SDL_UpdateRect(screen, band.x, band.y, static_cast<Uint32>(band.w),
                    static_cast<Uint32>(band.h));
   }
-  video_set_frame_ready(false);
+  linapple_video_set_frame_ready(false);
 }
 
 // The glyphs as last composed, so what the panel shows can be read back, and
@@ -389,38 +383,9 @@ static std::array<char, 3> last_leds = {{1, 1, 1}};
 static bool harddisk_activity_seen = false;
 
 auto draw_status_area(int drawflags) -> void {
-  if (status_surface == nullptr || status_surface->pixels == nullptr) {
-    return;
-  }
-  if (font_sfc == nullptr && !fonts_initialization()) {
-    fprintf(stderr, "Font file was not loaded.\n");
-    return;
-  }
-
-  if ((drawflags & draw_background) != 0) {
-    status_cycle = show_cycles;
-  }
+  int show_frames = ((drawflags & draw_background) != 0) ? show_cycles : 0;
 
   if ((drawflags & draw_leds) != 0) {
-    VideoRect srect{};
-    const uint8_t mybluez = DARK_BLUE;
-    srect.x = 4;
-    srect.y = 22;
-    srect.w = static_cast<int16_t>(STATUS_PANEL_W - 8);
-    srect.h = static_cast<int16_t>(STATUS_PANEL_H - 25);
-
-    if (srect.x >= 0 && srect.y >= 0 &&
-        (srect.x + srect.w) <= status_surface->w &&
-        (srect.y + srect.h) <= status_surface->h) {
-      for (int y = srect.y; y < srect.y + srect.h; ++y) {
-        memset(status_surface->pixels +
-                   static_cast<ptrdiff_t>(y * status_surface->pitch) +
-                   srect.x,
-               mybluez, static_cast<size_t>(srect.w));
-      }
-    }
-
-    std::array<char, 2> leds = {{"\x64"}};
     constexpr int led_char_base = 1;
     int drive1_status = disk_status_off;
     int drive2_status = disk_status_off;
@@ -453,7 +418,7 @@ auto draw_status_area(int drawflags) -> void {
       // The card reports a transfer still in flight; the manager remembers
       // one that began and ended inside the frame.
       const bool seen =
-          harddisk_activity_seen || peripheral_activity_poll(hd_slot);
+          harddisk_activity_seen || linapple_peripheral_poll_activity(hd_slot);
       harddisk_activity_seen = false;
       if (seen || hstatus.activity_status != harddisk_status_off) {
         hdd_status = (hstatus.activity_status == harddisk_status_write)
@@ -471,18 +436,15 @@ auto draw_status_area(int drawflags) -> void {
                     static_cast<char>(led_char_base + drive2_status),
                     static_cast<char>(led_char_base + hdd_status)}};
 
-    leds.at(0) = last_leds.at(0);
-    font_print(8, 23, leds.data(), status_surface, 4.0f, 2.7f);
-
-    leds.at(0) = last_leds.at(1);
-    font_print(40, 23, leds.data(), status_surface, 4.0f, 2.7f);
-
-    leds.at(0) = last_leds.at(2);
-    font_print(71, 23, leds.data(), status_surface, 4.0f, 2.7f);
-
     if ((drive1_status | drive2_status | hdd_status) != 0) {
-      status_cycle = show_cycles;
+      show_frames = show_cycles;
     }
+    linapple_video_set_status_leds(static_cast<uint8_t>(drive1_status),
+                                   static_cast<uint8_t>(drive2_status),
+                                   static_cast<uint8_t>(hdd_status),
+                                   show_frames);
+  } else if (show_frames > 0) {
+    linapple_video_set_status_leds(0, 0, 0, show_frames);
   }
 }
 
@@ -502,7 +464,7 @@ auto frame_poll_activity() -> void {
   if (hd_slot == harddisk_frontend_no_card) {
     return;
   }
-  if (peripheral_activity_poll(hd_slot)) {
+  if (linapple_peripheral_poll_activity(hd_slot)) {
     harddisk_activity_seen = true;
     frame_refresh_status(draw_leds);
     return;
@@ -511,7 +473,7 @@ auto frame_poll_activity() -> void {
   const char lamp = last_leds.at(2);
   const bool lit = lamp == led_char_base + harddisk_status_read ||
                    lamp == led_char_base + harddisk_status_write;
-  if (lit && status_cycle == 0) {
+  if (lit && linapple_video_get_status_cycle() == 0) {
     frame_refresh_status(draw_leds);
   }
 }
@@ -526,18 +488,11 @@ auto frame_show_help_screen(int sx, int sy) -> void {
     return;
   }
 
-  VideoSurface* temp_surface = nullptr;
-  if (!window_resized) {
-    temp_surface =
-        (system_state.mode == app_mode_logo) ? logo_bitmap : device_bitmap;
-  } else {
-    temp_surface = origscreen;
-  }
-
   {
+    const ScopedVideoFrame frame;
     ScopedSurfaceLock lock_screen(screen);
     const VideoSurfaceView view_temp =
-        (temp_surface != nullptr) ? *temp_surface : lock_screen.view();
+        frame.valid() ? frame.surface_view() : lock_screen.view();
     video_soft_stretch(view_temp, nullptr, lock_screen.view(), nullptr);
 
     const int blur_w = std::max(1, screen->w / 16);
@@ -564,9 +519,9 @@ auto frame_show_help_screen(int sx, int sy) -> void {
   }
 
   const float facx_f = static_cast<float>(system_state.screen_width) /
-                       static_cast<float>(SCREEN_WIDTH);
+                       static_cast<float>(linapple_video_width);
   const float facy_f = static_cast<float>(system_state.screen_height) /
-                       static_cast<float>(SCREEN_HEIGHT);
+                       static_cast<float>(linapple_video_height);
   const float scale_x = facx_f;
   const float scale_y = facy_f;
 
@@ -658,7 +613,7 @@ auto frame_show_help_screen(int sx, int sy) -> void {
     SDL_FillRect(screen, nullptr, 0);
   }
   screen_holds_frame = false;
-  video_set_frame_ready(true);
+  linapple_video_set_frame_ready(true);
   draw_frame_window();
 }
 
@@ -688,7 +643,6 @@ auto frame_on_resize(int width, int height) -> void {
     return;
   }
 
-  const std::lock_guard<std::recursive_mutex> lock(video_draw_mutex);
   system_state.screen_width = static_cast<uint32_t>(width);
   system_state.screen_height = static_cast<uint32_t>(height);
 
@@ -714,14 +668,14 @@ auto frame_on_resize(int width, int height) -> void {
                                        system_state.screen_height, 32,
                                        0x00FF0000, 0x0000FF00, 0x000000FF, 0));
 
-  window_resized = (system_state.screen_width != SCREEN_WIDTH) ||
-                     (system_state.screen_height != SCREEN_HEIGHT);
+  window_resized = (system_state.screen_width != linapple_video_width) ||
+                     (system_state.screen_height != linapple_video_height);
   if (!window_resized) {
     draw_apple_content();
     return;
   }
 
-  orig_rect = SDL_Rect{0, 0, SCREEN_WIDTH, SCREEN_HEIGHT};
+  orig_rect = SDL_Rect{0, 0, linapple_video_width, linapple_video_height};
   new_rect =
       is_fullscreen
           ? compute_aspect_fit_rect(width, height)
@@ -796,11 +750,11 @@ auto handle_btn_debug() -> void {
     return;
   }
   if (system_state.mode != app_mode_debug) {
-    debug_begin();
+    linapple_debug_enter();
     mouse_input_release();
     return;
   }
-  debug_end();
+  linapple_debug_exit();
 #endif
 }
 
@@ -985,12 +939,12 @@ auto frame_create_window() -> int {
   SDL_WM_SetCaption(app_title, app_title);
   set_icon();
 
-  window_resized = (system_state.screen_width != SCREEN_WIDTH) ||
-                     (system_state.screen_height != SCREEN_HEIGHT);
+  window_resized = (system_state.screen_width != linapple_video_width) ||
+                     (system_state.screen_height != linapple_video_height);
   printf("Screen size is %ux%u\n", system_state.screen_width,
          system_state.screen_height);
   if (window_resized) {
-    orig_rect = SDL_Rect{0, 0, SCREEN_WIDTH, SCREEN_HEIGHT};
+    orig_rect = SDL_Rect{0, 0, linapple_video_width, linapple_video_height};
     new_rect =
         SDL_Rect{0, 0, static_cast<uint16_t>(system_state.screen_width),
                  static_cast<uint16_t>(system_state.screen_height)};

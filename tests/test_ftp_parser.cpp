@@ -2,8 +2,8 @@
 #include <cstring>
 #include <string>
 
-#include "core/services/ftp/FtpParser.h"
-#include "core/services/ftp/FtpTypes.h"
+#include "frontends/common/ftp/FtpParser.h"
+#include "frontends/common/ftp/FtpTypes.h"
 #include "doctest.h"
 
 TEST_CASE("FTPParser: UNIX Standard File") {

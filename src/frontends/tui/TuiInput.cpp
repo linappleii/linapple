@@ -18,13 +18,8 @@
 #include <string>
 #include <vector>
 
-#if ENABLE_DEBUGGER
-#include "Debugger/Debug.h"
-#endif
 #include "TuiDiskSelect.h"
 #include "TuiVideo.h"
-#include "apple2/Apple2Types.h"
-#include "apple2/Video.h"
 #include "apple2/peripherals/Peripheral_Types.h"
 #include "apple2/peripherals/disk/DiskCommands.h"
 #include "core/LinAppleCore.h"
@@ -207,16 +202,17 @@ auto toggle_debugger() -> void {
     return;
   }
   if (system_state.mode != app_mode_debug) {
-    debug_begin();
+    linapple_debug_enter();
   } else {
-    debug_end();
+    linapple_debug_exit();
   }
 #endif
 }
 
 auto save_configuration() -> void {
-  Configuration::instance().set_int("Configuration", "Video Emulation",
-                                    static_cast<int>(videotype));
+  Configuration::instance().set_int(
+      "Configuration", "Video Emulation",
+      static_cast<int>(linapple_video_get_mode()));
   Configuration::instance().set_int("Configuration", "Emulation Speed",
                                     system_state.speed);
   Configuration::instance().set_int("Configuration", "Fullscreen",
@@ -225,21 +221,14 @@ auto save_configuration() -> void {
 }
 
 auto cycle_video_mode() -> void {
-  videotype++;
-  if (videotype >= VT_NUM_MODES) {
-    videotype = 0;
-  }
-  video_reinitialize();
+  linapple_video_cycle_mode();
   if (system_state.mode != app_mode_logo) {
     if (system_state.mode == app_mode_debug) {
-#if ENABLE_DEBUGGER
-      uint32_t debug_video_mode = 0;
-      if (debug_get_video_mode(&debug_video_mode)) {
-        video_redraw_screen();
+      if (linapple_debug_is_viewing_video()) {
+        linapple_video_redraw();
       }
-#endif
     } else {
-      video_redraw_screen();
+      linapple_video_redraw();
     }
   }
 }
@@ -471,7 +460,7 @@ auto process_sequences() -> void {
             tui_video_close_help();
 #if ENABLE_DEBUGGER
           } else if (system_state.mode == app_mode_debug) {
-            debugger_process_key(linapple_key_up);
+            linapple_debug_send_key(linapple_key_up);
 #endif
           } else {
             map_key(a2_key_up);
@@ -483,7 +472,7 @@ auto process_sequences() -> void {
             tui_video_close_help();
 #if ENABLE_DEBUGGER
           } else if (system_state.mode == app_mode_debug) {
-            debugger_process_key(linapple_key_down);
+            linapple_debug_send_key(linapple_key_down);
 #endif
           } else {
             map_key(a2_key_down);
@@ -495,7 +484,7 @@ auto process_sequences() -> void {
             tui_video_close_help();
 #if ENABLE_DEBUGGER
           } else if (system_state.mode == app_mode_debug) {
-            debugger_process_key(linapple_key_right);
+            linapple_debug_send_key(linapple_key_right);
 #endif
           } else {
             map_key(a2_key_right);
@@ -507,7 +496,7 @@ auto process_sequences() -> void {
             tui_video_close_help();
 #if ENABLE_DEBUGGER
           } else if (system_state.mode == app_mode_debug) {
-            debugger_process_key(linapple_key_left);
+            linapple_debug_send_key(linapple_key_left);
 #endif
           } else {
             map_key(a2_key_left);
@@ -703,7 +692,7 @@ auto process_sequences() -> void {
                   tui_video_close_help();
 #if ENABLE_DEBUGGER
                 } else if (system_state.mode == app_mode_debug) {
-                  debugger_process_key(linapple_key_delete);
+                  linapple_debug_send_key(linapple_key_delete);
 #endif
                 } else {
                   map_key(a2_key_delete);
@@ -769,7 +758,7 @@ auto process_sequences() -> void {
               tui_video_close_help();
 #if ENABLE_DEBUGGER
             } else if (system_state.mode == app_mode_debug) {
-              debugger_process_key(linapple_key_up);
+              linapple_debug_send_key(linapple_key_up);
 #endif
             } else {
               map_key(a2_key_up);
@@ -781,7 +770,7 @@ auto process_sequences() -> void {
               tui_video_close_help();
 #if ENABLE_DEBUGGER
             } else if (system_state.mode == app_mode_debug) {
-              debugger_process_key(linapple_key_down);
+              linapple_debug_send_key(linapple_key_down);
 #endif
             } else {
               map_key(a2_key_down);
@@ -793,7 +782,7 @@ auto process_sequences() -> void {
               tui_video_close_help();
 #if ENABLE_DEBUGGER
             } else if (system_state.mode == app_mode_debug) {
-              debugger_process_key(linapple_key_left);
+              linapple_debug_send_key(linapple_key_left);
 #endif
             } else {
               map_key(a2_key_left);
@@ -805,7 +794,7 @@ auto process_sequences() -> void {
               tui_video_close_help();
 #if ENABLE_DEBUGGER
             } else if (system_state.mode == app_mode_debug) {
-              debugger_process_key(linapple_key_right);
+              linapple_debug_send_key(linapple_key_right);
 #endif
             } else {
               map_key(a2_key_right);
@@ -843,7 +832,7 @@ auto process_sequences() -> void {
         tui_video_close_help();
 #if ENABLE_DEBUGGER
       } else if (system_state.mode == app_mode_debug) {
-        debugger_process_key(linapple_key_escape);
+        linapple_debug_send_key(linapple_key_escape);
 #endif
       } else {
         map_key(a2_key_esc);
@@ -882,13 +871,13 @@ auto process_sequences() -> void {
 #if ENABLE_DEBUGGER
     } else if (system_state.mode == app_mode_debug) {
       if (b == a2_key_enter || b == '\n') {
-        debugger_process_key(linapple_key_return);
+        linapple_debug_send_key(linapple_key_return);
       } else if (b == a2_key_backspace || b == a2_key_delete) {
-        debugger_process_key(linapple_key_backspace);
+        linapple_debug_send_key(linapple_key_backspace);
       } else if (b == a2_key_esc) {
-        debugger_process_key(linapple_key_escape);
+        linapple_debug_send_key(linapple_key_escape);
       } else if (b >= ascii_printable_min && b < ascii_printable_max) {
-        debugger_process_key(static_cast<int>(b));
+        linapple_debug_send_key(static_cast<int>(b));
       }
 #endif
     } else if (b >= eighth_bit) {

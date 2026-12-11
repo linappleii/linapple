@@ -1,0 +1,12 @@
+LINAPPLE_CORE_1 {
+  global:
+    linapple_*;
+    peripheral_command;
+    peripheral_command_by_id;
+    peripheral_query;
+    peripheral_query_by_id;
+    peripheral_announce_audio_sources;
+    get_title_apple_*;
+  local:
+    *;
+};

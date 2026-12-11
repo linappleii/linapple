@@ -15,7 +15,6 @@
 #include <string>
 #include <vector>
 
-#include "apple2/peripherals/Peripheral.h"
 #include "apple2/peripherals/Peripheral_Types.h"
 #include "apple2/peripherals/disk/DiskCommands.h"
 #include "core/LinAppleCore.h"
@@ -373,7 +372,7 @@ auto disk_browser_open(DiskBrowser* b, int slot, int drive,
 
   if (start_dir != nullptr && start_dir[0] != '\0') {
     util_safe_strcpy(b->current_dir, start_dir, sizeof(b->current_dir));
-  } else if (peripheral_present(b->slot, "linapple.harddisk") &&
+  } else if (linapple_peripheral_present(b->slot, "linapple.harddisk") &&
              system_state.hdd_dir.at(0) != '\0') {
     util_safe_strcpy(b->current_dir, system_state.hdd_dir.data(),
                      sizeof(b->current_dir));
@@ -588,7 +587,7 @@ auto disk_browser_confirm(DiskBrowser* b) -> bool {
           ? (std::string(b->current_dir) + "/" + entry->name)
           : ("/" + std::string(entry->name));
 
-  if (peripheral_present(b->slot, "linapple.harddisk")) {
+  if (linapple_peripheral_present(b->slot, "linapple.harddisk")) {
     util_safe_strcpy(system_state.hdd_dir.data(), b->current_dir,
                      system_state.hdd_dir.size());
     Configuration::instance().set_string("Preferences", cfg_pref_hdd_start_dir,

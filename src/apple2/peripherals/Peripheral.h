@@ -34,23 +34,6 @@ typedef PeripheralIOHandler PeripheralIoHandler;
 // whatever the video scanner is fetching on that very cycle.
 typedef void (*PeripheralStrobeHandler)(void* instance);
 
-// Host local time provided to peripheral cards; unix_seconds provides UTC
-// instant.
-typedef struct {
-  int64_t unix_seconds;
-  int32_t utc_offset_seconds;
-  uint16_t year;
-  uint8_t month;        /* 1..12 */
-  uint8_t day_of_month; /* 1..31 */
-  uint8_t weekday;      /* 0 = Sunday .. 6 = Saturday */
-  uint8_t hour;         /* 0..23 */
-  uint8_t minute;       /* 0..59 */
-  uint8_t second;       /* 0..59 */
-  // Keeps the struct 24 bytes on every target: 32-bit x86 aligns int64_t to
-  // 4 bytes, so without it the struct ends at 20 there and at 24 elsewhere.
-  uint32_t reserved;
-} HostLocalTime;
-
 typedef struct {
   void (*Log)(void* instance, PeripheralLogLevel level, const char* fmt, ...);
   void (*AssertIrq)(int slot, bool assert);

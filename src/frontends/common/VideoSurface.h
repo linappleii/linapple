@@ -13,6 +13,11 @@ struct VideoColor {
   uint8_t a;
 };
 
+constexpr auto video_rgb(uint8_t r, uint8_t g, uint8_t b) noexcept -> uint32_t {
+  return static_cast<uint32_t>(r) | (static_cast<uint32_t>(g) << 8U) |
+         (static_cast<uint32_t>(b) << 16U);
+}
+
 struct VideoRect {
   int x;
   int y;

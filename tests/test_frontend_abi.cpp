@@ -1,0 +1,642 @@
+// SPDX-License-Identifier: GPL-2.0-only
+#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
+#include <doctest/doctest.h>
+
+#include <array>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+#include <vector>
+
+#include "apple2/peripherals/Peripheral_Types.h"
+#include "core/LinAppleCore.h"
+#include "core/LinAppleCore_Config.h"
+#include "core/LinAppleCore_Debug.h"
+#include "core/LinAppleCore_Peripheral.h"
+#include "core/LinAppleCore_Types.h"
+#include "core/LinAppleCore_Video.h"
+#include "test_frontend_abi_c.h"
+
+namespace {
+
+struct FrontendAbiTempDir {
+  std::string path;
+
+  FrontendAbiTempDir() {
+    std::string tmpl = "/tmp/linapple_fabi_XXXXXX";
+    const char* created = mkdtemp(&tmpl[0]);
+    if (created != nullptr) {
+      path = created;
+    }
+  }
+
+  FrontendAbiTempDir(const FrontendAbiTempDir&) = delete;
+  auto operator=(const FrontendAbiTempDir&) -> FrontendAbiTempDir& = delete;
+  FrontendAbiTempDir(FrontendAbiTempDir&&) = delete;
+  auto operator=(FrontendAbiTempDir&&) -> FrontendAbiTempDir& = delete;
+
+  ~FrontendAbiTempDir() {
+    if (!path.empty()) {
+      const std::string cmd = "rm -rf '" + path + "'";
+      (void)std::system(cmd.c_str());
+    }
+  }
+};
+
+struct FrontendAbiStateGuard {
+  LinappleMachineType saved_machine;
+  LinappleLanguage saved_language;
+  AppMode saved_mode;
+  LinappleTimeSourceConfig saved_time_source{};
+  LinappleVideoMode saved_video_mode;
+  LinappleVideoStandard saved_video_standard;
+  uint32_t saved_mono_rgb;
+  bool saved_budget_mode;
+  bool saved_show_leds;
+  bool saved_frame_ready;
+  bool saved_debug_enabled;
+
+  FrontendAbiStateGuard()
+      : saved_machine(frontend_abi_c_get_machine()),
+        saved_language(frontend_abi_c_get_language()),
+        saved_mode(frontend_abi_c_get_mode()),
+        saved_video_mode(frontend_abi_c_video_get_mode()),
+        saved_video_standard(frontend_abi_c_video_get_standard()),
+        saved_mono_rgb(frontend_abi_c_video_get_monochrome_rgb()),
+        saved_budget_mode(frontend_abi_c_video_get_budget_mode()),
+        saved_show_leds(frontend_abi_c_video_get_show_leds()),
+        saved_frame_ready(frontend_abi_c_video_is_frame_ready()),
+        saved_debug_enabled(frontend_abi_c_debug_is_enabled()) {
+    frontend_abi_c_time_get_source(&saved_time_source);
+  }
+
+  FrontendAbiStateGuard(const FrontendAbiStateGuard&) = delete;
+  auto operator=(const FrontendAbiStateGuard&)
+      -> FrontendAbiStateGuard& = delete;
+  FrontendAbiStateGuard(FrontendAbiStateGuard&&) = delete;
+  auto operator=(FrontendAbiStateGuard&&) -> FrontendAbiStateGuard& = delete;
+
+  ~FrontendAbiStateGuard() {
+    frontend_abi_c_clear_callbacks();
+    frontend_abi_c_set_custom_rom(nullptr, 0);
+    frontend_abi_c_set_machine(static_cast<int>(saved_machine));
+    frontend_abi_c_set_language(static_cast<int>(saved_language));
+    frontend_abi_c_set_mode(static_cast<int>(saved_mode));
+    frontend_abi_c_time_set_source(&saved_time_source);
+    frontend_abi_c_video_set_mode(static_cast<int>(saved_video_mode));
+    frontend_abi_c_video_set_standard(static_cast<int>(saved_video_standard));
+    frontend_abi_c_video_set_monochrome_rgb(saved_mono_rgb);
+    frontend_abi_c_video_set_budget_mode(saved_budget_mode);
+    frontend_abi_c_video_set_show_leds(saved_show_leds);
+    frontend_abi_c_video_set_frame_ready(saved_frame_ready);
+    frontend_abi_c_debug_set_enabled(saved_debug_enabled);
+  }
+};
+
+}  // namespace
+
+TEST_CASE("Frontend C99 ABI version matches header constant") {
+  CHECK(frontend_abi_c_runtime_version() == frontend_abi_c_header_version());
+  CHECK(frontend_abi_c_runtime_version() == 1);
+}
+
+TEST_CASE("Frontend C99 ABI rejects invalid callback descriptors") {
+  const FrontendAbiStateGuard guard;
+
+  CHECK(frontend_abi_c_register_bad_version() == linapple_err_abi_mismatch);
+  CHECK(frontend_abi_c_register_size_zero() == linapple_err_invalid_argument);
+  CHECK(frontend_abi_c_register_size_too_small() ==
+        linapple_err_invalid_argument);
+  CHECK(frontend_abi_c_register_size_too_large() ==
+        linapple_err_invalid_argument);
+  CHECK(frontend_abi_c_register_unknown_cap() == linapple_err_invalid_argument);
+  CHECK(frontend_abi_c_register_title_cap_without_cb() ==
+        linapple_err_invalid_argument);
+  CHECK(frontend_abi_c_register_title_cb_without_cap() ==
+        linapple_err_invalid_argument);
+  CHECK(frontend_abi_c_register_audio_cap_missing_one_cb() ==
+        linapple_err_invalid_argument);
+  CHECK(frontend_abi_c_register_audio_cb_without_cap() ==
+        linapple_err_invalid_argument);
+}
+
+TEST_CASE(
+    "Frontend C99 ABI callback dispatch, failed-register preservation, and "
+    "clearing") {
+  const FrontendAbiStateGuard guard;
+  FrontendAbiTitleCapture capture{};
+
+  CHECK(frontend_abi_c_register_title_cb(&capture) == linapple_ok);
+  frontend_abi_c_trigger_title("LinApple C99");
+  CHECK(capture.call_count == 1);
+  CHECK(std::string(capture.last_title) == "LinApple C99");
+
+  // NULL title is a safe no-op.
+  frontend_abi_c_trigger_title(nullptr);
+  CHECK(capture.call_count == 1);
+
+  // Failed registrations must not clobber the active callback.
+  CHECK(frontend_abi_c_register_bad_version() == linapple_err_abi_mismatch);
+  CHECK(frontend_abi_c_register_size_too_small() ==
+        linapple_err_invalid_argument);
+  CHECK(frontend_abi_c_register_title_cap_without_cb() ==
+        linapple_err_invalid_argument);
+  frontend_abi_c_trigger_title("Still Active");
+  CHECK(capture.call_count == 2);
+  CHECK(std::string(capture.last_title) == "Still Active");
+
+  // Empty valid descriptor clears prior callbacks.
+  CHECK(frontend_abi_c_register_empty_descriptor() == linapple_ok);
+  frontend_abi_c_trigger_title("Ignored After Empty");
+  CHECK(capture.call_count == 2);
+
+  // Re-register and clear via NULL.
+  CHECK(frontend_abi_c_register_title_cb(&capture) == linapple_ok);
+  CHECK(frontend_abi_c_clear_callbacks() == linapple_ok);
+  frontend_abi_c_trigger_title("Ignored After Null");
+  CHECK(capture.call_count == 2);
+}
+
+TEST_CASE("Frontend C99 ABI validates machine type and rejects gaps") {
+  const FrontendAbiStateGuard guard;
+
+  CHECK(frontend_abi_c_set_machine(linapple_machine_apple2_plus) ==
+        linapple_ok);
+  CHECK(frontend_abi_c_get_machine() == linapple_machine_apple2_plus);
+
+  CHECK(frontend_abi_c_set_machine(linapple_machine_apple2e_enhanced) ==
+        linapple_ok);
+  CHECK(frontend_abi_c_get_machine() == linapple_machine_apple2e_enhanced);
+
+  // Interior gap, negative, and above-max values must be rejected without
+  // mutating the current machine type.
+  CHECK(frontend_abi_c_set_machine(6) == linapple_err_invalid_argument);
+  CHECK(frontend_abi_c_set_machine(0x0F) == linapple_err_invalid_argument);
+  CHECK(frontend_abi_c_set_machine(-1) == linapple_err_invalid_argument);
+  CHECK(frontend_abi_c_set_machine(0x14) == linapple_err_invalid_argument);
+  CHECK(frontend_abi_c_get_machine() == linapple_machine_apple2e_enhanced);
+}
+
+TEST_CASE("Frontend C99 ABI validates keyboard language bounds") {
+  const FrontendAbiStateGuard guard;
+
+  CHECK(frontend_abi_c_set_language(linapple_lang_fr) == linapple_ok);
+  CHECK(frontend_abi_c_get_language() == linapple_lang_fr);
+
+  CHECK(frontend_abi_c_set_language(linapple_lang_jp_kana) == linapple_ok);
+  CHECK(frontend_abi_c_get_language() == linapple_lang_jp_kana);
+
+  CHECK(frontend_abi_c_set_language(0) == linapple_err_invalid_argument);
+  CHECK(frontend_abi_c_set_language(-1) == linapple_err_invalid_argument);
+  CHECK(frontend_abi_c_set_language(7) == linapple_err_invalid_argument);
+  CHECK(frontend_abi_c_get_language() == linapple_lang_jp_kana);
+}
+
+TEST_CASE("Disk format capabilities are exposed cleanly via DiskCommands.h") {
+  const uint32_t write_cap = frontend_abi_c_disk_cap_write();
+  const uint32_t create_cap = frontend_abi_c_disk_cap_create();
+
+  CHECK(write_cap == 0x01U);
+  CHECK(create_cap == 0x02U);
+  CHECK((write_cap & create_cap) == 0U);
+}
+
+TEST_CASE("Frontend C99 ABI peripheral introspection and bounds") {
+  const FrontendAbiStateGuard guard;
+
+  const size_t count = frontend_abi_c_peripheral_count();
+  CHECK(count > 0U);
+
+  LinapplePeripheralInfo info{};
+  CHECK(frontend_abi_c_peripheral_get_info(0, &info) == linapple_ok);
+  CHECK(info.id[0] != '\0');
+  CHECK(info.name[0] != '\0');
+  CHECK(frontend_abi_c_peripheral_get_info(count, &info) ==
+        linapple_err_not_found);
+  CHECK(frontend_abi_c_peripheral_get_info(0, nullptr) ==
+        linapple_err_invalid_argument);
+
+  LinapplePeripheralInfo speaker{};
+  CHECK(frontend_abi_c_peripheral_find_info("linapple.speaker", &speaker) ==
+        linapple_ok);
+  CHECK(std::string(speaker.id) == "linapple.speaker");
+  CHECK(speaker.default_slot == 0);
+  CHECK(frontend_abi_c_peripheral_find_info("nonexistent.card", &speaker) ==
+        linapple_err_not_found);
+  CHECK(frontend_abi_c_peripheral_find_info(nullptr, &speaker) ==
+        linapple_err_invalid_argument);
+  CHECK(frontend_abi_c_peripheral_find_info("linapple.speaker", nullptr) ==
+        linapple_err_invalid_argument);
+
+  const size_t active_count = frontend_abi_c_peripheral_active_count();
+  LinappleSlotDeviceInfo active{};
+  CHECK(frontend_abi_c_peripheral_get_active(active_count, &active) ==
+        linapple_err_not_found);
+  CHECK(frontend_abi_c_peripheral_get_active(0, nullptr) ==
+        linapple_err_invalid_argument);
+
+  CHECK(frontend_abi_c_peripheral_slot_of(nullptr) == -1);
+  CHECK(frontend_abi_c_peripheral_slot_of("nonexistent.card") == -1);
+  CHECK_FALSE(frontend_abi_c_peripheral_present(-1, "linapple.speaker"));
+  CHECK_FALSE(frontend_abi_c_peripheral_present(8, "linapple.speaker"));
+  CHECK_FALSE(frontend_abi_c_peripheral_present(0, nullptr));
+
+  std::array<char, 64> slot_buf{};
+  CHECK(frontend_abi_c_peripheral_get_slot_id(0, slot_buf.data(),
+                                              slot_buf.size()) ==
+        linapple_err_invalid_argument);
+  CHECK(frontend_abi_c_peripheral_get_slot_id(-1, slot_buf.data(),
+                                              slot_buf.size()) ==
+        linapple_err_invalid_argument);
+  CHECK(frontend_abi_c_peripheral_get_slot_id(8, slot_buf.data(),
+                                              slot_buf.size()) ==
+        linapple_err_invalid_argument);
+  CHECK(frontend_abi_c_peripheral_get_slot_id(6, nullptr, 16) ==
+        linapple_err_invalid_argument);
+  CHECK(frontend_abi_c_peripheral_get_slot_id(3, slot_buf.data(), 0) ==
+        linapple_err_not_found);
+  CHECK(frontend_abi_c_peripheral_get_slot_id(
+            3, slot_buf.data(), slot_buf.size()) == linapple_err_not_found);
+
+  CHECK_FALSE(frontend_abi_c_peripheral_poll_activity(-1));
+  CHECK_FALSE(frontend_abi_c_peripheral_poll_activity(8));
+  CHECK(frontend_abi_c_sink_slot_kind(-1) == 0);
+  CHECK(frontend_abi_c_sink_slot_kind(0) == 0);
+  CHECK(frontend_abi_c_sink_slot_kind(8) == 0);
+  CHECK(frontend_abi_c_byte_sink_round_trip());
+}
+
+TEST_CASE("Frontend C99 ABI host time source controls and validation") {
+  const FrontendAbiStateGuard guard;
+
+  CHECK(frontend_abi_c_time_set_source(nullptr) ==
+        linapple_err_invalid_argument);
+  CHECK(frontend_abi_c_time_get_source(nullptr) ==
+        linapple_err_invalid_argument);
+  CHECK_FALSE(frontend_abi_c_time_get_current(nullptr));
+
+  // Fixed UTC time: 1986-07-04 12:34:56 UTC = 520864496.
+  constexpr int64_t july_4_1986_utc = 520864496;
+  LinappleTimeSourceConfig fixed_cfg{};
+  fixed_cfg.mode = linapple_time_source_fixed;
+  fixed_cfg.fixed_unix_seconds = july_4_1986_utc;
+  fixed_cfg.utc_offset_seconds = 0;
+  CHECK(frontend_abi_c_time_set_source(&fixed_cfg) == linapple_ok);
+
+  LinappleTimeSourceConfig readback{};
+  CHECK(frontend_abi_c_time_get_source(&readback) == linapple_ok);
+  CHECK(readback.mode == linapple_time_source_fixed);
+  CHECK(readback.fixed_unix_seconds == july_4_1986_utc);
+  CHECK(readback.utc_offset_seconds == 0);
+
+  HostLocalTime now{};
+  CHECK(frontend_abi_c_time_get_current(&now));
+  CHECK(now.unix_seconds == july_4_1986_utc);
+  CHECK(now.year == 1986);
+  CHECK(now.month == 7);
+  CHECK(now.day_of_month == 4);
+  CHECK(now.hour == 12);
+  CHECK(now.minute == 34);
+  CHECK(now.second == 56);
+
+  // UTC-5 offset shifts local hour from 12 to 7.
+  fixed_cfg.utc_offset_seconds = -18000;
+  CHECK(frontend_abi_c_time_set_source(&fixed_cfg) == linapple_ok);
+  CHECK(frontend_abi_c_time_get_current(&now));
+  CHECK(now.hour == 7);
+  CHECK(now.minute == 34);
+  CHECK(now.second == 56);
+
+  // Exact UTC offset boundaries accepted; out-of-range and invalid mode
+  // rejected without clobbering active config.
+  fixed_cfg.utc_offset_seconds = -43200;
+  CHECK(frontend_abi_c_time_set_source(&fixed_cfg) == linapple_ok);
+  fixed_cfg.utc_offset_seconds = 50400;
+  CHECK(frontend_abi_c_time_set_source(&fixed_cfg) == linapple_ok);
+
+  LinappleTimeSourceConfig bad_cfg = fixed_cfg;
+  bad_cfg.utc_offset_seconds = -43201;
+  CHECK(frontend_abi_c_time_set_source(&bad_cfg) ==
+        linapple_err_invalid_argument);
+  bad_cfg.utc_offset_seconds = 50401;
+  CHECK(frontend_abi_c_time_set_source(&bad_cfg) ==
+        linapple_err_invalid_argument);
+  bad_cfg.mode = static_cast<LinappleTimeSourceMode>(99);
+  bad_cfg.utc_offset_seconds = 0;
+  CHECK(frontend_abi_c_time_set_source(&bad_cfg) ==
+        linapple_err_invalid_argument);
+
+  CHECK(frontend_abi_c_time_get_source(&readback) == linapple_ok);
+  CHECK(readback.mode == linapple_time_source_fixed);
+  CHECK(readback.utc_offset_seconds == 50400);
+
+  // Offset mode shifts live host clock by offset_seconds.
+  LinappleTimeSourceConfig host_cfg{};
+  host_cfg.mode = linapple_time_source_host;
+  CHECK(frontend_abi_c_time_set_source(&host_cfg) == linapple_ok);
+  HostLocalTime host_now{};
+  CHECK(frontend_abi_c_time_get_current(&host_now));
+
+  constexpr int64_t one_hour = 3600;
+  LinappleTimeSourceConfig offset_cfg{};
+  offset_cfg.mode = linapple_time_source_offset;
+  offset_cfg.offset_seconds = one_hour;
+  CHECK(frontend_abi_c_time_set_source(&offset_cfg) == linapple_ok);
+  CHECK(frontend_abi_c_time_get_source(&readback) == linapple_ok);
+  CHECK(readback.mode == linapple_time_source_offset);
+  CHECK(readback.offset_seconds == one_hour);
+
+  HostLocalTime shifted_now{};
+  CHECK(frontend_abi_c_time_get_current(&shifted_now));
+  const int64_t delta = shifted_now.unix_seconds - host_now.unix_seconds;
+  CHECK(delta >= one_hour - 2);
+  CHECK(delta <= one_hour + 5);
+}
+
+TEST_CASE("Frontend C99 ABI snapshot save/load memory and file contracts") {
+  const FrontendAbiStateGuard guard;
+  const FrontendAbiTempDir tmp;
+  REQUIRE_FALSE(tmp.path.empty());
+
+  linapple_init();
+  struct ShutdownGuard {
+    ~ShutdownGuard() { linapple_shutdown(); }
+  } shutdown_guard;
+
+  uint8_t dummy = 0;
+  CHECK(frontend_abi_c_snapshot_save_mem(nullptr, nullptr) ==
+        linapple_err_invalid_argument);
+  CHECK(frontend_abi_c_snapshot_save_mem(&dummy, nullptr) ==
+        linapple_err_invalid_argument);
+
+  size_t required = 0;
+  CHECK(frontend_abi_c_snapshot_save_mem(nullptr, &required) == linapple_ok);
+  CHECK(required > 0U);
+
+  std::vector<uint8_t> small_buf(required - 1, 0);
+  size_t small_size = small_buf.size();
+  CHECK(frontend_abi_c_snapshot_save_mem(small_buf.data(), &small_size) ==
+        linapple_err_buffer_too_small);
+  CHECK(small_size == required);
+
+  // Oversized buffer reports exact written byte count.
+  std::vector<uint8_t> snap_buf(required + 64, 0);
+  size_t written = snap_buf.size();
+  CHECK(frontend_abi_c_snapshot_save_mem(snap_buf.data(), &written) ==
+        linapple_ok);
+  CHECK(written == required);
+
+  // Invalid load_mem inputs.
+  CHECK(frontend_abi_c_snapshot_load_mem(nullptr, 0) ==
+        linapple_err_invalid_argument);
+  CHECK(frontend_abi_c_snapshot_load_mem(nullptr, required) ==
+        linapple_err_invalid_argument);
+  CHECK(frontend_abi_c_snapshot_load_mem(snap_buf.data(), 16) ==
+        linapple_err_invalid_argument);
+
+  // Corrupted header tag is rejected.
+  std::vector<uint8_t> corrupt = snap_buf;
+  corrupt[0] ^= 0xFFU;
+  CHECK(frontend_abi_c_snapshot_load_mem(corrupt.data(), required) ==
+        linapple_err_invalid_argument);
+
+  // Valid in-memory round-trip succeeds.
+  CHECK(frontend_abi_c_snapshot_load_mem(snap_buf.data(), required) ==
+        linapple_ok);
+
+  // File API validation & round-trip.
+  CHECK(frontend_abi_c_snapshot_save_file(nullptr) ==
+        linapple_err_invalid_argument);
+  CHECK(frontend_abi_c_snapshot_save_file("") == linapple_err_invalid_argument);
+  CHECK(frontend_abi_c_snapshot_load_file(nullptr) ==
+        linapple_err_invalid_argument);
+  CHECK(frontend_abi_c_snapshot_load_file("") == linapple_err_invalid_argument);
+
+  const std::string missing_file = tmp.path + "/does_not_exist.aws";
+  CHECK(frontend_abi_c_snapshot_load_file(missing_file.c_str()) ==
+        linapple_err_not_found);
+
+  const std::string bad_parent = tmp.path + "/no_such_dir/state.aws";
+  CHECK(frontend_abi_c_snapshot_save_file(bad_parent.c_str()) ==
+        linapple_err_io);
+
+  const std::string truncated_file = tmp.path + "/truncated.aws";
+  FILE* tf = std::fopen(truncated_file.c_str(), "wb");
+  REQUIRE(tf != nullptr);
+  const std::array<uint8_t, 8> junk = {1, 2, 3, 4, 5, 6, 7, 8};
+  CHECK(std::fwrite(junk.data(), 1, junk.size(), tf) == junk.size());
+  std::fclose(tf);
+  CHECK(frontend_abi_c_snapshot_load_file(truncated_file.c_str()) ==
+        linapple_err_invalid_argument);
+
+  const std::string good_file = tmp.path + "/state.aws";
+  CHECK(frontend_abi_c_snapshot_save_file(good_file.c_str()) == linapple_ok);
+  CHECK(frontend_abi_c_snapshot_load_file(good_file.c_str()) == linapple_ok);
+}
+
+TEST_CASE("Frontend C99 ABI custom ROM and app mode validation") {
+  const FrontendAbiStateGuard guard;
+
+  constexpr size_t custom_rom_size = 12288;
+  const std::vector<uint8_t> rom(custom_rom_size, 0xEA);
+  CHECK(frontend_abi_c_set_custom_rom(nullptr, 16) ==
+        linapple_err_invalid_argument);
+  CHECK(frontend_abi_c_set_custom_rom(rom.data(), rom.size()) == linapple_ok);
+  CHECK(frontend_abi_c_set_custom_rom(rom.data(), 0) == linapple_ok);
+  CHECK(frontend_abi_c_set_custom_rom(nullptr, 0) == linapple_ok);
+
+  CHECK(frontend_abi_c_set_mode(app_mode_logo) == linapple_ok);
+  CHECK(frontend_abi_c_get_mode() == app_mode_logo);
+  CHECK(frontend_abi_c_set_mode(app_mode_exit) == linapple_ok);
+  CHECK(frontend_abi_c_get_mode() == app_mode_exit);
+
+  CHECK(frontend_abi_c_set_mode(-1) == linapple_err_invalid_argument);
+  CHECK(frontend_abi_c_set_mode(app_mode_exit + 1) ==
+        linapple_err_invalid_argument);
+  CHECK(frontend_abi_c_set_mode(99) == linapple_err_invalid_argument);
+  CHECK(frontend_abi_c_get_mode() == app_mode_exit);
+}
+
+TEST_CASE("Frontend C99 ABI video controls, frame acquire, and text screen") {
+  const FrontendAbiStateGuard guard;
+
+  // Mode round-trip & invalid rejection.
+  CHECK(frontend_abi_c_video_set_mode(linapple_video_color_standard) ==
+        linapple_ok);
+  CHECK(frontend_abi_c_video_get_mode() == linapple_video_color_standard);
+  CHECK(frontend_abi_c_video_set_mode(-1) == linapple_err_invalid_argument);
+  CHECK(frontend_abi_c_video_set_mode(linapple_video_num_modes) ==
+        linapple_err_invalid_argument);
+  CHECK(frontend_abi_c_video_get_mode() == linapple_video_color_standard);
+
+  const LinappleVideoMode cycled = frontend_abi_c_video_cycle_mode();
+  CHECK(cycled != linapple_video_color_standard);
+  CHECK(frontend_abi_c_video_get_mode() == cycled);
+
+  // Video standard round-trip & invalid rejection.
+  CHECK(frontend_abi_c_video_set_standard(linapple_video_standard_pal) ==
+        linapple_ok);
+  CHECK(frontend_abi_c_video_get_standard() == linapple_video_standard_pal);
+  CHECK(frontend_abi_c_video_set_standard(linapple_video_standard_ntsc) ==
+        linapple_ok);
+  CHECK(frontend_abi_c_video_get_standard() == linapple_video_standard_ntsc);
+  CHECK(frontend_abi_c_video_set_standard(-1) == linapple_err_invalid_argument);
+  CHECK(frontend_abi_c_video_set_standard(99) == linapple_err_invalid_argument);
+  CHECK(frontend_abi_c_video_get_standard() == linapple_video_standard_ntsc);
+
+  // Monochrome RGB, budget mode, show LEDs, frame ready.
+  constexpr uint32_t test_rgb = 0x00123456U;
+  frontend_abi_c_video_set_monochrome_rgb(test_rgb);
+  CHECK(frontend_abi_c_video_get_monochrome_rgb() == test_rgb);
+
+  frontend_abi_c_video_set_budget_mode(true);
+  CHECK(frontend_abi_c_video_get_budget_mode());
+  frontend_abi_c_video_set_budget_mode(false);
+  CHECK_FALSE(frontend_abi_c_video_get_budget_mode());
+
+  frontend_abi_c_video_set_show_leds(false);
+  CHECK_FALSE(frontend_abi_c_video_get_show_leds());
+  frontend_abi_c_video_set_show_leds(true);
+  CHECK(frontend_abi_c_video_get_show_leds());
+
+  frontend_abi_c_video_set_frame_ready(true);
+  CHECK(frontend_abi_c_video_is_frame_ready());
+  frontend_abi_c_video_set_frame_ready(false);
+  CHECK_FALSE(frontend_abi_c_video_is_frame_ready());
+
+  // Frame acquisition & text screen snapshot contracts.
+  CHECK(frontend_abi_c_video_acquire_frame(nullptr) ==
+        linapple_err_invalid_argument);
+  LinappleFrameView view{};
+  const LinappleStatus acq = frontend_abi_c_video_acquire_frame(&view);
+  if (acq == linapple_ok) {
+    CHECK(view.pixels != nullptr);
+    CHECK(view.width == linapple_video_width);
+    CHECK(view.height == linapple_video_height);
+    CHECK(view.pitch_bytes >= view.width * 4);
+    frontend_abi_c_video_release_frame();
+  } else {
+    CHECK(acq == linapple_err_error);
+  }
+
+  CHECK_FALSE(frontend_abi_c_video_read_text_screen(nullptr));
+  LinappleTextScreen text{};
+  CHECK(frontend_abi_c_video_read_text_screen(&text));
+}
+
+TEST_CASE("Frontend C99 ABI debugger availability, enable, and null safety") {
+  const FrontendAbiStateGuard guard;
+
+  frontend_abi_c_debug_set_enabled(false);
+  CHECK_FALSE(frontend_abi_c_debug_is_enabled());
+  frontend_abi_c_debug_set_enabled(true);
+  CHECK(frontend_abi_c_debug_is_enabled());
+
+  CHECK(frontend_abi_c_debug_acquire_frame(nullptr) ==
+        linapple_err_invalid_argument);
+  CHECK_FALSE(frontend_abi_c_debug_read_text_screen(nullptr));
+
+  if (frontend_abi_c_debug_is_available()) {
+    LinappleFrameView dbg_view{};
+    const LinappleStatus st = frontend_abi_c_debug_acquire_frame(&dbg_view);
+    if (st == linapple_ok) {
+      CHECK(dbg_view.pixels != nullptr);
+      CHECK(dbg_view.width > 0);
+      CHECK(dbg_view.height > 0);
+      frontend_abi_c_debug_release_frame();
+    }
+    LinappleDebugTextScreen dbg_text{};
+    CHECK(frontend_abi_c_debug_read_text_screen(&dbg_text));
+  }
+}
+
+TEST_CASE("Frontend C99 ABI config load, round-trip, and buffer sizing") {
+  const FrontendAbiTempDir tmp;
+  REQUIRE_FALSE(tmp.path.empty());
+
+  const std::string conf_path = tmp.path + "/test_core.conf";
+  CHECK(frontend_abi_c_config_load(nullptr) == linapple_err_invalid_argument);
+  CHECK(frontend_abi_c_config_load(conf_path.c_str()) == linapple_err_io);
+
+  FILE* cf = std::fopen(conf_path.c_str(), "wb");
+  REQUIRE(cf != nullptr);
+  std::fclose(cf);
+  CHECK(frontend_abi_c_config_load(conf_path.c_str()) == linapple_ok);
+
+  // Invalid argument and missing key checks.
+  CHECK(frontend_abi_c_config_set_string(nullptr, "k", "v") ==
+        linapple_err_invalid_argument);
+  CHECK(frontend_abi_c_config_set_string("s", nullptr, "v") ==
+        linapple_err_invalid_argument);
+  CHECK(frontend_abi_c_config_set_string("s", "k", nullptr) ==
+        linapple_err_invalid_argument);
+  CHECK(frontend_abi_c_config_get_int("s", "missing_int", nullptr) ==
+        linapple_err_invalid_argument);
+
+  int32_t missing_i = 0;
+  CHECK(frontend_abi_c_config_get_int("Configuration", "NoSuchKeyXYZ",
+                                      &missing_i) == linapple_err_not_found);
+  bool missing_b = false;
+  CHECK(frontend_abi_c_config_get_bool("Configuration", "NoSuchKeyXYZ",
+                                       &missing_b) == linapple_err_not_found);
+
+  // Set string, int, bool and verify in-memory readback + undersized buffer.
+  CHECK(frontend_abi_c_config_set_string("Configuration", "AbiTestStr",
+                                         "hello_abi") == linapple_ok);
+  CHECK(frontend_abi_c_config_set_int("Configuration", "AbiTestInt", 42) ==
+        linapple_ok);
+  CHECK(frontend_abi_c_config_set_bool("Configuration", "AbiTestBool", true) ==
+        linapple_ok);
+
+  size_t required = 0;
+  CHECK(frontend_abi_c_config_get_string("Configuration", "AbiTestStr", nullptr,
+                                         0, &required) ==
+        linapple_err_buffer_too_small);
+  CHECK(required == 10U);  // "hello_abi" + NUL
+
+  std::array<char, 4> tiny{};
+  size_t tiny_req = 0;
+  CHECK(frontend_abi_c_config_get_string("Configuration", "AbiTestStr",
+                                         tiny.data(), tiny.size(), &tiny_req) ==
+        linapple_err_buffer_too_small);
+  CHECK(tiny_req == 10U);
+
+  std::array<char, 32> str_buf{};
+  size_t str_req = 0;
+  CHECK(frontend_abi_c_config_get_string("Configuration", "AbiTestStr",
+                                         str_buf.data(), str_buf.size(),
+                                         &str_req) == linapple_ok);
+  CHECK(std::string(str_buf.data()) == "hello_abi");
+  CHECK(str_req == 10U);
+
+  int32_t got_int = 0;
+  CHECK(frontend_abi_c_config_get_int("Configuration", "AbiTestInt",
+                                      &got_int) == linapple_ok);
+  CHECK(got_int == 42);
+
+  bool got_bool = false;
+  CHECK(frontend_abi_c_config_get_bool("Configuration", "AbiTestBool",
+                                       &got_bool) == linapple_ok);
+  CHECK(got_bool);
+
+  // Save and reload from disk to verify persistence.
+  CHECK(frontend_abi_c_config_save() == linapple_ok);
+  CHECK(frontend_abi_c_config_load(conf_path.c_str()) == linapple_ok);
+
+  str_buf.fill('\0');
+  CHECK(frontend_abi_c_config_get_string("Configuration", "AbiTestStr",
+                                         str_buf.data(), str_buf.size(),
+                                         nullptr) == linapple_ok);
+  CHECK(std::string(str_buf.data()) == "hello_abi");
+
+  got_int = 0;
+  CHECK(frontend_abi_c_config_get_int("Configuration", "AbiTestInt",
+                                      &got_int) == linapple_ok);
+  CHECK(got_int == 42);
+
+  got_bool = false;
+  CHECK(frontend_abi_c_config_get_bool("Configuration", "AbiTestBool",
+                                       &got_bool) == linapple_ok);
+  CHECK(got_bool);
+}

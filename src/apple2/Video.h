@@ -228,3 +228,6 @@ auto video_set_mode(uint16_t pc, uint16_t addr, uint8_t write, uint8_t d,
 
 auto set_budget_video(bool b) -> void;
 auto get_budget_video() noexcept -> bool;
+auto video_resolve_text_fg_rgb() -> uint32_t;
+auto video_set_status_leds(uint8_t fdd1_led, uint8_t fdd2_led, uint8_t hdd_led,
+                           int show_frames) -> void;

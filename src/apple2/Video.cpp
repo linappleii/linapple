@@ -96,6 +96,63 @@ static VideoColor framebufferinfo[max_palette_size] = {};
 
 auto video_get_output_palette() -> VideoColor* { return framebufferinfo; }
 
+auto video_resolve_text_fg_rgb() -> uint32_t {
+  const VideoColor* pal = framebufferinfo;
+  size_t idx = 0;
+  switch (videotype) {
+    case VT_MONO_AMBER:
+      idx = MONOCHROME_AMBER;
+      break;
+    case VT_MONO_GREEN:
+      idx = MONOCHROME_GREEN;
+      break;
+    case VT_MONO_WHITE:
+      idx = MONOCHROME_WHITE;
+      break;
+    case VT_MONO_CUSTOM:
+      idx = MONOCHROME_CUSTOM;
+      break;
+    default:
+      return 0x00FFFFFFU;
+  }
+  return (static_cast<uint32_t>(pal[idx].r) << 16U) |
+         (static_cast<uint32_t>(pal[idx].g) << 8U) |
+         static_cast<uint32_t>(pal[idx].b);
+}
+
+auto video_set_status_leds(uint8_t fdd1_led, uint8_t fdd2_led, uint8_t hdd_led,
+                           int show_frames) -> void {
+  if (status_surface == nullptr || status_surface->pixels == nullptr) {
+    return;
+  }
+  if (font_sfc == nullptr && !fonts_initialization()) {
+    return;
+  }
+  if (show_frames > 0) {
+    status_cycle = show_frames;
+  }
+  constexpr int16_t rx = 4;
+  constexpr int16_t ry = 22;
+  constexpr int16_t rw = static_cast<int16_t>(STATUS_PANEL_W - 8);
+  constexpr int16_t rh = static_cast<int16_t>(STATUS_PANEL_H - 25);
+  if (rx >= 0 && ry >= 0 && (rx + rw) <= status_surface->w &&
+      (ry + rh) <= status_surface->h) {
+    for (int y = ry; y < ry + rh; ++y) {
+      std::memset(status_surface->pixels +
+                      static_cast<ptrdiff_t>(y * status_surface->pitch) + rx,
+                  DARK_BLUE, static_cast<size_t>(rw));
+    }
+  }
+  constexpr uint8_t led_char_base = 1;
+  std::array<char, 2> glyph = {'\0', '\0'};
+  glyph.at(0) = static_cast<char>(led_char_base + fdd1_led);
+  font_print(8, 23, glyph.data(), status_surface, 4.0F, 2.7F);
+  glyph.at(0) = static_cast<char>(led_char_base + fdd2_led);
+  font_print(40, 23, glyph.data(), status_surface, 4.0F, 2.7F);
+  glyph.at(0) = static_cast<char>(led_char_base + hdd_led);
+  font_print(71, 23, glyph.data(), status_surface, 4.0F, 2.7F);
+}
+
 static uint8_t* frameoffsettable[video_height] = {};
 static uint8_t* hires_bank1;
 static uint8_t* hires_bank0;

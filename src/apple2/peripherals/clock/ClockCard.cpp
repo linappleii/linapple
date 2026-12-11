@@ -5,12 +5,14 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <memory>
 #include <new>
 
 #include "apple2/peripherals/Peripheral.h"
+#include "apple2/peripherals/Peripheral_Controls.h"
 #include "apple2/peripherals/Peripheral_Types.h"
 #include "apple2/peripherals/clock/ClockCardCommands.h"
 
@@ -191,13 +193,52 @@ auto clockcard_abi_shutdown(void* instance) -> void {
   std::unique_ptr<ClockCard> card(static_cast<ClockCard*>(instance));
 }
 
-// Clock card has no mutable commands or query endpoints.
+constexpr uint32_t clockcard_control_count = 2;
+
+auto clockcard_fill_control_info(uint32_t index, PeripheralControlInfo* out)
+    -> bool {
+  std::memset(out, 0, sizeof(*out));
+  out->index = index;
+  out->abi_version = peripheral_controls_abi_version;
+
+  if (index == 0) {
+    out->type = control_type_status;
+    out->flags = control_flag_read_only;
+    std::snprintf(out->key, sizeof(out->key), "%s", "latched_time");
+    std::snprintf(out->label, sizeof(out->label), "%s", "Latched Time");
+    std::snprintf(out->description, sizeof(out->description), "%s",
+                  "Last BCD timestamp latched by ThunderClock (MM/DD HH:MM)");
+    return true;
+  }
+  if (index == 1) {
+    out->type = control_type_action;
+    out->flags = control_flag_live;
+    std::snprintf(out->key, sizeof(out->key), "%s", "latch_now");
+    std::snprintf(out->label, sizeof(out->label), "%s", "Latch Current Time");
+    std::snprintf(out->description, sizeof(out->description), "%s",
+                  "Strobe clock card to refresh latches from host time source");
+    return true;
+  }
+  return false;
+}
+
 auto clockcard_abi_command(void* instance, uint32_t cmd_id, const void* data,
                            size_t size) -> PeripheralStatus {
-  (void)cmd_id;
-  (void)data;
-  (void)size;
   if (instance == nullptr) {
+    return peripheral_error;
+  }
+  if (cmd_id == PERIPHERAL_CMD_CONTROL_SET) {
+    if (data == nullptr || size != sizeof(PeripheralControlSetCmd)) {
+      return peripheral_error;
+    }
+    PeripheralControlSetCmd cmd{};
+    std::memcpy(&cmd, data, sizeof(cmd));
+    cmd.key[sizeof(cmd.key) - 1] = '\0';
+    if (std::strcmp(cmd.key, "latch_now") == 0 &&
+        cmd.type == control_type_action) {
+      update_latches(static_cast<ClockCard*>(instance));
+      return peripheral_ok;
+    }
     return peripheral_error;
   }
   return peripheral_incompatible;
@@ -205,11 +246,73 @@ auto clockcard_abi_command(void* instance, uint32_t cmd_id, const void* data,
 
 auto clockcard_abi_query(void* instance, uint32_t query_id, void* out,
                          size_t* size) -> PeripheralStatus {
-  (void)instance;
-  (void)query_id;
-  (void)out;
-  if (size == nullptr) {
+  if (instance == nullptr || size == nullptr) {
     return peripheral_error;
+  }
+  const auto* card = static_cast<const ClockCard*>(instance);
+
+  if (query_id == PERIPHERAL_QUERY_CONTROLS_COUNT) {
+    if (out == nullptr) {
+      *size = sizeof(uint32_t);
+      return peripheral_ok;
+    }
+    if (*size < sizeof(uint32_t)) {
+      *size = sizeof(uint32_t);
+      return peripheral_error;
+    }
+    std::memcpy(out, &clockcard_control_count, sizeof(uint32_t));
+    *size = sizeof(uint32_t);
+    return peripheral_ok;
+  }
+  if (query_id == PERIPHERAL_QUERY_CONTROL_INFO) {
+    if (out == nullptr) {
+      *size = sizeof(PeripheralControlInfo);
+      return peripheral_ok;
+    }
+    if (*size < sizeof(PeripheralControlInfo)) {
+      *size = sizeof(PeripheralControlInfo);
+      return peripheral_error;
+    }
+    PeripheralControlInfo req{};
+    std::memcpy(&req, out, sizeof(req));
+    PeripheralControlInfo info{};
+    if (!clockcard_fill_control_info(req.index, &info)) {
+      return peripheral_error;
+    }
+    std::memcpy(out, &info, sizeof(info));
+    *size = sizeof(info);
+    return peripheral_ok;
+  }
+  if (query_id == PERIPHERAL_QUERY_CONTROL_VALUE) {
+    if (out == nullptr) {
+      *size = sizeof(PeripheralControlValue);
+      return peripheral_ok;
+    }
+    if (*size < sizeof(PeripheralControlValue)) {
+      *size = sizeof(PeripheralControlValue);
+      return peripheral_error;
+    }
+    PeripheralControlValue req{};
+    std::memcpy(&req, out, sizeof(req));
+    if (req.index >= clockcard_control_count) {
+      return peripheral_error;
+    }
+    PeripheralControlValue val{};
+    val.index = req.index;
+    if (req.index == 0) {
+      val.type = control_type_status;
+      std::snprintf(val.text_value, sizeof(val.text_value),
+                    "%02d/%02d %02d:%02d",
+                    pair_value(card->latches.data(), latch_month),
+                    pair_value(card->latches.data(), latch_day),
+                    pair_value(card->latches.data(), latch_hour),
+                    pair_value(card->latches.data(), latch_minute));
+    } else {
+      val.type = control_type_action;
+    }
+    std::memcpy(out, &val, sizeof(val));
+    *size = sizeof(val);
+    return peripheral_ok;
   }
   return peripheral_incompatible;
 }
@@ -321,8 +424,6 @@ static Peripheral clockcard_peripheral = {
 };
 
 // Peripheral registry requires non-const pointer.
-auto clockcard_get_descriptor() -> Peripheral* {
-  return &clockcard_peripheral;
-}
+auto clockcard_get_descriptor() -> Peripheral* { return &clockcard_peripheral; }
 
 PERIPHERAL_REGISTER(clockcard_peripheral)

@@ -14,12 +14,14 @@
 
 #include "EmbeddedRoms.h"
 #include "apple2/peripherals/Peripheral.h"
+#include "apple2/peripherals/Peripheral_Storage.h"
 #include "apple2/peripherals/Peripheral_Subsystems.h"
 #include "apple2/peripherals/Peripheral_Types.h"
 #include "apple2/peripherals/disk/DiskCommands.h"
 #include "apple2/peripherals/disk/DiskError.h"
 #include "apple2/peripherals/disk/DiskFormatDriver.h"
 #include "apple2/peripherals/disk/DiskLoader.h"
+#include "core/Util_Text.h"
 
 namespace {
 
@@ -137,6 +139,7 @@ struct DiskPeripheral {
 
   HostInterface* host = nullptr;
   int slot = 0;
+  std::array<uint32_t, disk_drive_count> unit_activity_seq{};
 
   DiskPeripheral() = default;
 };
@@ -167,9 +170,14 @@ auto notify_status_changed(const DiskPeripheral* dp) -> void {
   }
 }
 
-auto notify_activity_changed(const DiskPeripheral* dp, bool active) -> void {
-  if (dp != nullptr && dp->host != nullptr &&
-      dp->host->NotifyActivityChanged != nullptr) {
+auto notify_activity_changed(DiskPeripheral* dp, bool active) -> void {
+  if (dp == nullptr) {
+    return;
+  }
+  if (active && dp->active_drive_index < disk_drive_count) {
+    ++dp->unit_activity_seq.at(static_cast<size_t>(dp->active_drive_index));
+  }
+  if (dp->host != nullptr && dp->host->NotifyActivityChanged != nullptr) {
     dp->host->NotifyActivityChanged(dp->slot, active);
   }
 }
@@ -642,8 +650,7 @@ auto noise_pulse(DiskPeripheral* disk_peripheral) -> bool {
 
 // The cell the write head is laying down is the one whose window is ending,
 // which is the cell behind the one about to arrive.
-auto commit_write_cell(DiskPeripheral* disk_peripheral, Disk* drive)
-    -> void {
+auto commit_write_cell(DiskPeripheral* disk_peripheral, Disk* drive) -> void {
   const uint32_t index =
       (drive->bit_position + drive->bit_count - 1) % drive->bit_count;
   const auto mask = static_cast<uint8_t>(0x80U >> (index & 7U));
@@ -925,8 +932,8 @@ auto initialize_peripheral(DiskPeripheral* disk_peripheral) -> void {
   notify_status_changed(disk_peripheral);
 }
 
-auto get_peripheral_status(DiskPeripheral* disk_peripheral,
-                           DiskStatus* status) -> void {
+auto get_peripheral_status(DiskPeripheral* disk_peripheral, DiskStatus* status)
+    -> void {
   if (disk_peripheral == nullptr || status == nullptr) {
     return;
   }
@@ -963,8 +970,8 @@ auto get_peripheral_status(DiskPeripheral* disk_peripheral,
 }
 
 using DiskIoHandler = auto (*)(void* instance, uint16_t program_counter,
-                                 uint16_t memory_address, uint8_t is_write,
-                                 uint8_t data_value, uint32_t executed_cycles)
+                               uint16_t memory_address, uint8_t is_write,
+                               uint8_t data_value, uint32_t executed_cycles)
     -> uint8_t;
 
 constexpr std::array<DiskIoHandler, 16> disk_io_handlers = {
@@ -1001,7 +1008,7 @@ auto disk_io_read(void* instance, uint16_t program_counter,
   const uint16_t addr = memory_address & regs::addr_hi_mask;
   const size_t handler_index = addr & regs::addr_mask;
   disk_io_handlers[handler_index](instance, program_counter, addr, 0, 0,
-                                    executed_cycles);
+                                  executed_cycles);
 
   if ((addr & 1) != 0) {
     return read_floating_bus(instance, executed_cycles);
@@ -1020,7 +1027,7 @@ auto disk_io_write(void* instance, uint16_t program_counter,
   const uint16_t addr = memory_address & regs::addr_hi_mask;
   const size_t handler_index = addr & regs::addr_mask;
   return disk_io_handlers[handler_index](instance, program_counter, addr, 1,
-                                           data_value, executed_cycles);
+                                         data_value, executed_cycles);
 }
 
 auto cmd_handle_insert(DiskPeripheral* dp, const void* data, size_t size)
@@ -1173,6 +1180,68 @@ auto disk_abi_command(void* instance, uint32_t cmd, const void* data,
     return peripheral_incompatible;  // another peripheral in the slot owns it
   }
 
+  if (cmd == PERIPHERAL_CMD_STORAGE_MOUNT) {
+    if (data == nullptr || size != sizeof(PeripheralStorageMountCmd)) {
+      return peripheral_error;
+    }
+    PeripheralStorageMountCmd m{};
+    std::memcpy(&m, data, sizeof(m));
+    if (std::memchr(m.path, '\0', sizeof(m.path)) == nullptr) {
+      return peripheral_error;
+    }
+    DiskInsertCmd insert_cmd{};
+    insert_cmd.drive = m.unit;
+    insert_cmd.write_protected = m.write_protected;
+    util_safe_strcpy(insert_cmd.path, m.path, sizeof(insert_cmd.path));
+    return cmd_handle_insert(dp, &insert_cmd, sizeof(insert_cmd));
+  }
+  if (cmd == PERIPHERAL_CMD_STORAGE_EJECT) {
+    if (data == nullptr || size != sizeof(PeripheralStorageEjectCmd)) {
+      return peripheral_error;
+    }
+    const auto* e = static_cast<const PeripheralStorageEjectCmd*>(data);
+    DiskEjectCmd eject_cmd{};
+    eject_cmd.drive = e->unit;
+    return cmd_handle_eject(dp, &eject_cmd, sizeof(eject_cmd));
+  }
+  if (cmd == PERIPHERAL_CMD_STORAGE_SET_PROTECT) {
+    if (data == nullptr || size != sizeof(PeripheralStorageProtectCmd)) {
+      return peripheral_error;
+    }
+    const auto* p = static_cast<const PeripheralStorageProtectCmd*>(data);
+    DiskSetProtectCmd prot_cmd{};
+    prot_cmd.drive = p->unit;
+    prot_cmd.write_protected = p->write_protected;
+    return cmd_handle_set_protect(dp, &prot_cmd, sizeof(prot_cmd));
+  }
+  if (cmd == PERIPHERAL_CMD_STORAGE_SWAP_UNITS) {
+    if (data == nullptr || size != sizeof(PeripheralStorageSwapCmd)) {
+      return peripheral_error;
+    }
+    const auto* s = static_cast<const PeripheralStorageSwapCmd*>(data);
+    if (!is_drive_valid(s->unit_a) || !is_drive_valid(s->unit_b) ||
+        s->unit_a == s->unit_b) {
+      return peripheral_error;
+    }
+    return swap_drives(dp) ? peripheral_ok : peripheral_error;
+  }
+  if (cmd == PERIPHERAL_CMD_STORAGE_CREATE_IMAGE) {
+    if (data == nullptr || size != sizeof(PeripheralStorageCreateCmd)) {
+      return peripheral_error;
+    }
+    PeripheralStorageCreateCmd c{};
+    std::memcpy(&c, data, sizeof(c));
+    if (std::memchr(c.format_name, '\0', sizeof(c.format_name)) == nullptr ||
+        std::memchr(c.path, '\0', sizeof(c.path)) == nullptr) {
+      return peripheral_error;
+    }
+    DiskCreateImageCmd create_cmd{};
+    util_safe_strcpy(create_cmd.format_name, c.format_name,
+                     sizeof(create_cmd.format_name));
+    util_safe_strcpy(create_cmd.path, c.path, sizeof(create_cmd.path));
+    return cmd_handle_create_image(&create_cmd, sizeof(create_cmd));
+  }
+
   switch (static_cast<DiskCmd>(cmd)) {
     case disk_cmd_insert:
       return cmd_handle_insert(dp, data, size);
@@ -1201,6 +1270,109 @@ auto disk_abi_query(void* instance, uint32_t cmd, void* data, size_t* size)
   }
 
   switch (cmd) {
+    case PERIPHERAL_QUERY_STORAGE_INFO: {
+      constexpr size_t required_size = sizeof(PeripheralStorageInfo);
+      if (data == nullptr) {
+        *size = required_size;
+        return peripheral_ok;
+      }
+      if (*size < required_size) {
+        *size = required_size;
+        return peripheral_error;
+      }
+      auto* info = static_cast<PeripheralStorageInfo*>(data);
+      std::memset(info, 0, required_size);
+      info->abi_version = peripheral_storage_abi_version;
+      info->unit_count = disk_drive_count;
+      info->capabilities = storage_cap_removable | storage_cap_write_protect |
+                           storage_cap_swap_units | storage_cap_create_blank;
+      util_safe_strcpy(info->controller_label, "Disk II",
+                       sizeof(info->controller_label));
+      disk_loader_get_supported_extensions(info->supported_extensions,
+                                           sizeof(info->supported_extensions));
+      *size = required_size;
+      return peripheral_ok;
+    }
+    case PERIPHERAL_QUERY_STORAGE_UNIT: {
+      if (instance == nullptr) {
+        return peripheral_error;
+      }
+      constexpr size_t required_size = sizeof(PeripheralStorageUnitStatus);
+      if (data == nullptr) {
+        *size = required_size;
+        return peripheral_ok;
+      }
+      if (*size < required_size) {
+        *size = required_size;
+        return peripheral_error;
+      }
+      auto* dp = static_cast<DiskPeripheral*>(instance);
+      auto* out = static_cast<PeripheralStorageUnitStatus*>(data);
+      const uint32_t unit_index = out->unit_index;
+      if (unit_index >= disk_drive_count) {
+        return peripheral_error;
+      }
+      std::memset(out, 0, required_size);
+      out->unit_index = unit_index;
+      out->activity_seq = dp->unit_activity_seq.at(unit_index);
+      const Disk& drv = dp->drives.at(unit_index);
+      out->last_error = static_cast<int32_t>(drv.last_error);
+      out->loaded = (drv.driver != nullptr) ? 1 : 0;
+      out->write_protected =
+          is_disk_write_protected(dp, static_cast<int>(unit_index)) ? 1 : 0;
+      if (drv.write_light_cycles > 0) {
+        out->activity = storage_activity_write;
+      } else if (drv.motor_enable_cycles > 0) {
+        out->activity = storage_activity_read;
+      } else {
+        out->activity = storage_activity_idle;
+      }
+      util_safe_strcpy(out->unit_label, unit_index == 0 ? "Drive 1" : "Drive 2",
+                       sizeof(out->unit_label));
+      copy_string_to_buffer(path_basename(drv.full_path), out->display_name,
+                            sizeof(out->display_name));
+      copy_string_to_buffer(drv.full_path, out->full_path,
+                            sizeof(out->full_path));
+      *size = required_size;
+      return peripheral_ok;
+    }
+    case PERIPHERAL_QUERY_STORAGE_FORMAT_COUNT: {
+      constexpr size_t required_size = sizeof(uint32_t);
+      if (data == nullptr) {
+        *size = required_size;
+        return peripheral_ok;
+      }
+      if (*size < required_size) {
+        *size = required_size;
+        return peripheral_error;
+      }
+      *static_cast<uint32_t*>(data) = disk_loader_driver_count();
+      *size = required_size;
+      return peripheral_ok;
+    }
+    case PERIPHERAL_QUERY_STORAGE_FORMAT_INFO: {
+      constexpr size_t required_size = sizeof(PeripheralStorageFormatInfo);
+      if (data == nullptr) {
+        *size = required_size;
+        return peripheral_ok;
+      }
+      if (*size < required_size) {
+        *size = required_size;
+        return peripheral_error;
+      }
+      auto* query = static_cast<PeripheralStorageFormatInfo*>(data);
+      const DiskFormatDriver* driver = disk_loader_driver_at(query->index);
+      if (driver == nullptr || driver->name == nullptr) {
+        return peripheral_error;
+      }
+      copy_string_to_buffer(driver->name, query->name, sizeof(query->name));
+      query->capabilities =
+          ((driver->capabilities & disk_driver_cap_create) != 0U)
+              ? storage_cap_create_blank
+              : storage_cap_none;
+      *size = required_size;
+      return peripheral_ok;
+    }
     case disk_query_status: {
       if (instance == nullptr) {
         return peripheral_error;

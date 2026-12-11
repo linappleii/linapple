@@ -11,12 +11,14 @@
 #include <string>
 
 #include "apple2/peripherals/Peripheral.h"
+#include "apple2/peripherals/Peripheral_Storage.h"
 #include "apple2/peripherals/Peripheral_Subsystems.h"
 #include "apple2/peripherals/Peripheral_Types.h"
 #include "apple2/peripherals/harddisk/HarddiskCommands.h"
 #include "apple2/peripherals/harddisk/HarddiskError.h"
 #include "apple2/peripherals/harddisk/HarddiskFormatDriver.h"
 #include "apple2/peripherals/harddisk/HarddiskLoader.h"
+#include "core/Util_Text.h"
 
 namespace {
 
@@ -301,6 +303,7 @@ struct HarddiskPeripheral {
   bool buffer_poisoned = false;
   int slot = 0;
   HostInterface* host = nullptr;
+  std::array<uint32_t, harddisk_drive_count> unit_activity_seq{};
 };
 
 auto copy_string_to_buffer(const std::string& src, char* dest, size_t capacity)
@@ -329,18 +332,41 @@ auto notify_status_changed(const HarddiskPeripheral* card) -> void {
   }
 }
 
-auto notify_activity_changed(const HarddiskPeripheral* card, bool active)
-    -> void {
-  if (card != nullptr && card->host != nullptr &&
-      card->host->NotifyActivityChanged != nullptr) {
+auto notify_activity_changed(HarddiskPeripheral* card, bool active) -> void {
+  if (card == nullptr) {
+    return;
+  }
+  if (active) {
+    const size_t idx = (card->unit & physical::unit_drive_bit) != 0 ? 1 : 0;
+    ++card->unit_activity_seq.at(idx);
+  }
+  if (card->host != nullptr && card->host->NotifyActivityChanged != nullptr) {
     card->host->NotifyActivityChanged(card->slot, active);
+  }
+}
+
+auto map_harddisk_error_to_storage(HarddiskError err) -> StorageError {
+  switch (err) {
+    case harddisk_err_none:
+      return storage_err_none;
+    case harddisk_err_io:
+      return storage_err_io;
+    case harddisk_err_not_found:
+      return storage_err_not_found;
+    case harddisk_err_read_only:
+      return storage_err_write_protected;
+    case harddisk_err_invalid_format:
+    case harddisk_err_not_block_image:
+      return storage_err_unsupported_format;
+    default:
+      return storage_err_io;
   }
 }
 
 // The registers above the block count drive nothing onto the data bus, so a
 // read there sees whatever the video scanner is fetching that cycle.
-auto read_floating_bus(const HarddiskPeripheral* card,
-                       uint32_t executed_cycles) -> uint8_t {
+auto read_floating_bus(const HarddiskPeripheral* card, uint32_t executed_cycles)
+    -> uint8_t {
   if (card == nullptr || card->host == nullptr ||
       card->host->ReadFloatingBus == nullptr) {
     return 0xFF;
@@ -635,18 +661,17 @@ auto harddisk_io_floating(void* instance, uint16_t /*unused*/,
 }
 
 using HarddiskIoHandler = auto (*)(void* instance, uint16_t program_counter,
-                                     uint16_t memory_address, uint8_t is_write,
-                                     uint8_t data_value,
-                                     uint32_t executed_cycles) -> uint8_t;
+                                   uint16_t memory_address, uint8_t is_write,
+                                   uint8_t data_value, uint32_t executed_cycles)
+    -> uint8_t;
 
-constexpr std::array<HarddiskIoHandler, regs::count> harddisk_io_handlers =
-    {
-        harddisk_io_command,    harddisk_io_unit,     harddisk_io_block_low,
-        harddisk_io_block_high, harddisk_io_data,     harddisk_io_count_low,
-        harddisk_io_count_high, harddisk_io_floating, harddisk_io_floating,
-        harddisk_io_floating,   harddisk_io_floating, harddisk_io_floating,
-        harddisk_io_floating,   harddisk_io_floating, harddisk_io_floating,
-        harddisk_io_floating,
+constexpr std::array<HarddiskIoHandler, regs::count> harddisk_io_handlers = {
+    harddisk_io_command,    harddisk_io_unit,     harddisk_io_block_low,
+    harddisk_io_block_high, harddisk_io_data,     harddisk_io_count_low,
+    harddisk_io_count_high, harddisk_io_floating, harddisk_io_floating,
+    harddisk_io_floating,   harddisk_io_floating, harddisk_io_floating,
+    harddisk_io_floating,   harddisk_io_floating, harddisk_io_floating,
+    harddisk_io_floating,
 };
 
 static_assert(regs::command == 0 && regs::unit == 1 && regs::block_low == 2 &&
@@ -675,8 +700,8 @@ auto harddisk_io_write(void* instance, uint16_t program_counter,
   }
   const size_t handler_index = memory_address & regs::addr_mask;
   return harddisk_io_handlers.at(handler_index)(instance, program_counter,
-                                                  memory_address, 1, data_value,
-                                                  executed_cycles);
+                                                memory_address, 1, data_value,
+                                                executed_cycles);
 }
 
 // Better no card than a phantom one: without these members the firmware
@@ -727,7 +752,7 @@ auto harddisk_abi_init(int slot, HostInterface* host) -> void* {
   }
 
   auto card = std::unique_ptr<HarddiskPeripheral>(new (std::nothrow)
-                                                        HarddiskPeripheral());
+                                                      HarddiskPeripheral());
   if (!card) {
     return nullptr;
   }
@@ -774,6 +799,52 @@ auto harddisk_abi_command(void* instance, uint32_t cmd_id, const void* payload,
     return peripheral_incompatible;
   }
 
+  if (cmd_id == PERIPHERAL_CMD_STORAGE_MOUNT) {
+    if (payload == nullptr ||
+        payload_size != sizeof(PeripheralStorageMountCmd)) {
+      return peripheral_error;
+    }
+    PeripheralStorageMountCmd cmd{};
+    std::memcpy(&cmd, payload, sizeof(cmd));
+    if (!is_drive_valid(cmd.unit) ||
+        std::memchr(cmd.path, '\0', sizeof(cmd.path)) == nullptr) {
+      return peripheral_error;
+    }
+    if (insert_harddisk_into_drive(card, cmd.unit, cmd.path,
+                                   cmd.write_protected != 0) !=
+        harddisk_err_none) {
+      return peripheral_error;
+    }
+    return peripheral_ok;
+  }
+  if (cmd_id == PERIPHERAL_CMD_STORAGE_EJECT) {
+    if (payload == nullptr ||
+        payload_size != sizeof(PeripheralStorageEjectCmd)) {
+      return peripheral_error;
+    }
+    const auto* cmd = static_cast<const PeripheralStorageEjectCmd*>(payload);
+    if (!is_drive_valid(cmd->unit)) {
+      return peripheral_error;
+    }
+    eject_harddisk_from_drive(card, cmd->unit);
+    notify_status_changed(card);
+    return peripheral_ok;
+  }
+  if (cmd_id == PERIPHERAL_CMD_STORAGE_SET_PROTECT) {
+    if (payload == nullptr ||
+        payload_size != sizeof(PeripheralStorageProtectCmd)) {
+      return peripheral_error;
+    }
+    const auto* cmd = static_cast<const PeripheralStorageProtectCmd*>(payload);
+    if (!is_drive_valid(cmd->unit)) {
+      return peripheral_error;
+    }
+    card->drives.at(static_cast<size_t>(cmd->unit)).user_write_protected =
+        (cmd->write_protected != 0);
+    notify_status_changed(card);
+    return peripheral_ok;
+  }
+
   switch (static_cast<HarddiskCmd>(cmd_id)) {
     case harddisk_cmd_insert: {
       if (payload == nullptr || payload_size != sizeof(HarddiskInsertCmd)) {
@@ -806,8 +877,7 @@ auto harddisk_abi_command(void* instance, uint32_t cmd_id, const void* payload,
       return peripheral_ok;
     }
     case harddisk_cmd_set_protect: {
-      if (payload == nullptr ||
-          payload_size != sizeof(HarddiskSetProtectCmd)) {
+      if (payload == nullptr || payload_size != sizeof(HarddiskSetProtectCmd)) {
         return peripheral_error;
       }
       const auto* cmd = static_cast<const HarddiskSetProtectCmd*>(payload);
@@ -844,6 +914,77 @@ auto harddisk_abi_query(void* instance, uint32_t cmd_id, void* data,
 
   if (!peripheral_cmd_is_mine(cmd_id, PERIPHERAL_SUBSYSTEM_HARDDISK)) {
     return peripheral_incompatible;
+  }
+
+  if (cmd_id == PERIPHERAL_QUERY_STORAGE_INFO) {
+    constexpr size_t required_size = sizeof(PeripheralStorageInfo);
+    if (data == nullptr) {
+      *size = required_size;
+      return peripheral_ok;
+    }
+    if (*size < required_size) {
+      *size = required_size;
+      return peripheral_error;
+    }
+    auto* info = static_cast<PeripheralStorageInfo*>(data);
+    std::memset(info, 0, required_size);
+    info->abi_version = peripheral_storage_abi_version;
+    info->unit_count = harddisk_drive_count;
+    info->capabilities = storage_cap_write_protect;
+    util_safe_strcpy(info->controller_label, "Harddisk",
+                     sizeof(info->controller_label));
+    harddisk_loader_get_supported_extensions(
+        info->supported_extensions, sizeof(info->supported_extensions));
+    *size = required_size;
+    return peripheral_ok;
+  }
+
+  if (cmd_id == PERIPHERAL_QUERY_STORAGE_UNIT) {
+    constexpr size_t required_size = sizeof(PeripheralStorageUnitStatus);
+    if (data == nullptr) {
+      *size = required_size;
+      return peripheral_ok;
+    }
+    if (*size < required_size || instance == nullptr) {
+      *size = required_size;
+      return peripheral_error;
+    }
+    const auto* card = static_cast<const HarddiskPeripheral*>(instance);
+    auto* out = static_cast<PeripheralStorageUnitStatus*>(data);
+    const uint32_t unit_index = out->unit_index;
+    if (unit_index >= harddisk_drive_count) {
+      return peripheral_error;
+    }
+    std::memset(out, 0, required_size);
+    out->unit_index = unit_index;
+    out->activity_seq = card->unit_activity_seq.at(unit_index);
+    const Harddisk& drv = card->drives.at(unit_index);
+    out->last_error =
+        static_cast<int32_t>(map_harddisk_error_to_storage(drv.last_error));
+    out->loaded = drv.is_loaded ? 1 : 0;
+    out->write_protected = is_write_protected(drv) ? 1 : 0;
+    const uint32_t selected_unit =
+        (card->unit & physical::unit_drive_bit) != 0 ? 1U : 0U;
+    if (selected_unit == unit_index) {
+      const uint8_t act = activity_status(card);
+      if (act == harddisk_status_read) {
+        out->activity = storage_activity_read;
+      } else if (act == harddisk_status_write) {
+        out->activity = storage_activity_write;
+      } else {
+        out->activity = storage_activity_idle;
+      }
+    } else {
+      out->activity = storage_activity_idle;
+    }
+    util_safe_strcpy(out->unit_label, unit_index == 0 ? "HD 1" : "HD 2",
+                     sizeof(out->unit_label));
+    copy_string_to_buffer(drv.display_name, out->display_name,
+                          sizeof(out->display_name));
+    copy_string_to_buffer(drv.full_path, out->full_path,
+                          sizeof(out->full_path));
+    *size = required_size;
+    return peripheral_ok;
   }
 
   if (cmd_id == harddisk_query_supported_extensions) {

@@ -17,6 +17,7 @@
 #include "core/Log.h"
 #include "core/Registry.h"
 #include "core/Util_Path.h"
+#include "core/Util_Text.h"
 
 namespace {
 struct LoadedPlugin {
@@ -444,6 +445,102 @@ auto peripheral_plugins_shutdown() -> void {
   }
   loaded_plugins.clear();
   plugins_initialized = false;
+}
+
+namespace {
+
+auto fill_peripheral_info(const Peripheral* p, const char* plugin_path,
+                          LinapplePeripheralInfo* out) -> void {
+  memset(out, 0, sizeof(*out));
+  if (p == nullptr) {
+    return;
+  }
+  if (p->id != nullptr) {
+    util_safe_strcpy(out->id, p->id, sizeof(out->id));
+  }
+  if (p->name != nullptr) {
+    util_safe_strcpy(out->name, p->name, sizeof(out->name));
+  }
+  if (p->description != nullptr) {
+    util_safe_strcpy(out->description, p->description,
+                     sizeof(out->description));
+  }
+  if (p->author != nullptr) {
+    util_safe_strcpy(out->author, p->author, sizeof(out->author));
+  }
+  if (p->version != nullptr) {
+    util_safe_strcpy(out->version, p->version, sizeof(out->version));
+  }
+  if (plugin_path != nullptr && plugin_path[0] != '\0') {
+    util_safe_strcpy(out->plugin_path, plugin_path, sizeof(out->plugin_path));
+    out->is_plugin = 1;
+  }
+  out->abi_version = p->abi_version;
+  out->compatible_slots = p->compatible_slots;
+  out->default_slot = p->default_slot;
+}
+
+}  // namespace
+
+auto linapple_peripheral_count() -> size_t {
+  peripheral_plugins_init();
+  size_t count = 0;
+  for (const auto* p : peripheral_get_builtin_registry()) {
+    if (p != nullptr) {
+      ++count;
+    }
+  }
+  for (const auto& lp : loaded_plugins) {
+    if (lp.p != nullptr) {
+      ++count;
+    }
+  }
+  return count;
+}
+
+auto linapple_peripheral_get_info(size_t index, LinapplePeripheralInfo* out)
+    -> LinappleStatus {
+  if (out == nullptr) {
+    return linapple_err_invalid_argument;
+  }
+  peripheral_plugins_init();
+  size_t cursor = 0;
+  for (const auto* p : peripheral_get_builtin_registry()) {
+    if (p == nullptr) {
+      continue;
+    }
+    if (cursor == index) {
+      fill_peripheral_info(p, nullptr, out);
+      return linapple_ok;
+    }
+    ++cursor;
+  }
+  for (const auto& lp : loaded_plugins) {
+    if (lp.p == nullptr) {
+      continue;
+    }
+    if (cursor == index) {
+      fill_peripheral_info(lp.p, lp.path.c_str(), out);
+      return linapple_ok;
+    }
+    ++cursor;
+  }
+  return linapple_err_not_found;
+}
+
+auto linapple_peripheral_find_info(const char* name_or_id,
+                                   LinapplePeripheralInfo* out)
+    -> LinappleStatus {
+  if (name_or_id == nullptr || out == nullptr) {
+    return linapple_err_invalid_argument;
+  }
+  const Peripheral* p = peripheral_find_internal(name_or_id);
+  if (p == nullptr) {
+    return linapple_err_not_found;
+  }
+  const char* plugin_path = peripheral_get_plugin_path(name_or_id);
+  fill_peripheral_info(p, plugin_path, out);
+  return linapple_ok;
 }
 
 // NOLINTEND(misc-include-cleaner)

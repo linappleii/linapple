@@ -13,10 +13,6 @@
 #include <cstdio>
 #include <cstring>
 
-#if ENABLE_DEBUGGER
-#include "Debugger/Debug.h"
-#endif
-#include "apple2/Video.h"
 #include "core/LinAppleCore.h"
 #include "frontends/common/AudioMixer.h"
 #include "frontends/common/Frontend.h"
@@ -240,7 +236,8 @@ auto handle_mouse_button_down(const SDL_MouseButtonEvent& button,
       host_button(button.button), release_modifier, buttondown != -1);
 #if ENABLE_DEBUGGER
   if (debugger_click) {
-    debugger_mouse_click(button.x, button.y);
+    linapple_debug_mouse_click(static_cast<int32_t>(button.x),
+                               static_cast<int32_t>(button.y));
   }
 #else
   (void)debugger_click;
@@ -268,7 +265,7 @@ auto handle_pause_key() -> void {
       break;
     case app_mode_stepping:
 #if ENABLE_DEBUGGER
-      debugger_input_console_char(DEBUG_EXIT_KEY);
+      linapple_debug_break();
 #endif
       break;
     case app_mode_logo:
@@ -279,7 +276,7 @@ auto handle_pause_key() -> void {
   draw_status_area(draw_title);
   if ((system_state.mode != app_mode_logo) &&
       (system_state.mode != app_mode_debug)) {
-    video_redraw_screen();
+    linapple_video_redraw();
   }
   system_state.reset_timing = true;
 }
@@ -339,7 +336,7 @@ auto handle_key_down(SDLKey key_sym, SDLMod key_mod, uint8_t scancode) -> void {
       (system_state.mode == app_mode_logo) ||
       (system_state.mode == app_mode_stepping)) {
 #if ENABLE_DEBUGGER
-    debugger_eat_key = false;
+    linapple_debug_clear_key_latch();
 #endif
     const bool extended = (key_sym >= SDLK_UP && key_sym <= SDLK_INSERT) ||
                           (key_sym == SDLK_DELETE);
@@ -355,7 +352,7 @@ auto handle_key_down(SDLKey key_sym, SDLMod key_mod, uint8_t scancode) -> void {
   if (system_state.mode == app_mode_debug) {
     const LinAppleKey core_key = frontend_to_core_key(key_sym, key_mod);
     if (core_key != linapple_key_unknown) {
-      debugger_process_key(core_key);
+      linapple_debug_send_key(core_key);
     }
   }
 #endif

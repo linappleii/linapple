@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-#include "core/services/ftp/FtpTypes.h"
+#include "frontends/common/ftp/FtpTypes.h"
 
 #if ENABLE_FTP
 using CURL = void;

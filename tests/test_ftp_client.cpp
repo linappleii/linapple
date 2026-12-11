@@ -5,8 +5,8 @@
 #include <string>
 #include <vector>
 
-#include "core/services/ftp/FtpClient.h"
-#include "core/services/ftp/FtpTypes.h"
+#include "frontends/common/ftp/FtpClient.h"
+#include "frontends/common/ftp/FtpTypes.h"
 #include "doctest.h"
 #include "test_fixtures.h"
 

@@ -36,11 +36,11 @@ ColorRef console_brush_bg = BLACK;
 
 FontConfig font_config[NUM_FONTS];
 char debugger_virtual_text_screen[DEBUG_VIRTUAL_TEXT_HEIGHT]
-                                   [DEBUG_VIRTUAL_TEXT_WIDTH];
+                                 [DEBUG_VIRTUAL_TEXT_WIDTH];
 ColorRef debugger_virtual_text_screen_fg[DEBUG_VIRTUAL_TEXT_HEIGHT]
-                                            [DEBUG_VIRTUAL_TEXT_WIDTH];
+                                        [DEBUG_VIRTUAL_TEXT_WIDTH];
 ColorRef debugger_virtual_text_screen_bg[DEBUG_VIRTUAL_TEXT_HEIGHT]
-                                            [DEBUG_VIRTUAL_TEXT_WIDTH];
+                                        [DEBUG_VIRTUAL_TEXT_WIDTH];
 
 int display_memory_lines = 8;
 VideoScannerDisplayInfo video_scanner_display_info;
@@ -180,8 +180,8 @@ auto PrintGlyph(int x, int y, int glyph) -> void {
   if (debug_screen && debug_charset) {
     VideoRect srcrect = {xSrc, ySrc, CONSOLE_FONT_WIDTH, CONSOLE_FONT_HEIGHT};
     VideoRect dstrect = {x, y, CONSOLE_FONT_WIDTH, CONSOLE_FONT_HEIGHT};
-    video_soft_stretch_mono8(debug_charset, &srcrect, debug_screen,
-                             &dstrect, hBrush, hBgBrush);
+    video_soft_stretch_mono8(debug_charset, &srcrect, debug_screen, &dstrect,
+                             hBrush, hBgBrush);
   }
 }
 
@@ -391,8 +391,7 @@ auto DrawConsoleLine(const ConChar* text, int y_pos) -> void {
   if (!text) {
     // Clear line
     int col_start = x / APPLE_FONT_WIDTH;
-    int row =
-        (window_config[WINDOW_CONSOLE].top / CONSOLE_FONT_HEIGHT) + y_pos;
+    int row = (window_config[WINDOW_CONSOLE].top / CONSOLE_FONT_HEIGHT) + y_pos;
     for (int col = col_start; col < DEBUG_VIRTUAL_TEXT_WIDTH; ++col) {
       if (col >= 0 && col < DEBUG_VIRTUAL_TEXT_WIDTH && row >= 0 &&
           row < DEBUG_VIRTUAL_TEXT_HEIGHT) {
@@ -978,9 +977,100 @@ auto debug_end() -> void {
   trace_file.reset();
 
   memory_search_results.erase(memory_search_results.begin(),
-                                memory_search_results.end());
+                              memory_search_results.end());
 
   system_state.mode = app_mode_running;
 
   ReleaseDebuggerMemDC();
+}
+
+namespace {
+std::vector<uint32_t> debug_xrgb_buffer;
+uint64_t debug_frame_seq = 0;
+
+auto resolve_debug_color(uint32_t raw, const VideoColor* pal) -> uint32_t {
+  if (raw < max_palette_size && pal != nullptr) {
+    return (static_cast<uint32_t>(pal[raw].r) << 16U) |
+           (static_cast<uint32_t>(pal[raw].g) << 8U) |
+           static_cast<uint32_t>(pal[raw].b);
+  }
+  const uint32_t r = raw & 0xFFU;
+  const uint32_t g = (raw >> 8U) & 0xFFU;
+  const uint32_t b = (raw >> 16U) & 0xFFU;
+  return (r << 16U) | (g << 8U) | b;
+}
+}  // namespace
+
+auto linapple_debug_is_available() -> bool { return true; }
+
+auto linapple_debug_acquire_frame(LinappleFrameView* out) -> LinappleStatus {
+  if (out == nullptr) {
+    return linapple_err_invalid_argument;
+  }
+  std::unique_lock<std::recursive_mutex> lock(video_draw_mutex);
+  if (debug_screen == nullptr || debug_screen->pixels == nullptr ||
+      debug_screen->w <= 0 || debug_screen->h <= 0) {
+    return linapple_err_not_found;
+  }
+  if (debug_screen->bpp != 1 && debug_screen->bpp != 4) {
+    return linapple_err_unsupported;
+  }
+  const size_t w = static_cast<size_t>(debug_screen->w);
+  const size_t h = static_cast<size_t>(debug_screen->h);
+  const size_t min_pitch = w * static_cast<size_t>(debug_screen->bpp);
+  if (debug_screen->pitch < 0 ||
+      static_cast<size_t>(debug_screen->pitch) < min_pitch) {
+    return linapple_err_error;
+  }
+  debug_xrgb_buffer.resize(w * h);
+
+  const VideoColor* pal = video_get_output_palette();
+  if (pal == nullptr) {
+    pal = debug_screen->palette.data();
+  }
+  for (size_t y = 0; y < h; ++y) {
+    const uint8_t* src_row =
+        debug_screen->pixels + static_cast<ptrdiff_t>(y) * debug_screen->pitch;
+    uint32_t* dst_row = debug_xrgb_buffer.data() + (y * w);
+    if (debug_screen->bpp == 1) {
+      for (size_t x = 0; x < w; ++x) {
+        const VideoColor& c = pal[src_row[x]];
+        dst_row[x] = (static_cast<uint32_t>(c.r) << 16U) |
+                     (static_cast<uint32_t>(c.g) << 8U) |
+                     static_cast<uint32_t>(c.b);
+      }
+    } else {
+      std::memcpy(dst_row, src_row, w * sizeof(uint32_t));
+    }
+  }
+  ++debug_frame_seq;
+  out->pixels = debug_xrgb_buffer.data();
+  out->frame_seq = debug_frame_seq;
+  out->width = debug_screen->w;
+  out->height = debug_screen->h;
+  out->pitch_bytes = static_cast<int32_t>(w * sizeof(uint32_t));
+  out->reserved = 0;
+  lock.release();
+  return linapple_ok;
+}
+
+auto linapple_debug_release_frame() -> void { video_draw_mutex.unlock(); }
+
+auto linapple_debug_read_text_screen(LinappleDebugTextScreen* out) -> bool {
+  if (out == nullptr) {
+    return false;
+  }
+  const std::lock_guard<std::recursive_mutex> lock(video_draw_mutex);
+  const VideoColor* pal = video_get_output_palette();
+  for (size_t r = 0; r < linapple_debug_text_rows; ++r) {
+    for (size_t c = 0; c < linapple_debug_text_cols; ++c) {
+      out->cells[r][c] =
+          static_cast<uint8_t>(debugger_virtual_text_screen[r][c]);
+      out->fg_rgb[r][c] =
+          resolve_debug_color(debugger_virtual_text_screen_fg[r][c], pal);
+      out->bg_rgb[r][c] =
+          resolve_debug_color(debugger_virtual_text_screen_bg[r][c], pal);
+    }
+  }
+  return true;
 }

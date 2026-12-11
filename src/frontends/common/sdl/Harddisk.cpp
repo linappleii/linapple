@@ -11,8 +11,8 @@
 #include "frontends/common/sdl/DiskChoose_Decl.h"
 
 #if ENABLE_FTP
-#include "core/services/ftp/FtpClient.h"
-#include "core/services/ftp/FtpTypes.h"
+#include "frontends/common/ftp/FtpClient.h"
+#include "frontends/common/ftp/FtpTypes.h"
 #include "frontends/common/FtpDialog.h"
 #endif
 

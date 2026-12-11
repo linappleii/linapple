@@ -45,6 +45,7 @@ option(ENABLE_FTP "Enable FTP support" ON)
 option(PROFILING "Enable profiling" OFF)
 option(REGISTRY_WRITEABLE "Enable registry writing" ON)
 option(BUILD_SHARED_PERIPHERALS "Build peripherals as shared libraries instead of built-in" OFF)
+option(BUILD_SHARED_CORE "Build liblinapple_core shared library exporting only the C99 Frontend ABI" OFF)
 if(BUILD_SHARED_PERIPHERALS)
     add_compile_definitions(BUILD_SHARED_PERIPHERALS)
 endif()
@@ -428,7 +429,9 @@ set(SOURCES_CORE
     src/frontends/common/HostSink.cpp
     src/frontends/common/MouseFrontend.cpp
     src/frontends/common/HarddiskFrontend.cpp
-    src/core/services/ftp/FtpParser.cpp
+    src/frontends/common/ControlsFrontend.cpp
+    src/frontends/common/StorageFrontend.cpp
+    src/frontends/common/ftp/FtpParser.cpp
 )
 
 set(SOURCES_A2_MANDATORY
@@ -490,7 +493,7 @@ set(SOURCES_FE_COMMON_SDL
     src/frontends/common/sdl/Keyboard.cpp
     src/frontends/common/sdl/JoystickFrontend.cpp
     src/frontends/common/sdl/MouseInput.cpp
-    src/core/services/ftp/FtpClient.cpp
+    src/frontends/common/ftp/FtpClient.cpp
 )
 
 set(SOURCES_FE_SDL3
@@ -745,6 +748,29 @@ set_source_files_properties(${CHIP_SOURCES} PROPERTIES COMPILE_OPTIONS "-fvisibi
 
 # --- Executable Targets ---
 set(COMMON_LIBS ${CMAKE_DL_LIBS} Threads::Threads)
+
+if(BUILD_SHARED_CORE)
+    add_library(linapple_core SHARED
+        ${SOURCES_CORE}
+        ${SOURCES_A2_MANDATORY}
+        ${SOURCES_DBG_STUBS}
+        ${SOURCES_A2_OPTIONAL}
+    )
+    add_dependencies(linapple_core generate_xpms generate_embedded_roms)
+    target_include_directories(linapple_core PRIVATE ${LINAPPLE_INCLUDES})
+    target_link_libraries(linapple_core PRIVATE ${COMMON_LIBS} ${MEDIA_TARGETS})
+    target_compile_definitions(linapple_core PRIVATE
+        ASSET_DIR="${CMAKE_INSTALL_FULL_DATADIR}/linapple"
+        SYSCONF_DIR="${CMAKE_INSTALL_FULL_SYSCONFDIR}/linapple"
+        LINAPPLE_FRONTEND_NAME="shared-core"
+        ${PERIPHERAL_DEFINITIONS}
+    )
+    target_link_options(linapple_core PRIVATE
+        "-Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/src/core/linapple_core.map"
+        "-Wl,--no-undefined"
+    )
+    install(TARGETS linapple_core LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR})
+endif()
 
 function(add_linapple_executable TARGET_NAME FE_NAME FE_SOURCES DBG_SOURCES EXTRA_LIBS EXTRA_INCLUDES EXTRA_DEFS)
     add_executable(${TARGET_NAME} ${SOURCES_CORE} ${SOURCES_A2_MANDATORY} ${DBG_SOURCES} ${FE_SOURCES} ${SOURCES_A2_OPTIONAL})
@@ -1097,6 +1123,35 @@ fi
     if(ENABLE_PERIPHERAL_MOCKINGBOARD)
         target_compile_definitions(test-device-events PRIVATE ENABLE_PERIPHERAL_MOCKINGBOARD)
     endif()
+    set_source_files_properties(tests/test_frontend_abi_c.c PROPERTIES COMPILE_OPTIONS "-std=c99;-Wall;-Wextra;-Wpedantic;-Werror")
+    add_linapple_test(frontend-abi "tests/test_frontend_abi.cpp;tests/test_frontend_abi_c.c")
+
+    set_source_files_properties(tests/test_frontend_abi_smoke_c.c PROPERTIES COMPILE_OPTIONS "-std=c99;-Wall;-Wextra;-Wpedantic;-Werror")
+    if(BUILD_SHARED_CORE)
+        add_executable(test-frontend-abi-smoke tests/test_frontend_abi_smoke_c.c)
+        target_include_directories(test-frontend-abi-smoke PRIVATE src)
+        target_link_libraries(test-frontend-abi-smoke PRIVATE linapple_core)
+    else()
+        add_executable(test-frontend-abi-smoke tests/test_frontend_abi_smoke_c.c ${SOURCES_CORE} ${SOURCES_A2_MANDATORY} ${SOURCES_DBG_STUBS} ${SOURCES_A2_OPTIONAL} src/frontends/headless/Stubs.cpp)
+        add_dependencies(test-frontend-abi-smoke generate_xpms generate_embedded_roms)
+        if(PERIPHERAL_MODULES)
+            add_dependencies(test-frontend-abi-smoke ${PERIPHERAL_MODULES})
+        endif()
+        target_include_directories(test-frontend-abi-smoke PRIVATE ${LINAPPLE_INCLUDES})
+        target_compile_definitions(test-frontend-abi-smoke PRIVATE ${PERIPHERAL_DEFINITIONS})
+        target_link_libraries(test-frontend-abi-smoke PRIVATE ${COMMON_LIBS} ${MEDIA_TARGETS})
+    endif()
+    add_test(NAME test-frontend-abi-smoke COMMAND test-frontend-abi-smoke)
+    linapple_test_home(test-frontend-abi-smoke frontend-abi-smoke)
+
+    if(ENABLE_PERIPHERAL_DISK AND ENABLE_PERIPHERAL_HARDDISK)
+        add_linapple_test(storage-interface "tests/test_storage_interface.cpp")
+    endif()
+
+    if(ENABLE_PERIPHERAL_SUPER_SERIAL AND ENABLE_PERIPHERAL_JOYSTICK AND ENABLE_PERIPHERAL_PRINTER AND ENABLE_PERIPHERAL_CLOCK)
+        add_linapple_test(controls-interface "tests/test_controls_interface.cpp")
+    endif()
+
     # Every test that mounts a disk or harddisk card at run time is built only
     # with that card, so a build without one still has a green test suite and
     # proves nothing of the card's leaked into it.
@@ -1222,7 +1277,7 @@ done
     add_linapple_test(ftp-parser "tests/test_main.cpp;tests/test_ftp_parser.cpp")
 
     if(ENABLE_FTP)
-        add_linapple_test(ftp-client "tests/test_main.cpp;tests/test_ftp_client.cpp;src/core/services/ftp/FtpClient.cpp")
+        add_linapple_test(ftp-client "tests/test_main.cpp;tests/test_ftp_client.cpp;src/frontends/common/ftp/FtpClient.cpp")
         target_link_libraries(test-ftp-client PRIVATE ${FTP_LIBRARIES})
     endif()
 

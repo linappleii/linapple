@@ -26,8 +26,10 @@ typedef enum {
 // What a byte stream leaving a card is for. The host names its destination by
 // slot and kind, so two printer cards get two destinations.
 typedef enum {
+  peripheral_sink_none = 0,
   peripheral_sink_printer = 1,
   peripheral_sink_serial = 2,
+  peripheral_sink_midi = 3,
 } PeripheralSinkKind;
 
 typedef enum {
@@ -75,6 +77,22 @@ enum IrqSrc {
   is_slot6,
   is_slot7,
 };
+
+/* Host local time provided to peripheral cards; unix_seconds provides UTC
+   instant. Kept 24 bytes on every target: 32-bit x86 aligns int64_t to 4 bytes,
+   so reserved pads 20 -> 24 there. */
+typedef struct {
+  int64_t unix_seconds;
+  int32_t utc_offset_seconds;
+  uint16_t year;
+  uint8_t month;        /* 1..12 */
+  uint8_t day_of_month; /* 1..31 */
+  uint8_t weekday;      /* 0 = Sunday .. 6 = Saturday */
+  uint8_t hour;         /* 0..23 */
+  uint8_t minute;       /* 0..59 */
+  uint8_t second;       /* 0..59 */
+  uint32_t reserved;
+} HostLocalTime;
 
 #ifdef __cplusplus
 }

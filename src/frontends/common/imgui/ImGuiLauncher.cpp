@@ -16,8 +16,6 @@
 #include <string>
 #include <vector>
 
-#include "apple2/Apple2Types.h"
-#include "apple2/Video.h"
 #include "apple2/peripherals/Peripheral_Types.h"
 #include "apple2/peripherals/disk/DiskCommands.h"
 #include "core/LinAppleCore.h"
@@ -67,7 +65,8 @@ constexpr ImVec4 color_primary_btn_text(0.06F, 0.08F, 0.10F, 1.00F);
 constexpr ImVec4 color_backdrop(0.04F, 0.05F, 0.07F, 0.84F);
 // NOLINTEND(readability-magic-numbers)
 
-constexpr std::array<const char*, VT_NUM_MODES> launcher_video_modes = {
+constexpr std::array<const char*, linapple_video_num_modes>
+    launcher_video_modes = {
     "Mono (Custom)",    "Color (Standard)", "Color (Text)", "Color (TV Emu)",
     "Color (Half-Dim)", "Mono (Amber)",     "Mono (Green)", "Mono (White)",
 };
@@ -387,15 +386,18 @@ auto imgui_draw_launcher() -> void {
   ImGui::SameLine();
   ImGui::TextDisabled("Video:");
   ImGui::SameLine();
-  const uint32_t cur_vmode = (videotype < VT_NUM_MODES) ? videotype : 0;
+  const uint32_t raw_vmode = static_cast<uint32_t>(linapple_video_get_mode());
+  const uint32_t cur_vmode =
+      (raw_vmode < static_cast<uint32_t>(linapple_video_num_modes)) ? raw_vmode
+                                                                    : 0;
   ImGui::SetNextItemWidth(combo_w);
   if (ImGui::BeginCombo("##LauncherVideo",
                         launcher_video_modes.at(cur_vmode))) {
-    for (uint32_t m = 0; m < VT_NUM_MODES; ++m) {
+    for (uint32_t m = 0; m < static_cast<uint32_t>(linapple_video_num_modes);
+         ++m) {
       const bool sel = (m == cur_vmode);
       if (ImGui::Selectable(launcher_video_modes.at(m), sel)) {
-        videotype = m;
-        video_reinitialize();
+        linapple_video_set_mode(static_cast<LinappleVideoMode>(m));
       }
       if (sel) {
         ImGui::SetItemDefaultFocus();

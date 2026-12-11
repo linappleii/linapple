@@ -9,7 +9,6 @@
 #include <cstdint>
 #include <cstdio>
 
-#include "apple2/Video.h"
 #include "core/LinAppleCore.h"
 #include "frontends/common/AudioMixer.h"
 #include "frontends/common/Frontend.h"
@@ -18,9 +17,6 @@
 #include "frontends/common/sdl/MouseInput.h"
 #include "frontends/sdl3/Frame.h"
 
-#if ENABLE_DEBUGGER
-#include "Debugger/Debug.h"
-#endif
 
 namespace {
 
@@ -50,8 +46,8 @@ auto handle_mouse_button_down(const SDL_MouseButtonEvent& button,
       host_button(button.button), release_modifier, buttondown != -1);
 #if ENABLE_DEBUGGER
   if (debugger_click) {
-    debugger_mouse_click(static_cast<int>(button.x),
-                         static_cast<int>(button.y));
+    linapple_debug_mouse_click(static_cast<int32_t>(button.x),
+                               static_cast<int32_t>(button.y));
   }
 #else
   (void)debugger_click;
@@ -161,7 +157,7 @@ auto sdl_handle_event(SDL_Event* event) -> void {
             break;
           case app_mode_stepping:
 #if ENABLE_DEBUGGER
-            debugger_input_console_char(DEBUG_EXIT_KEY);
+            linapple_debug_break();
 #endif
             break;
           case app_mode_logo:
@@ -172,7 +168,7 @@ auto sdl_handle_event(SDL_Event* event) -> void {
         draw_status_area(draw_title);
         if ((system_state.mode != app_mode_logo) &&
             (system_state.mode != app_mode_debug)) {
-          video_redraw_screen();
+          linapple_video_redraw();
         }
         system_state.reset_timing = true;
       } else if (mysym == SDLK_SCROLLLOCK) {
@@ -182,7 +178,7 @@ auto sdl_handle_event(SDL_Event* event) -> void {
                  (system_state.mode == app_mode_logo) ||
                  (system_state.mode == app_mode_stepping)) {
 #if ENABLE_DEBUGGER
-        debugger_eat_key = false;
+        linapple_debug_clear_key_latch();
 #endif
         const bool extended = is_extended_scancode(myscancode);
         if ((mymod & SDL_KMOD_RCTRL) != 0) {
@@ -196,7 +192,7 @@ auto sdl_handle_event(SDL_Event* event) -> void {
       } else if (system_state.mode == app_mode_debug) {
         const LinAppleKey core_key = frontend_to_core_key(mysym, mymod);
         if (core_key != linapple_key_unknown) {
-          debugger_process_key(core_key);
+          linapple_debug_send_key(core_key);
         }
 #endif
       }

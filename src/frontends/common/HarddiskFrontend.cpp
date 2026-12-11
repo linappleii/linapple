@@ -6,7 +6,6 @@
 #include <cstring>
 #include <string>
 
-#include "apple2/peripherals/Peripheral.h"
 #include "apple2/peripherals/Peripheral_Types.h"
 #include "apple2/peripherals/harddisk/HarddiskCommands.h"
 #include "apple2/peripherals/harddisk/HarddiskError.h"
@@ -46,7 +45,7 @@ auto settle_and_report(int drive, const char* inserted_path, bool record)
   if (record) {
     app_controller_save_harddisk_config(drive);
   } else {
-    peripheral_manager_think(0);
+    linapple_peripheral_flush_commands();
   }
   const int error = drive_error(drive);
   if (error == harddisk_err_none) {
@@ -95,7 +94,7 @@ auto insert(int drive, const char* path, bool write_protected, bool record)
 }  // namespace
 
 auto harddisk_frontend_initialize() -> void {
-  card_slot = peripheral_slot_of(harddisk_id);
+  card_slot = linapple_peripheral_slot_of(harddisk_id);
 }
 
 auto harddisk_frontend_slot() -> int { return card_slot; }

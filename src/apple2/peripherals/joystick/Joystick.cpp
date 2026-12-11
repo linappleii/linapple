@@ -5,11 +5,13 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <memory>
 #include <new>
 
 #include "apple2/peripherals/Peripheral.h"
+#include "apple2/peripherals/Peripheral_Controls.h"
 #include "apple2/peripherals/Peripheral_Subsystems.h"
 #include "apple2/peripherals/Peripheral_Types.h"
 #include "apple2/peripherals/joystick/JoystickCommands.h"
@@ -68,8 +70,7 @@ auto pulse_cycles(uint8_t position) -> uint64_t {
 // a trigger ahead of the counter was wound past and has long run out. The
 // pulse is measured against its latched position: once the output has fallen
 // the timer is idle whatever the pot does (NE558 datasheet; Sather 7-11).
-auto timer_expired(const GamePort* port, size_t paddle, uint64_t now)
-    -> bool {
+auto timer_expired(const GamePort* port, size_t paddle, uint64_t now) -> bool {
   const uint64_t trigger = port->trigger_cycle.at(paddle);
   if (trigger == 0 || trigger > now) {
     return true;
@@ -175,6 +176,83 @@ auto joystick_abi_shutdown(void* instance) -> void {
   std::unique_ptr<GamePort> port(static_cast<GamePort*>(instance));
 }
 
+constexpr uint32_t joystick_control_count = 5;
+constexpr int32_t paddle_pos_min = 0;
+constexpr int32_t paddle_pos_max = 255;
+
+auto joystick_set_paddle_pos(GamePort* port, size_t paddle, uint8_t value)
+    -> void {
+  const bool running = !timer_expired(port, paddle, port->host->GetCycles());
+  port->position.at(paddle) = value;
+  if (running) {
+    port->pulse_position.at(paddle) = value;
+  }
+}
+
+auto joystick_fill_control_info(uint32_t index, PeripheralControlInfo* out)
+    -> bool {
+  std::memset(out, 0, sizeof(*out));
+  out->index = index;
+  out->abi_version = peripheral_controls_abi_version;
+
+  if (index < paddle_count) {
+    out->type = control_type_int_range;
+    out->flags = control_flag_live;
+    out->int_min = paddle_pos_min;
+    out->int_max = paddle_pos_max;
+    out->int_default = centre_position;
+    std::snprintf(out->key, sizeof(out->key), "paddle%u", index);
+    std::snprintf(out->label, sizeof(out->label), "Paddle %u Position", index);
+    std::snprintf(out->description, sizeof(out->description),
+                  "Game port potentiometer %u position (0-255)", index);
+    return true;
+  }
+  if (index == paddle_count) {
+    out->type = control_type_action;
+    out->flags = control_flag_live;
+    std::snprintf(out->key, sizeof(out->key), "%s", "center_all");
+    std::snprintf(out->label, sizeof(out->label), "%s", "Center All Paddles");
+    std::snprintf(out->description, sizeof(out->description), "%s",
+                  "Reset all four paddle positions to center (127)");
+    return true;
+  }
+  return false;
+}
+
+auto joystick_handle_control_set(GamePort* port, const void* payload,
+                                 size_t payload_size) -> PeripheralStatus {
+  if (payload == nullptr || payload_size != sizeof(PeripheralControlSetCmd)) {
+    return peripheral_error;
+  }
+  PeripheralControlSetCmd cmd{};
+  std::memcpy(&cmd, payload, sizeof(cmd));
+  cmd.key[sizeof(cmd.key) - 1] = '\0';
+
+  if (std::strcmp(cmd.key, "center_all") == 0) {
+    if (cmd.type != control_type_action) {
+      return peripheral_error;
+    }
+    for (size_t i = 0; i < paddle_count; ++i) {
+      joystick_set_paddle_pos(port, i, centre_position);
+    }
+    return peripheral_ok;
+  }
+
+  for (size_t i = 0; i < paddle_count; ++i) {
+    char expected_key[16]{};
+    std::snprintf(expected_key, sizeof(expected_key), "paddle%zu", i);
+    if (std::strcmp(cmd.key, expected_key) == 0) {
+      if (cmd.type != control_type_int_range ||
+          cmd.int_value < paddle_pos_min || cmd.int_value > paddle_pos_max) {
+        return peripheral_error;
+      }
+      joystick_set_paddle_pos(port, i, static_cast<uint8_t>(cmd.int_value));
+      return peripheral_ok;
+    }
+  }
+  return peripheral_error;
+}
+
 auto joystick_abi_command(void* instance, uint32_t command_id,
                           const void* payload, size_t payload_size)
     -> PeripheralStatus {
@@ -182,6 +260,9 @@ auto joystick_abi_command(void* instance, uint32_t command_id,
     return peripheral_error;
   }
   auto* port = static_cast<GamePort*>(instance);
+  if (command_id == PERIPHERAL_CMD_CONTROL_SET) {
+    return joystick_handle_control_set(port, payload, payload_size);
+  }
   if (!peripheral_cmd_is_mine(command_id, PERIPHERAL_SUBSYSTEM_JOYSTICK)) {
     return peripheral_incompatible;
   }
@@ -201,22 +282,82 @@ auto joystick_abi_command(void* instance, uint32_t command_id,
       (static_cast<size_t>(axis->joystick) * axis_count) + axis->axis;
   // The capacitor charges through the pot it has now: a move while the
   // output is high moves the fall; a move after it meets an idle timer.
-  const bool running = !timer_expired(port, paddle, port->host->GetCycles());
-  port->position.at(paddle) = axis->value;
-  if (running) {
-    port->pulse_position.at(paddle) = axis->value;
-  }
+  joystick_set_paddle_pos(port, paddle, axis->value);
   return peripheral_ok;
 }
 
-// The port has no queries: its state is read through the switches and timers.
 auto joystick_abi_query(void* instance, uint32_t query_id, void* output,
                         size_t* output_size) -> PeripheralStatus {
-  (void)instance;
-  (void)query_id;
-  (void)output;
   if (output_size == nullptr) {
     return peripheral_error;
+  }
+  if (query_id != PERIPHERAL_QUERY_CONTROLS_COUNT &&
+      query_id != PERIPHERAL_QUERY_CONTROL_INFO &&
+      query_id != PERIPHERAL_QUERY_CONTROL_VALUE) {
+    return peripheral_incompatible;
+  }
+  if (instance == nullptr) {
+    return peripheral_error;
+  }
+  const auto* port = static_cast<const GamePort*>(instance);
+
+  if (query_id == PERIPHERAL_QUERY_CONTROLS_COUNT) {
+    if (output == nullptr) {
+      *output_size = sizeof(uint32_t);
+      return peripheral_ok;
+    }
+    if (*output_size < sizeof(uint32_t)) {
+      *output_size = sizeof(uint32_t);
+      return peripheral_error;
+    }
+    std::memcpy(output, &joystick_control_count, sizeof(uint32_t));
+    *output_size = sizeof(uint32_t);
+    return peripheral_ok;
+  }
+  if (query_id == PERIPHERAL_QUERY_CONTROL_INFO) {
+    if (output == nullptr) {
+      *output_size = sizeof(PeripheralControlInfo);
+      return peripheral_ok;
+    }
+    if (*output_size < sizeof(PeripheralControlInfo)) {
+      *output_size = sizeof(PeripheralControlInfo);
+      return peripheral_error;
+    }
+    PeripheralControlInfo req{};
+    std::memcpy(&req, output, sizeof(req));
+    PeripheralControlInfo info{};
+    if (!joystick_fill_control_info(req.index, &info)) {
+      return peripheral_error;
+    }
+    std::memcpy(output, &info, sizeof(info));
+    *output_size = sizeof(info);
+    return peripheral_ok;
+  }
+  if (query_id == PERIPHERAL_QUERY_CONTROL_VALUE) {
+    if (output == nullptr) {
+      *output_size = sizeof(PeripheralControlValue);
+      return peripheral_ok;
+    }
+    if (*output_size < sizeof(PeripheralControlValue)) {
+      *output_size = sizeof(PeripheralControlValue);
+      return peripheral_error;
+    }
+    PeripheralControlValue req{};
+    std::memcpy(&req, output, sizeof(req));
+    if (req.index >= joystick_control_count) {
+      return peripheral_error;
+    }
+    PeripheralControlValue val{};
+    val.index = req.index;
+    if (req.index < paddle_count) {
+      val.type = control_type_int_range;
+      val.int_value = port->position.at(req.index);
+    } else {
+      val.type = control_type_action;
+    }
+    std::memcpy(output, &val, sizeof(val));
+    *output_size = sizeof(val);
+    return peripheral_ok;
   }
   return peripheral_incompatible;
 }

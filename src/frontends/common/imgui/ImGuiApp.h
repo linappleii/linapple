@@ -3,7 +3,7 @@
 
 #include <cstddef>
 
-#include "apple2/Apple2Types.h"
+#include "core/LinAppleCore.h"
 #include "frontends/common/imgui/ImGuiBackend.h"
 
 struct ImGuiViewportRect {

@@ -21,6 +21,7 @@
 #include "apple2/SnapshotTypes.h"
 #include "apple2/peripherals/Peripheral_Audio.h"
 #include "apple2/peripherals/Peripheral_Internal.h"
+#include "core/DomainPrimitives.h"
 #include "core/LinAppleCore.h"
 #include "core/Log.h"
 #include "core/Registry.h"
@@ -53,11 +54,11 @@ auto peripheral_register_builtin(Peripheral* api) -> void {
   // descend so that the speaker stays in front and those readers still load
   // the files this build writes.
   auto& registry = peripheral_get_builtin_registry();
-  const auto position = std::lower_bound(
-      registry.begin(), registry.end(), api,
-      [](const Peripheral* a, const Peripheral* b) -> bool {
-        return strcmp(builtin_id(a), builtin_id(b)) > 0;
-      });
+  const auto position =
+      std::lower_bound(registry.begin(), registry.end(), api,
+                       [](const Peripheral* a, const Peripheral* b) -> bool {
+                         return strcmp(builtin_id(a), builtin_id(b)) > 0;
+                       });
   registry.insert(position, api);
 }
 
@@ -90,8 +91,7 @@ struct DirectIoHandler {
 };
 }  // namespace
 
-static std::array<std::vector<ActivePeripheral>, num_slots>
-    active_peripherals;
+static std::array<std::vector<ActivePeripheral>, num_slots> active_peripherals;
 static std::array<bool, num_slots> peripheral_activity_state;
 // Set when a card reports activity and cleared by the frontend's poll, so a
 // burst that starts and ends between two polls still shows on the next one.
@@ -194,8 +194,7 @@ static auto dispatch_direct_io_strobe(uint16_t addr) -> bool {
     if (direct_io_handlers.at(i).addr == addr &&
         direct_io_handlers.at(i).on_strobe != nullptr) {
       try {
-        direct_io_handlers.at(i).on_strobe(
-            direct_io_handlers.at(i).instance);
+        direct_io_handlers.at(i).on_strobe(direct_io_handlers.at(i).instance);
       } catch (const std::exception& e) {
         Logger::error("Exception in direct IO strobe at $%04X: %s\n", addr,
                       e.what());
@@ -219,9 +218,9 @@ static auto direct_io_read_bridge(uint16_t pc, uint16_t addr, uint8_t write,
     if (direct_io_handlers.at(i).addr == addr &&
         direct_io_handlers.at(i).read != nullptr) {
       try {
-        return direct_io_handlers.at(i).read(
-            direct_io_handlers.at(i).instance, pc, addr, write, d,
-            executed_cycles);
+        return direct_io_handlers.at(i).read(direct_io_handlers.at(i).instance,
+                                             pc, addr, write, d,
+                                             executed_cycles);
       } catch (const std::exception& e) {
         Logger::error("Exception in direct IO read at $%04X: %s\n", addr,
                       e.what());
@@ -244,9 +243,9 @@ static auto direct_io_write_bridge(uint16_t pc, uint16_t addr, uint8_t write,
     if (direct_io_handlers.at(i).addr == addr &&
         direct_io_handlers.at(i).write != nullptr) {
       try {
-        return direct_io_handlers.at(i).write(
-            direct_io_handlers.at(i).instance, pc, addr, write, d,
-            executed_cycles);
+        return direct_io_handlers.at(i).write(direct_io_handlers.at(i).instance,
+                                              pc, addr, write, d,
+                                              executed_cycles);
       } catch (const std::exception& e) {
         Logger::error("Exception in direct IO write at $%04X: %s\n", addr,
                       e.what());
@@ -260,8 +259,8 @@ static auto direct_io_write_bridge(uint16_t pc, uint16_t addr, uint8_t write,
 
 // --- Host Interface Implementation ---
 
-static auto host_log(void* instance, PeripheralLogLevel level,
-                     const char* fmt, ...) -> void {
+static auto host_log(void* instance, PeripheralLogLevel level, const char* fmt,
+                     ...) -> void {
   (void)instance;
   if (fmt == nullptr) {
     return;
@@ -615,6 +614,15 @@ static auto host_read_floating_bus(uint32_t executed_cycles) -> uint8_t {
 
 static LocalTimeProvider local_time_provider = nullptr;
 static void* local_time_provider_ctx = nullptr;
+static LinappleTimeSourceConfig host_time_source = {
+    linapple_time_source_host,
+    0,
+    0,
+    0,
+};
+
+static constexpr int32_t min_utc_offset_seconds = -43200;
+static constexpr int32_t max_utc_offset_seconds = 50400;
 
 auto linapple_set_local_time_provider(LocalTimeProvider provider, void* ctx)
     -> void {
@@ -622,8 +630,73 @@ auto linapple_set_local_time_provider(LocalTimeProvider provider, void* ctx)
   local_time_provider_ctx = ctx;
 }
 
+auto linapple_time_set_source(const LinappleTimeSourceConfig* config)
+    -> LinappleStatus {
+  if (config == nullptr) {
+    return linapple_err_invalid_argument;
+  }
+  switch (config->mode) {
+    case linapple_time_source_host:
+    case linapple_time_source_offset:
+      break;
+    case linapple_time_source_fixed:
+      if (config->utc_offset_seconds < min_utc_offset_seconds ||
+          config->utc_offset_seconds > max_utc_offset_seconds) {
+        return linapple_err_invalid_argument;
+      }
+      break;
+    default:
+      return linapple_err_invalid_argument;
+  }
+  host_time_source = *config;
+  return linapple_ok;
+}
+
+auto linapple_time_get_source(LinappleTimeSourceConfig* out) -> LinappleStatus {
+  if (out == nullptr) {
+    return linapple_err_invalid_argument;
+  }
+  *out = host_time_source;
+  return linapple_ok;
+}
+
 static constexpr int tm_year_base = 1900;
 static constexpr int last_second_of_minute = 59;
+
+static auto checked_add_i64(int64_t a, int64_t b, int64_t* out) -> bool {
+  if ((b > 0 && a > INT64_MAX - b) || (b < 0 && a < INT64_MIN - b)) {
+    return false;
+  }
+  *out = a + b;
+  return true;
+}
+
+static auto fill_local_time_from_utc_epoch(int64_t unix_seconds,
+                                           int32_t utc_offset_seconds,
+                                           HostLocalTime* out) -> bool {
+  int64_t shifted_i64 = 0;
+  if (!checked_add_i64(unix_seconds, utc_offset_seconds, &shifted_i64)) {
+    return false;
+  }
+  const time_t shifted = static_cast<time_t>(shifted_i64);
+  struct tm tm_val{};
+  if (gmtime_r(&shifted, &tm_val) == nullptr) {
+    return false;
+  }
+  memset(out, 0, sizeof(*out));
+  out->unix_seconds = unix_seconds;
+  out->utc_offset_seconds = utc_offset_seconds;
+  out->year = static_cast<uint16_t>(tm_val.tm_year + tm_year_base);
+  out->month = static_cast<uint8_t>(tm_val.tm_mon + 1);
+  out->day_of_month = static_cast<uint8_t>(tm_val.tm_mday);
+  out->weekday = static_cast<uint8_t>(tm_val.tm_wday);
+  out->hour = static_cast<uint8_t>(tm_val.tm_hour);
+  out->minute = static_cast<uint8_t>(tm_val.tm_min);
+  out->second = static_cast<uint8_t>(tm_val.tm_sec > last_second_of_minute
+                                         ? last_second_of_minute
+                                         : tm_val.tm_sec);
+  return true;
+}
 
 static auto host_get_local_time(HostLocalTime* out) -> bool {
   if (out == nullptr) {
@@ -632,10 +705,23 @@ static auto host_get_local_time(HostLocalTime* out) -> bool {
   if (local_time_provider != nullptr) {
     return local_time_provider(local_time_provider_ctx, out);
   }
+  if (host_time_source.mode == linapple_time_source_fixed) {
+    return fill_local_time_from_utc_epoch(host_time_source.fixed_unix_seconds,
+                                          host_time_source.utc_offset_seconds,
+                                          out);
+  }
 
-  const time_t now = time(nullptr);
+  time_t now = time(nullptr);
   if (now == static_cast<time_t>(-1)) {
     return false;
+  }
+  if (host_time_source.mode == linapple_time_source_offset) {
+    int64_t shifted = 0;
+    if (!checked_add_i64(static_cast<int64_t>(now),
+                         host_time_source.offset_seconds, &shifted)) {
+      return false;
+    }
+    now = static_cast<time_t>(shifted);
   }
   struct tm local{};
   struct tm utc{};
@@ -729,7 +815,25 @@ static auto sink_attach(SinkRecord& record) -> bool {
 }
 
 static auto sink_kind_is_known(PeripheralSinkKind kind) -> bool {
-  return kind == peripheral_sink_printer || kind == peripheral_sink_serial;
+  return kind == peripheral_sink_printer || kind == peripheral_sink_serial ||
+         kind == peripheral_sink_midi;
+}
+
+auto linapple_sink_slot_kind(int slot) -> PeripheralSinkKind {
+  core::SlotNumber parsed{};
+  if (!core::SlotNumber::parse_expansion(slot, &parsed)) {
+    return peripheral_sink_none;
+  }
+  const SinkRecord& record =
+      sink_records.at(static_cast<size_t>(parsed.value - 1));
+  if (record.slot != parsed.value) {
+    return peripheral_sink_none;
+  }
+  return record.kind;
+}
+
+auto linapple_time_get_current(HostLocalTime* out) -> bool {
+  return host_get_local_time(out);
 }
 
 static auto host_sink_open(void* instance, int slot, PeripheralSinkKind kind)
@@ -772,8 +876,10 @@ static auto host_sink_close(void* token) -> void {
   SinkRecord* record = sink_record(token);
   if (record != nullptr) {
     sink_close_record(*record);
-    // The next card in the slot states its own format.
+    // The next card in the slot states its own format and kind.
     record->line_sent = false;
+    record->slot = 0;
+    record->kind = peripheral_sink_none;
   }
 }
 
@@ -869,7 +975,7 @@ static HostInterface host_interface = {
 // --- Command Queue ---
 
 // Empty target_id broadcasts to entire slot.
-constexpr size_t peripheral_target_id_size = 32;
+constexpr size_t peripheral_target_id_size = linapple_peripheral_id_max;
 
 namespace {
 struct QueuedCommand {
@@ -915,8 +1021,8 @@ static auto peripheral_drain_command_queue() -> void {
 
 static auto clear_all_peripherals() -> void {
   for (size_t i = 0; i < num_direct_handlers; ++i) {
-    register_direct_io_handler(direct_io_handlers.at(i).addr, nullptr,
-                               nullptr, nullptr);
+    register_direct_io_handler(direct_io_handlers.at(i).addr, nullptr, nullptr,
+                               nullptr);
   }
   num_direct_handlers = 0;
   direct_io_handlers.fill({});
@@ -940,6 +1046,8 @@ static auto clear_all_peripherals() -> void {
   for (auto& record : sink_records) {
     sink_close_record(record);
     record.line_sent = false;
+    record.slot = 0;
+    record.kind = peripheral_sink_none;
   }
 }
 
@@ -1028,8 +1136,7 @@ auto peripheral_register(Peripheral* api, int slot) -> int {
     return -1;
   }
 
-  if (slot != 0 &&
-      !active_peripherals.at(static_cast<size_t>(slot)).empty()) {
+  if (slot != 0 && !active_peripherals.at(static_cast<size_t>(slot)).empty()) {
     Logger::warning(
         "Slot %d already has a peripheral registered. Overwriting is not "
         "permitted.\n",
@@ -1170,6 +1277,74 @@ auto peripheral_activity_poll(int slot) -> bool {
   return was_seen;
 }
 
+auto linapple_peripheral_active_count() -> size_t {
+  size_t total = 0;
+  for (const auto& slot_list : active_peripherals) {
+    total += slot_list.size();
+  }
+  return total;
+}
+
+auto linapple_peripheral_get_active(size_t index, LinappleSlotDeviceInfo* out)
+    -> LinappleStatus {
+  if (out == nullptr) {
+    return linapple_err_invalid_argument;
+  }
+  size_t cursor = 0;
+  for (size_t slot = 0; slot < active_peripherals.size(); ++slot) {
+    for (const auto& ap : active_peripherals.at(slot)) {
+      if (cursor == index) {
+        memset(out, 0, sizeof(*out));
+        out->slot = static_cast<int32_t>(slot);
+        if (ap.api != nullptr && ap.api->id != nullptr) {
+          util_safe_strcpy(out->id, ap.api->id, sizeof(out->id));
+        }
+        if (ap.api != nullptr && ap.api->name != nullptr) {
+          util_safe_strcpy(out->name, ap.api->name, sizeof(out->name));
+        }
+        return linapple_ok;
+      }
+      ++cursor;
+    }
+  }
+  return linapple_err_not_found;
+}
+
+auto linapple_peripheral_slot_of(const char* peripheral_id) -> int {
+  return peripheral_slot_of(peripheral_id);
+}
+
+auto linapple_peripheral_present(int slot, const char* peripheral_id) -> bool {
+  return peripheral_present(slot, peripheral_id);
+}
+
+auto linapple_peripheral_get_slot_id(int slot, LinappleStringBuf out)
+    -> LinappleStatus {
+  core::SlotNumber parsed{};
+  if (!core::SlotNumber::parse_expansion(slot, &parsed)) {
+    return linapple_err_invalid_argument;
+  }
+  core::BoundedOutBuf out_buf{};
+  if (!core::BoundedOutBuf::from_c(out, &out_buf)) {
+    return linapple_err_invalid_argument;
+  }
+  const auto& slot_list =
+      active_peripherals.at(static_cast<size_t>(parsed.value));
+  if (slot_list.empty() || slot_list.front().api == nullptr ||
+      slot_list.front().api->id == nullptr) {
+    return linapple_err_not_found;
+  }
+  return out_buf.write(slot_list.front().api->id);
+}
+
+auto linapple_peripheral_poll_activity(int slot) -> bool {
+  return peripheral_activity_poll(slot);
+}
+
+auto linapple_peripheral_flush_commands() -> void {
+  peripheral_drain_command_queue();
+}
+
 auto peripheral_command_by_id(int slot, const char* peripheral_id,
                               uint32_t cmd_id, const void* data, size_t size)
     -> PeripheralStatus {
@@ -1201,7 +1376,7 @@ auto peripheral_command_by_id(int slot, const char* peripheral_id,
 auto peripheral_query_by_id(int slot, const char* peripheral_id,
                             uint32_t cmd_id, void* out, size_t* out_size)
     -> PeripheralStatus {
-  if (out == nullptr || out_size == nullptr) {
+  if (out_size == nullptr) {
     return peripheral_error;
   }
   const ActivePeripheral* ap = peripheral_by_id(slot, peripheral_id);
@@ -1213,8 +1388,7 @@ auto peripheral_query_by_id(int slot, const char* peripheral_id,
 
 auto peripheral_query(int slot, uint32_t cmd_id, void* out, size_t* out_size)
     -> PeripheralStatus {
-  if (slot < 0 || slot >= static_cast<int>(num_slots) || out == nullptr ||
-      out_size == nullptr) {
+  if (slot < 0 || slot >= static_cast<int>(num_slots) || out_size == nullptr) {
     return peripheral_error;
   }
   const auto& slot_peripherals =

@@ -11,7 +11,6 @@
 #include <cstdio>
 #include <string>
 
-#include "apple2/Video.h"
 #include "apple2/peripherals/Peripheral_Audio.h"
 #include "core/LinAppleCore.h"
 #include "core/Registry.h"
@@ -192,11 +191,11 @@ auto main(int argc, char** argv) -> int {
     }
 
     if (config.is_boot) {
-      video_redraw_screen();
+      linapple_video_redraw();
     }
 
     if (config.is_benchmark) {
-      video_benchmark();
+      linapple_video_benchmark();
     } else {
       enter_message_loop();
     }

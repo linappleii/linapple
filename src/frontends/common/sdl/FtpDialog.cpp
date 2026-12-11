@@ -11,8 +11,8 @@
 #include "core/LinAppleCore.h"
 #include "core/Util_Path.h"
 #include "core/Util_Text.h"
-#include "core/services/ftp/FtpClient.h"
-#include "core/services/ftp/FtpTypes.h"
+#include "frontends/common/ftp/FtpClient.h"
+#include "frontends/common/ftp/FtpTypes.h"
 #include "frontends/common/sdl/DiskChoose_Decl.h"
 #endif
 

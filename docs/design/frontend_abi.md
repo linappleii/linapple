@@ -1,0 +1,60 @@
+# LinApple C99 Frontend ABI
+
+This document specifies the C99 Frontend ABI between Tier 2 (Frontends / UIs) and Tier 3/4 (Core Bridge, Hardware Emulation, Peripherals, and Integrated Debugger).
+
+## Design Guarantees
+
+1. **Strict C99 Compliance:** Every public header under `src/core/LinAppleCore*.h` and every peripheral interface/command header (`Peripheral_Types.h`, `Peripheral_Audio.h`, `Peripheral_Storage.h`, `Peripheral_Controls.h`, `*Commands.h`, `*Error.h`) compiles cleanly with `-std=c99 -Wall -Wextra -Wpedantic -Werror`.
+2. **Versioning & Capability Agreement:** `linapple_abi_version()` returns `linapple_frontend_abi_version`. Callback descriptors (`LinappleFrontendCallbacks`) validate `abi_version`, `struct_size`, and exact agreement between capability bits and non-NULL callback pointers.
+3. **Memory Safety & Immutability ("Parse at the Perimeter"):**
+   - All string outputs take a caller-owned `LinappleStringBuf { char* data; size_t capacity; }`, always NUL-terminate when `capacity > 0`, and return `linapple_err_buffer_too_small` with the required length instead of silently truncating.
+   - Framebuffers (`LinappleFrameView`) expose `const uint32_t* pixels` under internal `acquire`/`release` locking (`linapple_video_acquire_frame` / `linapple_video_release_frame`).
+   - All inputs are validated at ABI entry points before entering core internals.
+4. **Multi-Slot & Slot 0 Addressing:** Expansion slots (`1..7`) may hold multiple instances of the same card (e.g., two Mockingboards in Slots 4 & 5, two Disk II cards in Slots 5 & 6), and Slot 0 holds multiple internal devices concurrently (`Keyboard`, `Speaker`, `Joystick`). Frontends discover active devices via `linapple_peripheral_active_count()` / `linapple_peripheral_get_active()` and address cards by `(slot, peripheral_id)` via `peripheral_command_by_id` / `peripheral_query_by_id`.
+
+## Header Map
+
+| Header | Domain |
+| :--- | :--- |
+| `src/core/LinAppleCore.h` | Umbrella header, ABI version, lifecycle, frame execution, reset, machine/language/speed/turbo, callback registration |
+| `src/core/LinAppleCore_Types.h` | `LinappleStatus`, `AppMode`, `LinappleMachineType`, `LinappleLanguage`, `LinAppleKey`, `LinappleByteSpan`, `LinappleStringBuf`, `LinappleFrameView`, `LinappleFrontendCallbacks` |
+| `src/core/LinAppleCore_Video.h` | Video dimensions, monitor modes, NTSC/PAL, budget mode, LEDs, locked framebuffer view, TUI text-screen snapshot (`LinappleTextScreen`) |
+| `src/core/LinAppleCore_Audio.h` | Planar float PCM audio callbacks & source discovery (`Peripheral_Audio.h`) |
+| `src/core/LinAppleCore_Input.h` | Keyboard events, modifiers, REPT, rocker switch, game-port switches & pulldowns |
+| `src/core/LinAppleCore_Peripheral.h` | Catalog & active slot introspection, `ByteSink` host stream binding, activity polling, command flush |
+| `src/core/LinAppleCore_Snapshot.h` | Atomic file save/load and two-pass in-memory snapshot save/load |
+| `src/core/LinAppleCore_Config.h` | Core/Peripheral config get/set/load/save and Host Time Source (host, fixed, offset, custom provider) |
+| `src/core/LinAppleCore_Debug.h` | Integrated debugger availability, enable/disable, enter/exit/break/refresh, key/mouse input, XRGB8888 debug frame, 80×48 TUI debug text screen |
+| `src/apple2/peripherals/Peripheral_Storage.h` | Composable generic `Media / Storage` interface (Disk II, Harddisk, future storage controllers) |
+| `src/apple2/peripherals/Peripheral_Controls.h` | Composable generic `Declarative Controls & Config Schema` interface (SuperSerial, Joystick, Printer, ClockCard, future cards) |
+| `src/apple2/peripherals/Peripheral_Controls.h` | Composable generic `Declarative Controls & Config Schema` interface |
+
+## Building as a Shared Library (`liblinapple_core.so`)
+
+Enable `BUILD_SHARED_CORE=ON` in CMake to produce `liblinapple_core.so` using `src/core/linapple_core.map`, exporting only C99 ABI entry points (`linapple_*`, `peripheral_command*`, `peripheral_query*`, `peripheral_announce_audio_sources`) with all internal C++ symbols hidden.
+
+### Minimal Python (`ctypes`) Example
+
+```python
+import ctypes
+
+core = ctypes.CDLL("./build/liblinapple_core.so")
+core.linapple_abi_version.restype = ctypes.c_int
+assert core.linapple_abi_version() == 1
+
+core.linapple_init()
+core.linapple_set_mode(2)  # app_mode_running
+for _ in range(60):
+    core.linapple_run_frame(17030)
+core.linapple_shutdown()
+```
+
+## Frontend Boundary Enforcement
+
+The following check must print nothing on a conforming tree:
+
+```bash
+grep -rnE '#include\s*"(apple2/|Debugger/)' src/frontends/ \
+  | grep -vE '"apple2/peripherals/(Peripheral_Types|Peripheral_Audio|Peripheral_Storage|Peripheral_Controls)\.h"' \
+  | grep -vE '"apple2/peripherals/[a-z_]+/[A-Za-z]+(Commands|Error)\.h"'
+```

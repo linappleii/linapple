@@ -12,8 +12,6 @@
 #include <cstring>
 #include <string>
 
-#include "apple2/Apple2Types.h"
-#include "apple2/Video.h"
 #include "apple2/peripherals/Peripheral_Types.h"
 #include "apple2/peripherals/disk/DiskCommands.h"
 #include "apple2/peripherals/harddisk/HarddiskCommands.h"
@@ -147,7 +145,7 @@ constexpr ImVec4 color_led_prot(0.94F, 0.68F, 0.18F, 1.00F);
 constexpr ImVec4 color_toast_bg(0.12F, 0.15F, 0.20F, 0.94F);
 // NOLINTEND(readability-magic-numbers)
 
-constexpr std::array<const char*, VT_NUM_MODES> video_mode_names = {
+constexpr std::array<const char*, linapple_video_num_modes> video_mode_names = {
     "Monochrome (Custom)",  "Color (Standard)",       "Color (Text Optimized)",
     "Color (TV Emulation)", "Color (Half-Shift Dim)", "Monochrome (Amber)",
     "Monochrome (Green)",   "Monochrome (White)",
@@ -279,19 +277,18 @@ auto toggle_pause() -> void {
   }
   if (system_state.mode != app_mode_logo &&
       system_state.mode != app_mode_debug) {
-    video_redraw_screen();
+    linapple_video_redraw();
   }
   system_state.reset_timing = true;
 }
 
 auto set_video_mode(uint32_t mode) -> void {
-  if (mode >= VT_NUM_MODES) {
+  if (mode >= static_cast<uint32_t>(linapple_video_num_modes)) {
     return;
   }
-  videotype = mode;
-  video_reinitialize();
+  linapple_video_set_mode(static_cast<LinappleVideoMode>(mode));
   if (system_state.mode != app_mode_logo) {
-    video_redraw_screen();
+    linapple_video_redraw();
   }
 }
 
@@ -501,16 +498,19 @@ auto draw_menu_bar() -> void {
 
   if (ImGui::BeginMenu("View")) {
     if (ImGui::BeginMenu("Video Mode")) {
-      for (uint32_t m = 0; m < VT_NUM_MODES; ++m) {
-        if (ImGui::MenuItem(video_mode_names.at(m), nullptr, videotype == m)) {
+      for (uint32_t m = 0; m < static_cast<uint32_t>(linapple_video_num_modes);
+           ++m) {
+        if (ImGui::MenuItem(
+                video_mode_names.at(m), nullptr,
+                static_cast<uint32_t>(linapple_video_get_mode()) == m)) {
           set_video_mode(m);
         }
       }
       ImGui::EndMenu();
     }
-    bool budget = get_budget_video();
+    bool budget = linapple_video_get_budget_mode();
     if (ImGui::MenuItem("Budget Video (Fast Scanlines)", "Shift+F9", &budget)) {
-      set_budget_video(budget);
+      linapple_video_set_budget_mode(budget);
     }
     bool keep_aspect = app_state.keep_aspect;
     if (ImGui::MenuItem("Preserve Aspect Ratio", nullptr, &keep_aspect)) {
@@ -792,7 +792,8 @@ auto imgui_compute_content_rect(int win_w, int win_h, float top_inset,
   }
 
   constexpr float apple_aspect =
-      static_cast<float>(SCREEN_WIDTH) / static_cast<float>(SCREEN_HEIGHT);
+      static_cast<float>(linapple_video_width) /
+      static_cast<float>(linapple_video_height);
   float target_w = avail_w;
   float target_h = target_w / apple_aspect;
   if (target_h > avail_h) {
@@ -824,7 +825,7 @@ auto imgui_app_init(const ImGuiHostCallbacks& host, float dpi_scale) -> void {
   }
   cfg_val = 0;
   if (config_load_int(cfg_sec_configuration, cfg_budget_video, &cfg_val)) {
-    set_budget_video(cfg_val != 0);
+    linapple_video_set_budget_mode(cfg_val != 0);
   }
   cfg_val = 1;
   if (config_load_int(cfg_sec_configuration, "Disk Turbo", &cfg_val)) {
@@ -1125,19 +1126,20 @@ auto imgui_app_set_disk_turbo(bool enabled) -> void {
 }
 
 auto imgui_app_save_configuration() -> bool {
-  Configuration::instance().set_int(cfg_sec_configuration, "Video Emulation",
-                                    static_cast<int>(videotype));
+  Configuration::instance().set_int(
+      cfg_sec_configuration, "Video Emulation",
+      static_cast<int>(linapple_video_get_mode()));
   Configuration::instance().set_int(cfg_sec_configuration, "Emulation Speed",
                                     static_cast<int>(system_state.speed));
   Configuration::instance().set_int(cfg_sec_configuration, "Fullscreen",
                                     system_state.fullscreen ? 1 : 0);
   Configuration::instance().set_int(cfg_sec_configuration, cfg_show_leds,
-                                    show_leds ? 1 : 0);
+                                    linapple_video_get_show_leds() ? 1 : 0);
   Configuration::instance().set_int(cfg_sec_configuration,
                                     cfg_save_state_on_exit,
                                     save_state_on_exit ? 1 : 0);
   Configuration::instance().set_int(cfg_sec_configuration, cfg_budget_video,
-                                    get_budget_video() ? 1 : 0);
+                                    linapple_video_get_budget_mode() ? 1 : 0);
   Configuration::instance().set_int(cfg_sec_configuration, "Disk Turbo",
                                     app_state.disk_turbo ? 1 : 0);
   Configuration::instance().set_int(cfg_sec_configuration, "Caps Lock Mode",
@@ -1293,7 +1295,7 @@ auto imgui_app_boot_rom_basic() -> void {
   }
 
   linapple_set_key_release_all();
-  video_redraw_screen();
+  linapple_video_redraw();
   if (app_state.host.refresh_status_leds != nullptr) {
     app_state.host.refresh_status_leds();
   }
@@ -1313,8 +1315,8 @@ auto imgui_app_return_to_launcher() -> void {
   audio_mixer_set_fade(fade_out);
   system_state.mode = app_mode_logo;
   imgui_launcher_mark_dirty();
-  video_display_logo();
-  video_set_frame_ready(true);
+  linapple_video_display_logo();
+  linapple_video_set_frame_ready(true);
 }
 
 auto imgui_app_quick_save(int slot) -> void {

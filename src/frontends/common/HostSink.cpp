@@ -5,8 +5,8 @@
 #include <cstddef>
 #include <cstdint>
 
-#include "apple2/peripherals/Peripheral_Internal.h"
 #include "apple2/peripherals/Peripheral_Types.h"
+#include "core/LinAppleCore_Peripheral.h"
 #include "frontends/common/PrinterFrontend.h"
 #include "frontends/common/SuperSerialFrontend.h"
 

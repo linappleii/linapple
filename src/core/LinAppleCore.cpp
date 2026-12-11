@@ -2,19 +2,25 @@
 #include "core/LinAppleCore.h"
 
 #include <strings.h>
+#include <unistd.h>
 
 #include <algorithm>
-
+#include <atomic>
 #include <chrono>
 #include <cinttypes>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <initializer_list>
+#include <memory>
+#include <string>
 
+#include "Debugger/Debug.h"
 #include "apple2/Apple2Types.h"
 #include "apple2/CPU.h"
 #include "apple2/Memory.h"
+#include "apple2/Snapshot.h"
+#include "apple2/SnapshotTypes.h"
 #include "apple2/SwitchInputs.h"
 #include "apple2/Video.h"
 #include "apple2/peripherals/Peripheral.h"
@@ -25,9 +31,11 @@
 #include "apple2/peripherals/keyboard/KeyboardCommands.h"
 #include "core/Asset.h"
 #include "core/BasicLiveSync.h"
+#include "core/DomainPrimitives.h"
 #include "core/Log.h"
 #include "core/ProgramLoader.h"
 #include "core/Registry.h"
+#include "core/Util_Path.h"
 
 using Logger::error;
 
@@ -69,12 +77,10 @@ SystemState system_state = {
 
 double current_clk_6502 = clock_6502;
 
-auto get_title_apple_2() noexcept -> const char* { return title_apple_2; }
-auto get_title_apple_2_plus() noexcept -> const char* {
-  return title_apple_2_plus;
-}
-auto get_title_apple_2e() noexcept -> const char* { return title_apple_2e; }
-auto get_title_apple_2e_enhanced() noexcept -> const char* {
+auto get_title_apple_2() -> const char* { return title_apple_2; }
+auto get_title_apple_2_plus() -> const char* { return title_apple_2_plus; }
+auto get_title_apple_2e() -> const char* { return title_apple_2e; }
+auto get_title_apple_2e_enhanced() -> const char* {
   return title_apple_2e_enhanced;
 }
 
@@ -85,6 +91,73 @@ constexpr int full_speed_disk_iterations = 100;
 
 LinappleVideoCallback video_cb = nullptr;
 LinappleTitleCallback title_cb = nullptr;
+LinappleFrontendCallbacks frontend_callbacks{};
+bool frontend_callbacks_registered = false;
+std::atomic<uint64_t> frame_sequence{0};
+
+auto descriptor_audio_channels(const char* peripheral_id, int slot,
+                               const float* const* channels,
+                               size_t num_channels, size_t num_samples)
+    -> void {
+  if (frontend_callbacks_registered &&
+      (frontend_callbacks.capabilities & linapple_frontend_cap_audio) != 0U &&
+      frontend_callbacks.on_audio_channels != nullptr) {
+    frontend_callbacks.on_audio_channels(frontend_callbacks.ctx, peripheral_id,
+                                         slot, channels, num_channels,
+                                         num_samples);
+  }
+}
+
+auto descriptor_audio_register(int slot, const char* peripheral_id,
+                               const PeripheralAudioInfo* info) -> void {
+  if (frontend_callbacks_registered &&
+      (frontend_callbacks.capabilities & linapple_frontend_cap_audio) != 0U &&
+      frontend_callbacks.on_audio_source_register != nullptr) {
+    frontend_callbacks.on_audio_source_register(frontend_callbacks.ctx, slot,
+                                                peripheral_id, info);
+  }
+}
+
+auto descriptor_audio_unregister(int slot) -> void {
+  if (frontend_callbacks_registered &&
+      (frontend_callbacks.capabilities & linapple_frontend_cap_audio) != 0U &&
+      frontend_callbacks.on_audio_source_unregister != nullptr) {
+    frontend_callbacks.on_audio_source_unregister(frontend_callbacks.ctx, slot,
+                                                  nullptr);
+  }
+}
+
+auto is_valid_machine_type(LinappleMachineType type) noexcept -> bool {
+  switch (type) {
+    case linapple_machine_apple2:
+    case linapple_machine_apple2_plus:
+    case linapple_machine_apple2_jplus:
+    case linapple_machine_clone_pravets82:
+    case linapple_machine_clone_pravets8m:
+    case linapple_machine_clone_base64a:
+    case linapple_machine_apple2e:
+    case linapple_machine_apple2e_enhanced:
+    case linapple_machine_clone_pravets8c:
+    case linapple_machine_clone_tk3000e:
+      return true;
+    default:
+      return false;
+  }
+}
+
+auto is_valid_language(LinappleLanguage lang) noexcept -> bool {
+  switch (lang) {
+    case linapple_lang_us:
+    case linapple_lang_uk:
+    case linapple_lang_fr:
+    case linapple_lang_de:
+    case linapple_lang_jp_roman:
+    case linapple_lang_jp_kana:
+      return true;
+    default:
+      return false;
+  }
+}
 
 uint32_t turbo_start_ms = 0;
 bool was_turbo = false;
@@ -189,9 +262,14 @@ auto linapple_update_title(const char* title) -> void {
   if (title_cb != nullptr) {
     title_cb(title);
   }
+  if (frontend_callbacks_registered &&
+      (frontend_callbacks.capabilities & linapple_frontend_cap_title) != 0U &&
+      frontend_callbacks.on_title_changed != nullptr) {
+    frontend_callbacks.on_title_changed(frontend_callbacks.ctx, title);
+  }
 }
 
-auto linapple_get_ticks() noexcept -> uint32_t {
+auto linapple_get_ticks() -> uint32_t {
   static auto start_time = std::chrono::steady_clock::now();
   auto now = std::chrono::steady_clock::now();
   return std::chrono::duration_cast<std::chrono::milliseconds>(now - start_time)
@@ -452,38 +530,62 @@ auto linapple_run_frame(uint32_t cycles) -> uint32_t {
   peripheral_manager_on_vblank(true);
   basic_sync_update();
 
-  if (video_cb != nullptr && video_is_frame_ready()) {
-    const uint32_t* output = video_get_output_buffer();
-    video_cb(output, video_width, video_height, video_width * bytes_per_pixel);
-    video_clear_frame_ready();
+  const bool has_descriptor_video =
+      frontend_callbacks_registered &&
+      (frontend_callbacks.capabilities & linapple_frontend_cap_video) != 0U &&
+      frontend_callbacks.on_video_frame != nullptr;
+  if (video_is_frame_ready()) {
+    const uint64_t seq =
+        frame_sequence.fetch_add(1, std::memory_order_relaxed) + 1;
+    if (video_cb != nullptr || has_descriptor_video) {
+      const uint32_t* output = video_get_output_buffer();
+      if (video_cb != nullptr) {
+        video_cb(output, video_width, video_height,
+                 video_width * bytes_per_pixel);
+      }
+      if (has_descriptor_video) {
+        const LinappleFrameView view = {
+            output,
+            seq,
+            static_cast<int32_t>(video_width),
+            static_cast<int32_t>(video_height),
+            static_cast<int32_t>(video_width * bytes_per_pixel),
+            0,
+        };
+        frontend_callbacks.on_video_frame(frontend_callbacks.ctx, &view);
+      }
+      video_clear_frame_ready();
+    }
   }
   return executed;
 }
 
-auto linapple_get_speed() noexcept -> uint32_t { return system_state.speed; }
+auto linapple_get_speed() -> uint32_t { return system_state.speed; }
 
-auto linapple_set_speed(uint32_t speed) noexcept -> void {
-  system_state.speed = std::min(speed, emulation_speed_max);
+auto linapple_set_speed(uint32_t speed) -> void {
+  system_state.speed =
+      std::min<uint32_t>(speed, static_cast<uint32_t>(emulation_speed_max));
 }
 
-auto linapple_speed_increase() noexcept -> uint32_t {
-  system_state.speed = std::min(system_state.speed + 2, emulation_speed_max);
+auto linapple_speed_increase() -> uint32_t {
+  system_state.speed = std::min<uint32_t>(
+      system_state.speed + 2, static_cast<uint32_t>(emulation_speed_max));
   return system_state.speed;
 }
 
-auto linapple_speed_decrease() noexcept -> uint32_t {
+auto linapple_speed_decrease() -> uint32_t {
   if (system_state.speed > emulation_speed_min) {
     system_state.speed -= 1;
   }
   return system_state.speed;
 }
 
-auto linapple_speed_reset() noexcept -> uint32_t {
+auto linapple_speed_reset() -> uint32_t {
   system_state.speed = emulation_speed_normal;
   return system_state.speed;
 }
 
-auto linapple_get_frame_cycles() noexcept -> uint32_t {
+auto linapple_get_frame_cycles() -> uint32_t {
   const uint32_t base_cycles = (system_state.clks_per_frame > 0)
                                    ? system_state.clks_per_frame
                                    : default_cycles_per_frame;
@@ -501,40 +603,565 @@ auto linapple_get_frame_cycles() noexcept -> uint32_t {
   return static_cast<uint32_t>(static_cast<double>(base_cycles) * multiplier);
 }
 
-auto linapple_get_turbo() noexcept -> bool { return user_turbo; }
+auto linapple_get_turbo() -> bool { return user_turbo; }
 
-auto linapple_set_turbo(bool turbo) noexcept -> void { user_turbo = turbo; }
+auto linapple_set_turbo(bool turbo) -> void { user_turbo = turbo; }
 
-auto linapple_toggle_turbo() noexcept -> bool {
+auto linapple_toggle_turbo() -> bool {
   user_turbo = !user_turbo;
   return user_turbo;
 }
 
-auto linapple_set_disk_turbo(bool enabled) noexcept -> bool {
+auto linapple_set_disk_turbo(bool enabled) -> bool {
   const bool previous = disk_turbo_enabled;
   disk_turbo_enabled = enabled;
   return previous;
 }
 
-auto linapple_is_full_speed() noexcept -> bool { return full_speed; }
+auto linapple_is_full_speed() -> bool { return full_speed; }
 
-auto linapple_get_app_title() noexcept -> const char* { return app_title; }
+auto linapple_get_app_title() -> const char* { return app_title; }
 
-auto linapple_get_clock_hz() noexcept -> double { return current_clk_6502; }
+auto linapple_get_clock_hz() -> double { return current_clk_6502; }
 
-auto linapple_get_apple2_type() noexcept -> Apple2Type {
-  return current_apple2_type;
+auto linapple_set_custom_rom(const uint8_t* data, size_t size)
+    -> LinappleStatus {
+  if (size > 0 && data == nullptr) {
+    return linapple_err_invalid_argument;
+  }
+  mem_set_custom_rom_data(data, size);
+  return linapple_ok;
 }
 
-auto linapple_set_apple2_type(Apple2Type type) noexcept -> void {
+auto linapple_get_mode() -> AppMode { return system_state.mode; }
+
+auto linapple_set_mode(AppMode mode) -> LinappleStatus {
+  switch (mode) {
+    case app_mode_logo:
+    case app_mode_paused:
+    case app_mode_running:
+    case app_mode_debug:
+    case app_mode_stepping:
+    case app_mode_disk_choose:
+    case app_mode_exit:
+      system_state.mode = mode;
+      return linapple_ok;
+    default:
+      return linapple_err_invalid_argument;
+  }
+}
+
+namespace {
+
+auto is_valid_snapshot_size(size_t size) noexcept -> bool {
+  return size == snapshot_size_fixed_body || size == sizeof(Snapshot);
+}
+
+}  // namespace
+
+auto linapple_snapshot_save_mem(void* buffer, size_t* size) -> LinappleStatus {
+  if (size == nullptr) {
+    return linapple_err_invalid_argument;
+  }
+  constexpr size_t required = sizeof(Snapshot);
+  if (buffer == nullptr) {
+    *size = required;
+    return linapple_ok;
+  }
+  if (*size < required) {
+    *size = required;
+    return linapple_err_buffer_too_small;
+  }
+  auto snapshot = std::unique_ptr<Snapshot>(new Snapshot());
+  snapshot_serialize(snapshot.get());
+  std::memcpy(buffer, snapshot.get(), required);
+  *size = required;
+  return linapple_ok;
+}
+
+auto linapple_snapshot_load_mem(const void* buffer, size_t size)
+    -> LinappleStatus {
+  if (buffer == nullptr || !is_valid_snapshot_size(size)) {
+    return linapple_err_invalid_argument;
+  }
+  auto snapshot = std::unique_ptr<Snapshot>(new Snapshot());
+  std::memcpy(static_cast<void*>(snapshot.get()), buffer, size);
+  if (snapshot->hdr.tag != static_cast<uint32_t>(snapshot_file_tag) ||
+      snapshot->hdr.version != snapshot_version) {
+    return linapple_err_invalid_argument;
+  }
+  if (!snapshot_deserialize(snapshot.get())) {
+    return linapple_err_error;
+  }
+  return linapple_ok;
+}
+
+auto linapple_snapshot_save_file(const char* path) -> LinappleStatus {
+  if (path == nullptr || path[0] == '\0') {
+    return linapple_err_invalid_argument;
+  }
+  auto snapshot = std::unique_ptr<Snapshot>(new Snapshot());
+  snapshot_serialize(snapshot.get());
+
+  const std::string temp_filename = std::string(path) + ".tmp";
+  FilePtr file{fopen(temp_filename.c_str(), "wb"), fclose};
+  if (!file) {
+    Logger::error("Failed to open save state file for writing: %s\n",
+                  temp_filename.c_str());
+    return linapple_err_io;
+  }
+  const size_t written =
+      fwrite(snapshot.get(), 1, sizeof(Snapshot), file.get());
+  const bool flush_ok = (fflush(file.get()) == 0);
+  file.reset();
+
+  if (written != sizeof(Snapshot) || !flush_ok) {
+    unlink(temp_filename.c_str());
+    Logger::error(
+        "Failed to write complete save state data to %s (wrote %zu of %zu "
+        "bytes)\n",
+        path, written, sizeof(Snapshot));
+    return linapple_err_io;
+  }
+  if (std::rename(temp_filename.c_str(), path) != 0) {
+    unlink(temp_filename.c_str());
+    Logger::error("Failed to commit save state file to: %s\n", path);
+    return linapple_err_io;
+  }
+  return linapple_ok;
+}
+
+auto linapple_snapshot_load_file(const char* path) -> LinappleStatus {
+  if (path == nullptr || path[0] == '\0') {
+    return linapple_err_invalid_argument;
+  }
+  FilePtr file{fopen(path, "rb"), fclose};
+  if (!file) {
+    Logger::error("Failed to open save state file for reading: %s\n", path);
+    return linapple_err_not_found;
+  }
+  auto snapshot = std::unique_ptr<Snapshot>(new Snapshot());
+  const size_t bytes_read =
+      fread(snapshot.get(), 1, sizeof(Snapshot), file.get());
+  const bool at_end = (fgetc(file.get()) == EOF);
+  file.reset();
+
+  if (!at_end || !is_valid_snapshot_size(bytes_read)) {
+    Logger::error(
+        "Save state file %s is %s%zu bytes; a save state is %zu bytes, or %zu "
+        "with the slot trailer\n",
+        path, at_end ? "" : "more than ", bytes_read, snapshot_size_fixed_body,
+        sizeof(Snapshot));
+    return linapple_err_invalid_argument;
+  }
+  return linapple_snapshot_load_mem(snapshot.get(), bytes_read);
+}
+
+auto linapple_abi_version() -> int { return linapple_frontend_abi_version; }
+
+auto linapple_video_get_mode() -> LinappleVideoMode {
+  return static_cast<LinappleVideoMode>(videotype);
+}
+
+auto linapple_video_set_mode(LinappleVideoMode mode) -> LinappleStatus {
+  if (mode < linapple_video_mono_custom || mode >= linapple_video_num_modes) {
+    return linapple_err_invalid_argument;
+  }
+  videotype = static_cast<uint32_t>(mode);
+  video_reinitialize();
+  return linapple_ok;
+}
+
+auto linapple_video_cycle_mode() -> LinappleVideoMode {
+  videotype = (videotype + 1U) % static_cast<uint32_t>(VT_NUM_MODES);
+  video_reinitialize();
+  return static_cast<LinappleVideoMode>(videotype);
+}
+
+auto linapple_video_get_standard() -> LinappleVideoStandard {
+  return system_state.video_scanner_ntsc ? linapple_video_standard_ntsc
+                                         : linapple_video_standard_pal;
+}
+
+auto linapple_video_set_standard(LinappleVideoStandard standard)
+    -> LinappleStatus {
+  if (standard != linapple_video_standard_ntsc &&
+      standard != linapple_video_standard_pal) {
+    return linapple_err_invalid_argument;
+  }
+  system_state.video_scanner_ntsc = (standard == linapple_video_standard_ntsc);
+  return linapple_ok;
+}
+
+auto linapple_video_get_monochrome_rgb() -> uint32_t { return monochrome; }
+
+auto linapple_video_set_monochrome_rgb(uint32_t rgb) -> void {
+  monochrome = rgb;
+}
+
+namespace {
+bool budget_video_mode = false;
+}  // namespace
+
+auto set_budget_video(bool b) -> void { budget_video_mode = b; }
+auto get_budget_video() noexcept -> bool { return budget_video_mode; }
+
+auto linapple_video_get_budget_mode() -> bool { return budget_video_mode; }
+
+auto linapple_video_set_budget_mode(bool enabled) -> void {
+  budget_video_mode = enabled;
+}
+
+auto linapple_video_get_show_leds() -> bool { return show_leds; }
+
+auto linapple_video_set_show_leds(bool enabled) -> void { show_leds = enabled; }
+
+auto linapple_video_redraw() -> void { video_redraw_screen(); }
+
+auto linapple_video_realize_palette() -> void { video_realize_palette(); }
+
+auto linapple_video_display_logo() -> void { video_display_logo(); }
+
+auto linapple_video_benchmark() -> void { video_benchmark(); }
+
+auto linapple_video_is_frame_ready() -> bool { return video_is_frame_ready(); }
+
+auto linapple_video_set_frame_ready(bool ready) -> void {
+  video_set_frame_ready(ready);
+}
+
+auto linapple_video_acquire_frame(LinappleFrameView* out) -> LinappleStatus {
+  if (out == nullptr) {
+    return linapple_err_invalid_argument;
+  }
+  video_draw_mutex.lock();
+  const uint32_t* pixels = video_get_output_buffer();
+  if (pixels == nullptr) {
+    video_draw_mutex.unlock();
+    return linapple_err_error;
+  }
+  out->pixels = pixels;
+  out->frame_seq = frame_sequence.load(std::memory_order_relaxed);
+  out->width = static_cast<int32_t>(video_width);
+  out->height = static_cast<int32_t>(video_height);
+  out->pitch_bytes = static_cast<int32_t>(video_width * bytes_per_pixel);
+  out->reserved = 0;
+  return linapple_ok;
+}
+
+auto linapple_video_release_frame() -> void { video_draw_mutex.unlock(); }
+
+namespace {
+
+auto apple2_text_row_offset(size_t row) -> uint16_t {
+  static constexpr std::array<uint16_t, linapple_text_rows> row_offsets = {
+      0x000, 0x080, 0x100, 0x180, 0x200, 0x280, 0x300, 0x380,
+      0x028, 0x0A8, 0x128, 0x1A8, 0x228, 0x2A8, 0x328, 0x3A8,
+      0x050, 0x0D0, 0x150, 0x1D0, 0x250, 0x2D0, 0x350, 0x3D0,
+  };
+  return row_offsets.at(row);
+}
+
+}  // namespace
+
+auto linapple_video_read_text_screen(LinappleTextScreen* out) -> bool {
+  if (out == nullptr) {
+    return false;
+  }
+  constexpr uint16_t page1_base = 0x0400;
+  constexpr uint16_t page2_offset = 0x0400;
+  constexpr uint16_t cursor_x_addr = 0x0024;
+  constexpr uint16_t cursor_y_addr = 0x0025;
+
+  std::memset(out, 0, sizeof(*out));
+  const bool is_80col = video_get_sw_80col();
+  const bool text_page2 = video_get_sw_page2() && !video_get_sw_80store();
+  const uint16_t page_base =
+      static_cast<uint16_t>(page1_base + (text_page2 ? page2_offset : 0U));
+
+  out->fg_rgb = video_resolve_text_fg_rgb();
+  out->is_text = video_get_sw_text() ? 1 : 0;
+  out->is_mixed = video_get_sw_mixed() ? 1 : 0;
+  out->is_80col = is_80col ? 1 : 0;
+  out->alt_charset = video_get_sw_alt_charset() ? 1 : 0;
+
+  const uint8_t* cx = mem_get_main_ptr(cursor_x_addr);
+  const uint8_t* cy = mem_get_main_ptr(cursor_y_addr);
+  out->cursor_x = (cx != nullptr) ? *cx : 0;
+  out->cursor_y = (cy != nullptr) ? *cy : 0;
+
+  const size_t cols = is_80col ? 80U : 40U;
+  for (size_t r = 0; r < linapple_text_rows; ++r) {
+    const uint16_t row_base =
+        static_cast<uint16_t>(page_base + apple2_text_row_offset(r));
+    for (size_t c = 0; c < cols; ++c) {
+      const uint8_t* ptr = nullptr;
+      if (is_80col) {
+        const uint16_t addr = static_cast<uint16_t>(row_base + (c / 2U));
+        ptr = (c % 2U == 0U) ? mem_get_aux_ptr(addr) : mem_get_main_ptr(addr);
+      } else {
+        const uint16_t addr = static_cast<uint16_t>(row_base + c);
+        ptr = mem_get_main_ptr(addr);
+      }
+      out->cells[r][c] = (ptr != nullptr) ? *ptr : 0xA0U;
+    }
+  }
+  return true;
+}
+
+auto linapple_video_set_status_leds(uint8_t fdd1_led, uint8_t fdd2_led,
+                                    uint8_t hdd_led, int show_frames) -> void {
+  video_set_status_leds(fdd1_led, fdd2_led, hdd_led, show_frames);
+}
+
+auto linapple_video_get_status_cycle() -> int { return status_cycle; }
+
+auto linapple_debug_is_enabled() -> bool {
+  return linapple_debug_is_available() && !system_state.disable_debugger;
+}
+
+auto linapple_debug_set_enabled(bool enabled) -> void {
+  system_state.disable_debugger = !enabled;
+}
+
+auto linapple_debug_enter() -> void {
+  if (!linapple_debug_is_enabled()) {
+    return;
+  }
+  debug_begin();
+}
+
+auto linapple_debug_exit() -> void { debug_end(); }
+
+auto linapple_debug_break() -> void {
+  if (!linapple_debug_is_enabled()) {
+    return;
+  }
+  if (system_state.mode != app_mode_debug) {
+    debug_begin();
+  }
+}
+
+auto linapple_debug_refresh(bool reinit_disasm) -> void {
+  if (!linapple_debug_is_available()) {
+    return;
+  }
+  debug_display(reinit_disasm);
+}
+
+auto linapple_debug_is_viewing_video() -> bool {
+  uint32_t mode = 0;
+  return debug_get_video_mode(&mode);
+}
+
+auto linapple_debug_send_key(int key) -> void {
+  if (!linapple_debug_is_available()) {
+    return;
+  }
+  debugger_process_key(key);
+}
+
+auto linapple_debug_clear_key_latch() -> void { debugger_eat_key = false; }
+
+auto linapple_debug_mouse_click(int32_t x, int32_t y) -> void {
+  if (!linapple_debug_is_available()) {
+    return;
+  }
+  debugger_mouse_click(static_cast<int>(x), static_cast<int>(y));
+}
+
+auto linapple_config_load(const char* path) -> LinappleStatus {
+  if (path == nullptr || path[0] == '\0') {
+    return linapple_err_invalid_argument;
+  }
+  return Configuration::instance().load(path) ? linapple_ok : linapple_err_io;
+}
+
+auto linapple_config_save() -> LinappleStatus {
+  return Configuration::instance().save() ? linapple_ok : linapple_err_io;
+}
+
+auto linapple_config_get_string(const char* section, const char* key,
+                                LinappleStringBuf out, size_t* out_required)
+    -> LinappleStatus {
+  if (section == nullptr || key == nullptr || section[0] == '\0' ||
+      key[0] == '\0') {
+    return linapple_err_invalid_argument;
+  }
+  core::BoundedOutBuf out_buf{};
+  if (!core::BoundedOutBuf::from_c(out, &out_buf)) {
+    return linapple_err_invalid_argument;
+  }
+  std::string value;
+  if (!config_load_string(section, key, &value)) {
+    return linapple_err_not_found;
+  }
+  return out_buf.write(value.c_str(), out_required);
+}
+
+auto linapple_config_set_string(const char* section, const char* key,
+                                const char* value) -> LinappleStatus {
+  if (section == nullptr || key == nullptr || value == nullptr ||
+      section[0] == '\0' || key[0] == '\0') {
+    return linapple_err_invalid_argument;
+  }
+  Configuration::instance().set_string(section, key, value);
+  return linapple_ok;
+}
+
+auto linapple_config_get_int(const char* section, const char* key, int32_t* out)
+    -> LinappleStatus {
+  if (section == nullptr || key == nullptr || out == nullptr ||
+      section[0] == '\0' || key[0] == '\0') {
+    return linapple_err_invalid_argument;
+  }
+  uint32_t raw = 0;
+  if (!config_load_int(section, key, &raw)) {
+    return linapple_err_not_found;
+  }
+  *out = static_cast<int32_t>(raw);
+  return linapple_ok;
+}
+
+auto linapple_config_set_int(const char* section, const char* key,
+                             int32_t value) -> LinappleStatus {
+  if (section == nullptr || key == nullptr || section[0] == '\0' ||
+      key[0] == '\0') {
+    return linapple_err_invalid_argument;
+  }
+  Configuration::instance().set_int(section, key, static_cast<int>(value));
+  return linapple_ok;
+}
+
+auto linapple_config_get_bool(const char* section, const char* key, bool* out)
+    -> LinappleStatus {
+  if (out == nullptr) {
+    return linapple_err_invalid_argument;
+  }
+  int32_t val = 0;
+  const LinappleStatus status = linapple_config_get_int(section, key, &val);
+  if (status != linapple_ok) {
+    return status;
+  }
+  *out = (val != 0);
+  return linapple_ok;
+}
+
+auto linapple_config_set_bool(const char* section, const char* key, bool value)
+    -> LinappleStatus {
+  return linapple_config_set_int(section, key, value ? 1 : 0);
+}
+
+auto linapple_register_frontend_callbacks(
+    const LinappleFrontendCallbacks* callbacks) -> LinappleStatus {
+  if (callbacks == nullptr) {
+    if (frontend_audio_channel_cb == descriptor_audio_channels) {
+      linapple_set_audio_channel_callback(nullptr);
+    }
+    if (frontend_audio_register_cb == descriptor_audio_register) {
+      linapple_set_audio_source_register_callback(nullptr);
+    }
+    if (frontend_audio_unregister_cb == descriptor_audio_unregister) {
+      linapple_set_audio_source_unregister_callback(nullptr);
+    }
+    frontend_callbacks = LinappleFrontendCallbacks{};
+    frontend_callbacks_registered = false;
+    return linapple_ok;
+  }
+  if (callbacks->abi_version != linapple_frontend_abi_version) {
+    return linapple_err_abi_mismatch;
+  }
+  if (callbacks->struct_size != sizeof(LinappleFrontendCallbacks)) {
+    return linapple_err_invalid_argument;
+  }
+  constexpr uint32_t known_caps =
+      linapple_frontend_cap_video | linapple_frontend_cap_audio |
+      linapple_frontend_cap_title | linapple_frontend_cap_log;
+  if ((callbacks->capabilities & ~known_caps) != 0U) {
+    return linapple_err_invalid_argument;
+  }
+  const bool has_video =
+      (callbacks->capabilities & linapple_frontend_cap_video) != 0U;
+  if (has_video != (callbacks->on_video_frame != nullptr)) {
+    return linapple_err_invalid_argument;
+  }
+  const bool has_audio =
+      (callbacks->capabilities & linapple_frontend_cap_audio) != 0U;
+  const bool any_audio_cb = callbacks->on_audio_channels != nullptr ||
+                            callbacks->on_audio_source_register != nullptr ||
+                            callbacks->on_audio_source_unregister != nullptr;
+  const bool all_audio_cb = callbacks->on_audio_channels != nullptr &&
+                            callbacks->on_audio_source_register != nullptr &&
+                            callbacks->on_audio_source_unregister != nullptr;
+  if (has_audio ? !all_audio_cb : any_audio_cb) {
+    return linapple_err_invalid_argument;
+  }
+  const bool has_title =
+      (callbacks->capabilities & linapple_frontend_cap_title) != 0U;
+  if (has_title != (callbacks->on_title_changed != nullptr)) {
+    return linapple_err_invalid_argument;
+  }
+  const bool has_log =
+      (callbacks->capabilities & linapple_frontend_cap_log) != 0U;
+  if (has_log != (callbacks->on_log != nullptr)) {
+    return linapple_err_invalid_argument;
+  }
+  if (has_log) {
+    return linapple_err_unsupported;
+  }
+  frontend_callbacks = *callbacks;
+  frontend_callbacks_registered = true;
+  if (has_audio) {
+    linapple_set_audio_channel_callback(descriptor_audio_channels);
+    linapple_set_audio_source_unregister_callback(descriptor_audio_unregister);
+    linapple_set_audio_source_register_callback(descriptor_audio_register);
+  } else {
+    if (frontend_audio_channel_cb == descriptor_audio_channels) {
+      linapple_set_audio_channel_callback(nullptr);
+    }
+    if (frontend_audio_register_cb == descriptor_audio_register) {
+      linapple_set_audio_source_register_callback(nullptr);
+    }
+    if (frontend_audio_unregister_cb == descriptor_audio_unregister) {
+      linapple_set_audio_source_unregister_callback(nullptr);
+    }
+  }
+  return linapple_ok;
+}
+
+auto linapple_get_machine_type() -> LinappleMachineType {
+  return static_cast<LinappleMachineType>(current_apple2_type);
+}
+
+auto linapple_set_machine_type(LinappleMachineType type) -> LinappleStatus {
+  if (!is_valid_machine_type(type)) {
+    return linapple_err_invalid_argument;
+  }
+  current_apple2_type = static_cast<Apple2Type>(type);
+  return linapple_ok;
+}
+
+auto linapple_get_keyboard_language() -> LinappleLanguage {
+  return static_cast<LinappleLanguage>(current_language);
+}
+
+auto linapple_set_keyboard_language(LinappleLanguage lang) -> LinappleStatus {
+  if (!is_valid_language(lang)) {
+    return linapple_err_invalid_argument;
+  }
+  current_language = static_cast<Apple2Language>(lang);
+  return linapple_ok;
+}
+
+auto linapple_get_apple2_type() -> Apple2Type { return current_apple2_type; }
+
+auto linapple_set_apple2_type(Apple2Type type) -> void {
   current_apple2_type = type;
 }
 
-auto linapple_get_language() noexcept -> Apple2Language {
-  return current_language;
-}
+auto linapple_get_language() -> Apple2Language { return current_language; }
 
-auto linapple_set_language(Apple2Language lang) noexcept -> void {
+auto linapple_set_language(Apple2Language lang) -> void {
   current_language = lang;
 }
 
@@ -629,3 +1256,8 @@ auto linapple_set_game_pulldowns(uint8_t mask) -> void {
 auto linapple_set_shift_key_mod(bool jumper_in) -> void {
   switch_inputs_set_shift_key_mod(jumper_in);
 }
+
+// Weak fallback so liblinapple_core.so and headless/C99 frontends link cleanly
+// without providing a UI status-bar refresh hook; GUI frontends override this
+// with their strong definition.
+[[gnu::weak]] auto frame_refresh_status(int /*drawflags*/) -> void {}

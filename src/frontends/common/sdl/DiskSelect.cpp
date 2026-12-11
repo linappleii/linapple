@@ -3,7 +3,6 @@
 #include <cstring>
 #include <string>
 
-#include "apple2/peripherals/Peripheral.h"
 #include "apple2/peripherals/Peripheral_Types.h"
 #include "apple2/peripherals/disk/DiskCommands.h"
 #include "core/LinAppleCore.h"
@@ -15,8 +14,8 @@
 #include "frontends/common/sdl/DiskChoose_Decl.h"
 
 #if ENABLE_FTP
-#include "core/services/ftp/FtpClient.h"
-#include "core/services/ftp/FtpTypes.h"
+#include "frontends/common/ftp/FtpClient.h"
+#include "frontends/common/ftp/FtpTypes.h"
 #include "frontends/common/FtpDialog.h"
 #endif
 

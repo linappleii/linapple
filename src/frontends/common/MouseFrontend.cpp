@@ -6,7 +6,6 @@
 #include <cstddef>
 #include <cstdint>
 
-#include "apple2/peripherals/Peripheral.h"
 #include "apple2/peripherals/Peripheral_Types.h"
 #include "apple2/peripherals/mouse/MouseCommands.h"
 #include "core/Registry.h"

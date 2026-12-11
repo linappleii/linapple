@@ -17,9 +17,9 @@
 #include <mutex>
 #include <string>
 
-#include "apple2/Video.h"
 #include "core/LinAppleCore.h"
 #include "frontends/common/FileBrowser.h"
+#include "frontends/common/ScopedVideoFrame.h"
 #include "frontends/common/VideoStretch.h"
 #include "frontends/common/VideoSurface.h"
 #include "frontends/sdl1/Frame.h"
@@ -81,15 +81,10 @@ auto wait_for_dismissal() -> void {
 }
 
 auto prepare_dialog_background() -> bool {
-  VideoSurface* temp_surface = origscreen;
-  if (!window_resized) {
-    temp_surface =
-        (system_state.mode == app_mode_logo) ? logo_bitmap : device_bitmap;
-  }
-
+  const ScopedVideoFrame frame;
   ScopedSurfaceLock lock_screen(screen);
   const VideoSurfaceView src_view =
-      (temp_surface != nullptr) ? *temp_surface : lock_screen.view();
+      frame.valid() ? frame.surface_view() : lock_screen.view();
 
   if (src_view.w <= 0 || src_view.h <= 0) {
     return false;
@@ -257,9 +252,9 @@ auto disk_choose_draw() -> void {
   }
 
   const float facx_f = static_cast<float>(system_state.screen_width) /
-                       static_cast<float>(SCREEN_WIDTH);
+                       static_cast<float>(linapple_video_width);
   const float facy_f = static_cast<float>(system_state.screen_height) /
-                       static_cast<float>(SCREEN_HEIGHT);
+                       static_cast<float>(linapple_video_height);
   const auto facy = static_cast<double>(facy_f);
   const int sx = static_cast<int>(system_state.screen_width);
 
@@ -330,11 +325,11 @@ auto disk_choose_draw() -> void {
     }
 
     rectangle(lock_screen.view(), 0, top_y - rect_margin, sx - 1,
-              static_cast<int>(rect_width * facy), RGB(255, 255, 255));
+              static_cast<int>(rect_width * facy), video_rgb(255, 255, 255));
     rectangle(lock_screen.view(),
               static_cast<int>(480.0 * static_cast<double>(facx_f)),
               top_y - rect_margin, 0, static_cast<int>(rect_width * facy),
-              RGB(255, 255, 255));
+              video_rgb(255, 255, 255));
   }
 
   frame_refresh();
@@ -350,9 +345,9 @@ auto choose_image_dialog(int sx, int sy, const string& dir, int slot,
   }
 
   const auto facx = static_cast<double>(system_state.screen_width) /
-                    static_cast<double>(SCREEN_WIDTH);
+                    static_cast<double>(linapple_video_width);
   const auto facy = static_cast<double>(system_state.screen_height) /
-                    static_cast<double>(SCREEN_HEIGHT);
+                    static_cast<double>(linapple_video_height);
 
   if (font_sfc == nullptr && !fonts_initialization()) {
     return false;
@@ -363,7 +358,7 @@ auto choose_image_dialog(int sx, int sy, const string& dir, int slot,
   }
 
   {
-    const std::lock_guard<std::recursive_mutex> lock(video_draw_mutex);
+    // Main UI thread owns SDL screen surface during modal disk chooser.
     ScopedSurfaceLock lock_bg(disk_choose_state.bg_screen.get());
     ScopedSurfaceLock lock_screen(screen);
 
@@ -387,7 +382,7 @@ auto choose_image_dialog(int sx, int sy, const string& dir, int slot,
            file_list_generator->get_failure_message(file_list_generator));
 
     {
-      const std::lock_guard<std::recursive_mutex> lock(video_draw_mutex);
+      // Main UI thread owns SDL screen surface during modal disk chooser.
       ScopedSurfaceLock lock_screen(screen);
       font_print_centered(sx / 2, static_cast<int>(30 * facy),
                           "Failure. Press any key!", lock_screen.view(),
@@ -432,7 +427,7 @@ auto choose_image_dialog(int sx, int sy, const string& dir, int slot,
       disk_choose_tick(&event);
     }
     {
-      const std::lock_guard<std::recursive_mutex> lock(video_draw_mutex);
+      // Main UI thread owns SDL screen surface during modal disk chooser.
       disk_choose_draw();
     }
     SDL_Delay(10);

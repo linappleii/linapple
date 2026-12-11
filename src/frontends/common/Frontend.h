@@ -3,7 +3,6 @@
 
 #include <cstdint>
 
-#include "apple2/Video.h"
 #include "core/LinAppleCore.h"
 
 struct Configuration;
@@ -31,5 +30,5 @@ auto keyboard_press_caps_lock(uint32_t mod) -> void;
 // On focus loss the releases of whatever was held never arrive.
 auto keyboard_release_host_modifiers() -> void;
 
-constexpr int window_width = SCREEN_WIDTH;
-constexpr int window_height = SCREEN_HEIGHT;
+constexpr int window_width = linapple_video_width;
+constexpr int window_height = linapple_video_height;

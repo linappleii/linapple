@@ -13,14 +13,13 @@
 #include <string>
 #include <vector>
 
-#include "apple2/Apple2Types.h"
-#include "apple2/Video.h"
+#include "apple2/peripherals/Peripheral_Controls.h"
 #include "apple2/peripherals/Peripheral_Types.h"
 #include "apple2/peripherals/disk/DiskCommands.h"
-#include "apple2/peripherals/disk/DiskFormatDriver.h"
 #include "apple2/peripherals/harddisk/HarddiskCommands.h"
 #include "core/LinAppleCore.h"
 #include "core/Registry.h"
+#include "frontends/common/ControlsFrontend.h"
 #include "frontends/common/HarddiskFrontend.h"
 #include "frontends/common/JoystickConfig.h"
 #include "frontends/common/KeyboardTranslator.h"
@@ -80,10 +79,12 @@ struct PanelCaches {
 
 PanelCaches panel_caches{};
 
-constexpr std::array<const char*, VT_NUM_MODES> settings_video_modes = {
-    "Monochrome (Custom)",  "Color (Standard)",       "Color (Text Optimized)",
-    "Color (TV Emulation)", "Color (Half-Shift Dim)", "Monochrome (Amber)",
-    "Monochrome (Green)",   "Monochrome (White)",
+constexpr std::array<const char*, linapple_video_num_modes>
+    settings_video_modes = {
+        "Monochrome (Custom)",    "Color (Standard)",
+        "Color (Text Optimized)", "Color (TV Emulation)",
+        "Color (Half-Shift Dim)", "Monochrome (Amber)",
+        "Monochrome (Green)",     "Monochrome (White)",
 };
 
 constexpr std::array<const char*, joystick_config_type_count> joystick_names = {
@@ -188,7 +189,7 @@ auto ensure_creatable_formats_loaded() -> void {
       size_t qsize = sizeof(q);
       if (peripheral_query(disk_default_slot, disk_query_format_name, &q,
                            &qsize) == peripheral_ok &&
-          (q.capabilities & disk_driver_cap_create) != 0 && q.name[0] != '\0') {
+          (q.capabilities & disk_format_cap_create) != 0 && q.name[0] != '\0') {
         panel_caches.creatable_formats.emplace_back(q.name);
       }
     }
@@ -658,17 +659,22 @@ auto imgui_draw_settings_panel(bool* open) -> void {
     }
 
     if (ImGui::BeginTabItem("Video")) {
-      const uint32_t cur_mode = (videotype < VT_NUM_MODES) ? videotype : 0;
+      const uint32_t raw_mode =
+          static_cast<uint32_t>(linapple_video_get_mode());
+      const uint32_t cur_mode =
+          (raw_mode < static_cast<uint32_t>(linapple_video_num_modes))
+              ? raw_mode
+              : 0;
       ImGui::TextUnformatted("Display Mode");
       if (ImGui::BeginCombo("##VideoModeCombo",
                             settings_video_modes.at(cur_mode))) {
-        for (uint32_t m = 0; m < VT_NUM_MODES; ++m) {
+        for (uint32_t m = 0;
+             m < static_cast<uint32_t>(linapple_video_num_modes); ++m) {
           const bool selected = (cur_mode == m);
           if (ImGui::Selectable(settings_video_modes.at(m), selected)) {
-            videotype = m;
-            video_reinitialize();
+            linapple_video_set_mode(static_cast<LinappleVideoMode>(m));
             if (system_state.mode != app_mode_logo) {
-              video_redraw_screen();
+              linapple_video_redraw();
             }
           }
           if (selected) {
@@ -679,9 +685,9 @@ auto imgui_draw_settings_panel(bool* open) -> void {
       }
 
       ImGui::Spacing();
-      bool budget = get_budget_video();
+      bool budget = linapple_video_get_budget_mode();
       if (ImGui::Checkbox("Budget Video (Fast Scanlines)", &budget)) {
-        set_budget_video(budget);
+        linapple_video_set_budget_mode(budget);
       }
 
       bool keep_aspect = imgui_app_get_keep_aspect();
@@ -689,9 +695,9 @@ auto imgui_draw_settings_panel(bool* open) -> void {
         imgui_app_set_keep_aspect(keep_aspect);
       }
 
-      bool classic_leds = show_leds;
+      bool classic_leds = linapple_video_get_show_leds();
       if (ImGui::Checkbox("Show Classic In-Frame Drive LEDs", &classic_leds)) {
-        show_leds = classic_leds;
+        linapple_video_set_show_leds(classic_leds);
       }
 
       ImGui::Spacing();
@@ -981,6 +987,136 @@ auto imgui_draw_settings_panel(bool* open) -> void {
         imgui_app_request_restart();
       }
 
+      ImGui::EndTabItem();
+    }
+
+    if (ImGui::BeginTabItem("Card Controls")) {
+      const auto devices = controls_frontend_list_devices();
+      if (devices.empty()) {
+        ImGui::TextDisabled(
+            "No mounted peripherals expose declarative controls.");
+      }
+      for (const auto& dev : devices) {
+        std::array<char, 128> header{};
+        if (dev.slot == 0) {
+          std::snprintf(header.data(), header.size(), "%s (Internal)##ctrl_%s",
+                        dev.display_name.c_str(), dev.peripheral_id.c_str());
+        } else {
+          std::snprintf(header.data(), header.size(),
+                        "%s (Slot %d)##ctrl_%d_%s", dev.display_name.c_str(),
+                        dev.slot, dev.slot, dev.peripheral_id.c_str());
+        }
+        if (!ImGui::CollapsingHeader(header.data(),
+                                     ImGuiTreeNodeFlags_DefaultOpen)) {
+          continue;
+        }
+        ImGui::PushID(dev.slot);
+        ImGui::PushID(dev.peripheral_id.c_str());
+        for (uint32_t idx = 0; idx < dev.control_count; ++idx) {
+          PeripheralControlInfo info{};
+          PeripheralControlValue val{};
+          if (!controls_frontend_get_info(dev.slot, dev.peripheral_id.c_str(),
+                                          idx, &info) ||
+              !controls_frontend_get_value(dev.slot, dev.peripheral_id.c_str(),
+                                           idx, &val)) {
+            continue;
+          }
+          const bool read_only = (info.flags & control_flag_read_only) != 0U;
+          ImGui::PushID(static_cast<int>(idx));
+          if (info.type == control_type_bool) {
+            bool checked = val.int_value != 0;
+            if (read_only) {
+              ImGui::BeginDisabled();
+            }
+            if (ImGui::Checkbox(info.label, &checked)) {
+              (void)controls_frontend_set_bool(
+                  dev.slot, dev.peripheral_id.c_str(), info.key, checked);
+            }
+            if (read_only) {
+              ImGui::EndDisabled();
+            }
+          } else if (info.type == control_type_int_range) {
+            int current = val.int_value;
+            if (read_only) {
+              ImGui::BeginDisabled();
+            }
+            if (ImGui::SliderInt(info.label, &current, info.int_min,
+                                 info.int_max)) {
+              (void)controls_frontend_set_int(
+                  dev.slot, dev.peripheral_id.c_str(), info.key, current);
+            }
+            if (read_only) {
+              ImGui::EndDisabled();
+            }
+          } else if (info.type == control_type_enum && info.choice_count > 0) {
+            int current = val.int_value;
+            if (current < 0 ||
+                static_cast<uint32_t>(current) >= info.choice_count) {
+              current = 0;
+            }
+            if (read_only) {
+              ImGui::BeginDisabled();
+            }
+            if (ImGui::BeginCombo(info.label, info.choices[current])) {
+              for (uint32_t c = 0; c < info.choice_count; ++c) {
+                const bool selected = (static_cast<uint32_t>(current) == c);
+                if (ImGui::Selectable(info.choices[c], selected)) {
+                  (void)controls_frontend_set_enum(
+                      dev.slot, dev.peripheral_id.c_str(), info.key,
+                      static_cast<int32_t>(c));
+                }
+                if (selected) {
+                  ImGui::SetItemDefaultFocus();
+                }
+              }
+              ImGui::EndCombo();
+            }
+            if (read_only) {
+              ImGui::EndDisabled();
+            }
+          } else if (info.type == control_type_string) {
+            std::array<char, peripheral_control_text_max> text_buf{};
+            std::snprintf(text_buf.data(), text_buf.size(), "%s",
+                          val.text_value);
+            if (read_only) {
+              ImGui::BeginDisabled();
+            }
+            if (ImGui::InputText(info.label, text_buf.data(), text_buf.size(),
+                                 ImGuiInputTextFlags_EnterReturnsTrue)) {
+              (void)controls_frontend_set_string(
+                  dev.slot, dev.peripheral_id.c_str(), info.key,
+                  static_cast<ControlType>(info.type), text_buf.data());
+            }
+            if (read_only) {
+              ImGui::EndDisabled();
+            }
+          } else if (info.type == control_type_action) {
+            if (read_only) {
+              ImGui::BeginDisabled();
+            }
+            if (ImGui::Button(info.label)) {
+              (void)controls_frontend_trigger_action(
+                  dev.slot, dev.peripheral_id.c_str(), info.key);
+            }
+            if (read_only) {
+              ImGui::EndDisabled();
+            }
+          } else if (info.type == control_type_status) {
+            ImGui::Text("%s: %s", info.label, val.text_value);
+          }
+
+          if (info.description[0] != '\0' && ImGui::IsItemHovered()) {
+            ImGui::SetTooltip("%s", info.description);
+          }
+          if ((info.flags & control_flag_requires_reset) != 0U) {
+            ImGui::SameLine();
+            ImGui::TextDisabled("(reset)");
+          }
+          ImGui::PopID();
+        }
+        ImGui::PopID();
+        ImGui::PopID();
+      }
       ImGui::EndTabItem();
     }
 

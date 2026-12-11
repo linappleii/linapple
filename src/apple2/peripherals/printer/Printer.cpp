@@ -5,11 +5,13 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <memory>
 #include <new>
 
 #include "apple2/peripherals/Peripheral.h"
+#include "apple2/peripherals/Peripheral_Controls.h"
 #include "apple2/peripherals/Peripheral_Types.h"
 #include "apple2/peripherals/printer/PrinterCommands.h"
 
@@ -195,8 +197,7 @@ auto printer_abi_init(int slot, HostInterface* host) -> void* {
     return nullptr;
   }
 
-  auto card =
-      std::unique_ptr<PrinterCard>(new (std::nothrow) PrinterCard());
+  auto card = std::unique_ptr<PrinterCard>(new (std::nothrow) PrinterCard());
   if (!card) {
     return nullptr;
   }
@@ -250,15 +251,44 @@ auto printer_abi_think(void* instance, uint32_t elapsed_cycles) -> void {
   }
 }
 
-// The card has no commands and no queries: its bytes go to the sink and its
-// state is the byte on its data lines.
+constexpr uint32_t printer_control_count = 2;
+
+auto printer_fill_control_info(uint32_t index, PeripheralControlInfo* out)
+    -> bool {
+  std::memset(out, 0, sizeof(*out));
+  out->index = index;
+  out->abi_version = peripheral_controls_abi_version;
+
+  if (index == 0) {
+    out->type = control_type_status;
+    out->flags = control_flag_read_only;
+    std::snprintf(out->key, sizeof(out->key), "%s", "status");
+    std::snprintf(out->label, sizeof(out->label), "%s", "Printer Status");
+    std::snprintf(out->description, sizeof(out->description), "%s",
+                  "Current A2B0002 busy/ready handshake state");
+    return true;
+  }
+  if (index == 1) {
+    out->type = control_type_status;
+    out->flags = control_flag_read_only;
+    std::snprintf(out->key, sizeof(out->key), "%s", "data_latch");
+    std::snprintf(out->label, sizeof(out->label), "%s", "Data Latch");
+    std::snprintf(out->description, sizeof(out->description), "%s",
+                  "Last byte latched onto the parallel data lines");
+    return true;
+  }
+  return false;
+}
+
 auto printer_abi_command(void* instance, uint32_t command_id,
                          const void* payload, size_t payload_size)
     -> PeripheralStatus {
-  (void)command_id;
   (void)payload;
   (void)payload_size;
   if (instance == nullptr) {
+    return peripheral_error;
+  }
+  if (command_id == PERIPHERAL_CMD_CONTROL_SET) {
     return peripheral_error;
   }
   return peripheral_incompatible;
@@ -266,11 +296,70 @@ auto printer_abi_command(void* instance, uint32_t command_id,
 
 auto printer_abi_query(void* instance, uint32_t query_id, void* output,
                        size_t* output_size) -> PeripheralStatus {
-  (void)instance;
-  (void)query_id;
-  (void)output;
-  if (output_size == nullptr) {
+  if (instance == nullptr || output_size == nullptr) {
     return peripheral_error;
+  }
+  const auto* card = static_cast<const PrinterCard*>(instance);
+
+  if (query_id == PERIPHERAL_QUERY_CONTROLS_COUNT) {
+    if (output == nullptr) {
+      *output_size = sizeof(uint32_t);
+      return peripheral_ok;
+    }
+    if (*output_size < sizeof(uint32_t)) {
+      *output_size = sizeof(uint32_t);
+      return peripheral_error;
+    }
+    std::memcpy(output, &printer_control_count, sizeof(uint32_t));
+    *output_size = sizeof(uint32_t);
+    return peripheral_ok;
+  }
+  if (query_id == PERIPHERAL_QUERY_CONTROL_INFO) {
+    if (output == nullptr) {
+      *output_size = sizeof(PeripheralControlInfo);
+      return peripheral_ok;
+    }
+    if (*output_size < sizeof(PeripheralControlInfo)) {
+      *output_size = sizeof(PeripheralControlInfo);
+      return peripheral_error;
+    }
+    PeripheralControlInfo req{};
+    std::memcpy(&req, output, sizeof(req));
+    PeripheralControlInfo info{};
+    if (!printer_fill_control_info(req.index, &info)) {
+      return peripheral_error;
+    }
+    std::memcpy(output, &info, sizeof(info));
+    *output_size = sizeof(info);
+    return peripheral_ok;
+  }
+  if (query_id == PERIPHERAL_QUERY_CONTROL_VALUE) {
+    if (output == nullptr) {
+      *output_size = sizeof(PeripheralControlValue);
+      return peripheral_ok;
+    }
+    if (*output_size < sizeof(PeripheralControlValue)) {
+      *output_size = sizeof(PeripheralControlValue);
+      return peripheral_error;
+    }
+    PeripheralControlValue req{};
+    std::memcpy(&req, output, sizeof(req));
+    if (req.index >= printer_control_count) {
+      return peripheral_error;
+    }
+    PeripheralControlValue val{};
+    val.index = req.index;
+    val.type = control_type_status;
+    if (req.index == 0) {
+      std::snprintf(val.text_value, sizeof(val.text_value), "%s",
+                    card->waiting ? "Waiting (Busy)" : "Ready");
+    } else {
+      std::snprintf(val.text_value, sizeof(val.text_value), "0x%02X",
+                    card->data_latch);
+    }
+    std::memcpy(output, &val, sizeof(val));
+    *output_size = sizeof(val);
+    return peripheral_ok;
   }
   return peripheral_incompatible;
 }

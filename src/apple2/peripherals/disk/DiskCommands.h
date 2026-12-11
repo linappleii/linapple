@@ -14,8 +14,6 @@
 extern "C" {
 #endif
 
-struct DiskFormatDriver;
-
 enum { disk_default_slot = 6 };
 
 // Bump when DiskSavedState changes.
@@ -87,9 +85,16 @@ typedef struct {
   char format_name[disk_format_name_max];
 } DiskCreateImageCmd;
 
+// Capabilities mirrored from DiskDriverCap so frontends can inspect
+// DiskFormatNameQuery::capabilities without including DiskFormatDriver.h.
+typedef enum {
+  disk_format_cap_write = 0x01,
+  disk_format_cap_create = 0x02,
+} DiskFormatCap;
+
 // The query ABI has no input buffer, so the index the caller wants travels in
 // the same struct the name comes back in. capabilities carries the driver's
-// DiskDriverCap bits, so a "new image" menu can offer only the formats
+// DiskFormatCap bits, so a "new image" menu can offer only the formats
 // whose create the loader has verified is really there.
 typedef struct {
   uint32_t index;
