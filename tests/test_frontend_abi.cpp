@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -323,7 +324,8 @@ TEST_CASE("Frontend C99 ABI host time source controls and validation") {
   bad_cfg.utc_offset_seconds = 50401;
   CHECK(frontend_abi_c_time_set_source(&bad_cfg) ==
         linapple_err_invalid_argument);
-  bad_cfg.mode = static_cast<LinappleTimeSourceMode>(99);
+  constexpr int invalid_time_mode = 99;
+  std::memcpy(&bad_cfg.mode, &invalid_time_mode, sizeof(invalid_time_mode));
   bad_cfg.utc_offset_seconds = 0;
   CHECK(frontend_abi_c_time_set_source(&bad_cfg) ==
         linapple_err_invalid_argument);

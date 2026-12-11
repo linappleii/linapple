@@ -635,7 +635,13 @@ auto linapple_time_set_source(const LinappleTimeSourceConfig* config)
   if (config == nullptr) {
     return linapple_err_invalid_argument;
   }
-  switch (config->mode) {
+  // Read the C enum field via raw bytes so an out-of-range integer from a C/FFI
+  // caller is rejected without triggering a C++ invalid-enum lvalue load (UB).
+  int raw_mode = 0;
+  static_assert(sizeof(config->mode) == sizeof(raw_mode),
+                "LinappleTimeSourceMode must match int size");
+  std::memcpy(&raw_mode, &config->mode, sizeof(raw_mode));
+  switch (raw_mode) {
     case linapple_time_source_host:
     case linapple_time_source_offset:
       break;
