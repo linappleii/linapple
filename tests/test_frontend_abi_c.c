@@ -349,11 +349,22 @@ bool frontend_abi_c_peripheral_present(int slot, const char* peripheral_id) {
 }
 
 LinappleStatus frontend_abi_c_peripheral_get_slot_id(int slot, char* data,
-                                                     size_t capacity) {
+                                                     size_t capacity,
+                                                     size_t* required) {
   LinappleStringBuf buf;
   buf.data = data;
   buf.capacity = capacity;
-  return linapple_peripheral_get_slot_id(slot, buf);
+  return linapple_peripheral_get_slot_id(slot, buf, required);
+}
+
+LinappleStatus frontend_abi_c_get_supported_disk_extensions(int slot,
+                                                            char* data,
+                                                            size_t capacity,
+                                                            size_t* required) {
+  LinappleStringBuf buf;
+  buf.data = data;
+  buf.capacity = capacity;
+  return linapple_get_supported_disk_extensions(slot, buf, required);
 }
 
 bool frontend_abi_c_peripheral_poll_activity(int slot) {

@@ -97,7 +97,12 @@ LinappleStatus frontend_abi_c_peripheral_get_active(
 int frontend_abi_c_peripheral_slot_of(const char* peripheral_id);
 bool frontend_abi_c_peripheral_present(int slot, const char* peripheral_id);
 LinappleStatus frontend_abi_c_peripheral_get_slot_id(int slot, char* data,
-                                                     size_t capacity);
+                                                     size_t capacity,
+                                                     size_t* required);
+LinappleStatus frontend_abi_c_get_supported_disk_extensions(int slot,
+                                                            char* data,
+                                                            size_t capacity,
+                                                            size_t* required);
 bool frontend_abi_c_peripheral_poll_activity(int slot);
 PeripheralSinkKind frontend_abi_c_sink_slot_kind(int slot);
 bool frontend_abi_c_byte_sink_round_trip(void);

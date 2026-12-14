@@ -88,8 +88,13 @@ void linapple_shutdown(void);
 void linapple_cpu_test(const char* test_file, uint16_t trap_addr);
 uint32_t linapple_get_ticks(void);
 int linapple_load_program(const char* path);
-size_t linapple_get_supported_disk_extensions(int slot, char* out_buffer,
-                                              size_t buffer_size);
+/* Copies the ';'-separated image extensions the card in slot can mount into
+   out, or for a slot whose card mounts none, what any disk card could mount.
+   When out_required is not NULL it stores the bytes needed, NUL included.
+   Returns linapple_err_buffer_too_small if out is too small. */
+LinappleStatus linapple_get_supported_disk_extensions(int slot,
+                                                      LinappleStringBuf out,
+                                                      size_t* out_required);
 bool linapple_is_supported_disk_image(const char* path);
 void linapple_list_hardware(void);
 uint32_t linapple_run_frame(uint32_t cycles);

@@ -3,6 +3,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string>
 
 constexpr size_t file_browser_path_max = 260;
 constexpr size_t file_browser_cache_max = 32;
@@ -34,6 +35,10 @@ struct FileListGenerator {
   auto (*get_failure_message)(FileListGenerator* self) -> const char* = nullptr;
   auto (*destroy)(FileListGenerator* self) -> void = nullptr;
 };
+
+// The ';'-separated image extensions the card in slot can mount, or "" when
+// the core cannot say.
+auto file_browser_supported_extensions(int slot) -> std::string;
 
 auto file_browser_is_extension_supported(const char* filename,
                                          const char* allowed_extensions)

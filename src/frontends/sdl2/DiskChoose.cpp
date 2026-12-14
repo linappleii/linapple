@@ -458,12 +458,9 @@ auto choose_an_image(int screen_w, int screen_h,
                      const std::string& incoming_dir, int slot,
                      std::string& filename, bool& isdir, size_t& index_file)
     -> bool {
-  std::array<char, 256> supported_exts{};
-  linapple_get_supported_disk_extensions(slot, supported_exts.data(),
-                                         supported_exts.size());
-
+  const std::string supported_exts = file_browser_supported_extensions(slot);
   FileListGenerator* generator = file_browser_create_local_generator(
-      incoming_dir.c_str(), supported_exts.data());
+      incoming_dir.c_str(), supported_exts.c_str());
   if (generator == nullptr) {
     return false;
   }

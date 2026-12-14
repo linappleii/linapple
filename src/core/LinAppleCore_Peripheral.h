@@ -93,11 +93,13 @@ LinappleStatus linapple_peripheral_get_active(size_t index,
 int linapple_peripheral_slot_of(const char* peripheral_id);
 bool linapple_peripheral_present(int slot, const char* peripheral_id);
 
-/* Copies the descriptor ID of the card mounted in expansion slot 1..7 into out.
+/* Copies the descriptor ID of the card mounted in expansion slot 1..7 into out
+   and, when out_required is not NULL, stores the bytes it needs, NUL included.
    Returns linapple_err_invalid_argument for slots outside 1..7,
    linapple_err_not_found if empty, or linapple_err_buffer_too_small if out is
    too small. */
-LinappleStatus linapple_peripheral_get_slot_id(int slot, LinappleStringBuf out);
+LinappleStatus linapple_peripheral_get_slot_id(int slot, LinappleStringBuf out,
+                                               size_t* out_required);
 
 /* Returns true if slot 0..7 reported hardware activity since the last poll. */
 bool linapple_peripheral_poll_activity(int slot);

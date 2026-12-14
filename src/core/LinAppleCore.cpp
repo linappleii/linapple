@@ -484,50 +484,74 @@ auto linapple_cpu_test(const char* test_file, uint16_t trap_addr) -> void {
   linapple_shutdown();
 }
 
-auto linapple_get_supported_disk_extensions(int slot, char* out_buffer,
-                                            size_t buffer_size) -> size_t {
-  if (out_buffer == nullptr || buffer_size == 0) {
-    return 0;
+// Sized with a NULL probe first, so no list is cut to a fixed buffer.
+template <typename Query>
+static auto read_extension_list(Query query, std::string* out) -> bool {
+  size_t size = 0;
+  if (query(nullptr, &size) != peripheral_ok || size == 0) {
+    return false;
   }
-  out_buffer[0] = '\0';
-  size_t exts_size = buffer_size;
+  std::vector<char> list(size, '\0');
+  if (query(list.data(), &size) != peripheral_ok) {
+    return false;
+  }
+  list.back() = '\0';
+  out->assign(list.data());
+  return true;
+}
+
+auto linapple_get_supported_disk_extensions(int slot, LinappleStringBuf out,
+                                            size_t* out_required)
+    -> LinappleStatus {
+  core::BoundedOutBuf out_buf{};
+  if (!core::BoundedOutBuf::from_c(out, &out_buf)) {
+    return linapple_err_invalid_argument;
+  }
   // Whatever card holds the slot answers for it, under either card's query id;
   // a slot whose card answers neither falls back to the descriptors, which
   // list what either card could mount.
-  for (const uint32_t query_id : {
-           static_cast<uint32_t>(disk_query_supported_extensions),
-           static_cast<uint32_t>(harddisk_query_supported_extensions),
-       }) {
-    exts_size = buffer_size;
-    if (peripheral_query(slot, query_id, out_buffer, &exts_size) ==
-        peripheral_ok) {
-      return std::strlen(out_buffer);
+  struct ExtensionSource {
+    const char* id;
+    uint32_t query_id;
+  };
+  const std::array<ExtensionSource, 2> sources = {{
+      {"linapple.disk_II",
+       static_cast<uint32_t>(disk_query_supported_extensions)},
+      {"linapple.harddisk",
+       static_cast<uint32_t>(harddisk_query_supported_extensions)},
+  }};
+  std::string list;
+  for (const ExtensionSource& source : sources) {
+    const uint32_t query_id = source.query_id;
+    if (read_extension_list(
+            [slot, query_id](void* buffer, size_t* size) -> PeripheralStatus {
+              return peripheral_query(slot, query_id, buffer, size);
+            },
+            &list)) {
+      return out_buf.write(list.c_str(), out_required);
     }
   }
-  out_buffer[0] = '\0';
-  for (const char* id : {"linapple.disk_II", "linapple.harddisk"}) {
-    Peripheral* descriptor = peripheral_find_internal(id);
+  std::string joined;
+  for (const ExtensionSource& source : sources) {
+    const Peripheral* descriptor = peripheral_find_internal(source.id);
     if (descriptor == nullptr || descriptor->query == nullptr) {
       continue;
     }
-    const uint32_t query_id =
-        (std::strcmp(id, "linapple.disk_II") == 0)
-            ? static_cast<uint32_t>(disk_query_supported_extensions)
-            : static_cast<uint32_t>(harddisk_query_supported_extensions);
-    char list[256] = {};
-    exts_size = sizeof(list);
-    if (descriptor->query(nullptr, query_id, list, &exts_size) !=
-        peripheral_ok) {
+    const uint32_t query_id = source.query_id;
+    if (!read_extension_list(
+            [descriptor, query_id](void* buffer,
+                                   size_t* size) -> PeripheralStatus {
+              return descriptor->query(nullptr, query_id, buffer, size);
+            },
+            &list)) {
       continue;
     }
-    const size_t used = std::strlen(out_buffer);
-    if (used > 0 && used + 1 < buffer_size) {
-      out_buffer[used] = ';';
-      out_buffer[used + 1] = '\0';
+    if (!joined.empty()) {
+      joined += ';';
     }
-    std::strncat(out_buffer, list, buffer_size - std::strlen(out_buffer) - 1);
+    joined += list;
   }
-  return std::strlen(out_buffer);
+  return out_buf.write(joined.c_str(), out_required);
 }
 
 auto linapple_is_supported_disk_image(const char* path) -> bool {

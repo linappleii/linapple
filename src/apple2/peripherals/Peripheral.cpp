@@ -1379,8 +1379,8 @@ auto linapple_peripheral_present(int slot, const char* peripheral_id) -> bool {
   return peripheral_present(slot, peripheral_id);
 }
 
-auto linapple_peripheral_get_slot_id(int slot, LinappleStringBuf out)
-    -> LinappleStatus {
+auto linapple_peripheral_get_slot_id(int slot, LinappleStringBuf out,
+                                     size_t* out_required) -> LinappleStatus {
   core::SlotNumber parsed{};
   if (!core::SlotNumber::parse_expansion(slot, &parsed)) {
     return linapple_err_invalid_argument;
@@ -1395,7 +1395,7 @@ auto linapple_peripheral_get_slot_id(int slot, LinappleStringBuf out)
       slot_list.front().api->id == nullptr) {
     return linapple_err_not_found;
   }
-  return out_buf.write(slot_list.front().api->id);
+  return out_buf.write(slot_list.front().api->id, out_required);
 }
 
 auto linapple_peripheral_poll_activity(int slot) -> bool {

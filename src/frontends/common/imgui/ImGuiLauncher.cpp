@@ -105,13 +105,11 @@ auto scan_disk_catalog() -> void {
   launcher_state.scanned_dir = system_state.current_dir.data();
   launcher_state.builtin_master_path = Path::find_data_file("Master.dsk");
 
-  constexpr size_t ext_buf_len = 256;
-  std::array<char, ext_buf_len> slot6_exts{};
-  (void)linapple_get_supported_disk_extensions(
-      disk_default_slot, slot6_exts.data(), slot6_exts.size());
+  const std::string slot6_exts =
+      file_browser_supported_extensions(disk_default_slot);
 
   bool master_listed = false;
-  if (!launcher_state.scanned_dir.empty() && slot6_exts.at(0) != '\0') {
+  if (!launcher_state.scanned_dir.empty() && !slot6_exts.empty()) {
     const DirPtr dir(opendir(launcher_state.scanned_dir.c_str()), closedir);
     if (dir != nullptr) {
       for (const struct dirent* ent = readdir(dir.get()); ent != nullptr;
@@ -126,7 +124,7 @@ auto scan_disk_catalog() -> void {
           continue;
         }
         if (!file_browser_is_extension_supported(ent->d_name,
-                                                 slot6_exts.data())) {
+                                                 slot6_exts.c_str())) {
           continue;
         }
         const bool is_master = (!launcher_state.builtin_master_path.empty() &&

@@ -288,6 +288,22 @@ auto file_browser_get_failure_message(const FileList* list) -> const char* {
   return list != nullptr ? list->failure_message.c_str() : "Null list handle";
 }
 
+auto file_browser_supported_extensions(int slot) -> std::string {
+  size_t required = 0;
+  if (linapple_get_supported_disk_extensions(
+          slot, LinappleStringBuf{nullptr, 0}, &required) !=
+      linapple_err_buffer_too_small) {
+    return {};
+  }
+  std::vector<char> list(required, '\0');
+  if (linapple_get_supported_disk_extensions(
+          slot, LinappleStringBuf{list.data(), list.size()}, nullptr) !=
+      linapple_ok) {
+    return {};
+  }
+  return list.data();
+}
+
 auto file_browser_is_extension_supported(const char* filename,
                                          const char* allowed_extensions)
     -> bool {
@@ -421,12 +437,9 @@ auto disk_browser_refresh(DiskBrowser* b) -> void {
     b->generator = nullptr;
   }
 
-  char supported_exts[256] = {};
-  linapple_get_supported_disk_extensions(b->slot, supported_exts,
-                                         sizeof(supported_exts));
-
-  b->generator =
-      file_browser_create_local_generator(b->current_dir, supported_exts);
+  const std::string supported_exts = file_browser_supported_extensions(b->slot);
+  b->generator = file_browser_create_local_generator(b->current_dir,
+                                                     supported_exts.c_str());
   if (b->generator != nullptr) {
     b->list_handle = b->generator->generate_file_list(b->generator);
   }

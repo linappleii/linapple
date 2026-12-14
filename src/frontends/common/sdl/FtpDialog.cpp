@@ -20,8 +20,6 @@
 
 namespace {
 
-constexpr size_t ext_list_cap = 256;
-
 struct FtpGeneratorContext {
   std::string directory;
   std::string filter_extensions;
@@ -160,12 +158,9 @@ auto choose_an_image_ftp(int sx, int sy, const std::string& ftp_dir, int slot,
                          std::string& filename, bool& isdir, size_t& index_file)
     -> bool {
 #if ENABLE_FTP
-  char supported_exts[ext_list_cap] = {};
-  linapple_get_supported_disk_extensions(slot, supported_exts,
-                                         sizeof(supported_exts));
-
-  FileListGenerator* generator =
-      file_browser_create_ftp_generator(ftp_dir.c_str(), supported_exts);
+  const std::string supported_exts = file_browser_supported_extensions(slot);
+  FileListGenerator* generator = file_browser_create_ftp_generator(
+      ftp_dir.c_str(), supported_exts.c_str());
   if (generator == nullptr) {
     return false;
   }

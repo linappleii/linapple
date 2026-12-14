@@ -585,20 +585,21 @@ TEST_CASE("Frontend C99 ABI peripheral introspection and bounds") {
 
   std::array<char, 64> slot_buf{};
   CHECK(frontend_abi_c_peripheral_get_slot_id(0, slot_buf.data(),
-                                              slot_buf.size()) ==
+                                              slot_buf.size(), nullptr) ==
         linapple_err_invalid_argument);
   CHECK(frontend_abi_c_peripheral_get_slot_id(-1, slot_buf.data(),
-                                              slot_buf.size()) ==
+                                              slot_buf.size(), nullptr) ==
         linapple_err_invalid_argument);
   CHECK(frontend_abi_c_peripheral_get_slot_id(8, slot_buf.data(),
-                                              slot_buf.size()) ==
+                                              slot_buf.size(), nullptr) ==
         linapple_err_invalid_argument);
-  CHECK(frontend_abi_c_peripheral_get_slot_id(6, nullptr, 16) ==
+  CHECK(frontend_abi_c_peripheral_get_slot_id(6, nullptr, 16, nullptr) ==
         linapple_err_invalid_argument);
-  CHECK(frontend_abi_c_peripheral_get_slot_id(3, slot_buf.data(), 0) ==
+  CHECK(frontend_abi_c_peripheral_get_slot_id(3, slot_buf.data(), 0, nullptr) ==
         linapple_err_not_found);
-  CHECK(frontend_abi_c_peripheral_get_slot_id(
-            3, slot_buf.data(), slot_buf.size()) == linapple_err_not_found);
+  CHECK(frontend_abi_c_peripheral_get_slot_id(3, slot_buf.data(),
+                                              slot_buf.size(), nullptr) ==
+        linapple_err_not_found);
 
   CHECK_FALSE(frontend_abi_c_peripheral_poll_activity(-1));
   CHECK_FALSE(frontend_abi_c_peripheral_poll_activity(8));
@@ -607,6 +608,88 @@ TEST_CASE("Frontend C99 ABI peripheral introspection and bounds") {
   CHECK(frontend_abi_c_sink_slot_kind(8) == 0);
   CHECK(frontend_abi_c_byte_sink_round_trip());
 }
+
+#ifdef ENABLE_PERIPHERAL_DISK
+TEST_CASE("S2: slot id reports its required length and never truncates") {
+  const FrontendAbiStateGuard guard;
+  const TestFixtures::ScopedTestConfig cfg(
+      TestFixtures::ScopedTestConfig::disk_ii_only());
+  const TestFixtures::ScopedCore core(cfg);
+  constexpr char expected[] = "linapple.disk_II";
+  constexpr size_t expected_required = 17;
+
+  size_t required = 0;
+  CHECK(frontend_abi_c_peripheral_get_slot_id(6, nullptr, 0, &required) ==
+        linapple_err_buffer_too_small);
+  CHECK(required == expected_required);
+
+  std::array<char, expected_required> buf{};
+  buf.fill('x');
+  required = 0;
+  CHECK(frontend_abi_c_peripheral_get_slot_id(6, buf.data(), buf.size() - 1,
+                                              &required) ==
+        linapple_err_buffer_too_small);
+  CHECK(buf[0] == '\0');
+  CHECK(required == expected_required);
+
+  required = 0;
+  CHECK(frontend_abi_c_peripheral_get_slot_id(6, buf.data(), buf.size(),
+                                              &required) == linapple_ok);
+  CHECK(std::string(buf.data()) == expected);
+  CHECK(required == expected_required);
+
+  CHECK(frontend_abi_c_peripheral_get_slot_id(
+            1, buf.data(), buf.size(), &required) == linapple_err_not_found);
+}
+
+static auto check_extensions_in_three_steps(int slot, const std::string& golden)
+    -> void {
+  const size_t golden_required = golden.size() + 1;
+  size_t required = 0;
+  CHECK(frontend_abi_c_get_supported_disk_extensions(
+            slot, nullptr, 0, &required) == linapple_err_buffer_too_small);
+  CHECK(required == golden_required);
+
+  std::vector<char> buf(golden_required, 'x');
+  required = 0;
+  CHECK(frontend_abi_c_get_supported_disk_extensions(
+            slot, buf.data(), golden_required - 1, &required) ==
+        linapple_err_buffer_too_small);
+  CHECK(buf[0] == '\0');
+  CHECK(required == golden_required);
+
+  required = 0;
+  CHECK(frontend_abi_c_get_supported_disk_extensions(
+            slot, buf.data(), golden_required, &required) == linapple_ok);
+  CHECK(std::string(buf.data()) == golden);
+  CHECK(required == golden_required);
+}
+
+TEST_CASE(
+    "S2: disk extensions report their required length and never "
+    "truncate") {
+  const FrontendAbiStateGuard guard;
+  const TestFixtures::ScopedTestConfig cfg(
+      TestFixtures::ScopedTestConfig::disk_ii_only());
+  const TestFixtures::ScopedCore core(cfg);
+  constexpr int disk_ii_slot = 6;
+
+  SUBCASE("the Disk II in slot 6 answers with its own list") {
+    check_extensions_in_three_steps(disk_ii_slot,
+                                    "do;dsk;iie;nb2;nib;po;woz;gz;zip");
+  }
+
+#ifdef ENABLE_PERIPHERAL_HARDDISK
+  SUBCASE("an empty slot answers with what either card could mount") {
+    constexpr int empty_slot = 1;
+    check_extensions_in_three_steps(
+        empty_slot,
+        "do;dsk;iie;nb2;nib;po;woz;gz;zip;"
+        "2mg;2img;2meg;do;dsk;nib;nb2;woz;po;hdv;img;gz;zip");
+  }
+#endif
+}
+#endif
 
 TEST_CASE("Frontend C99 ABI host time source controls and validation") {
   const FrontendAbiStateGuard guard;
