@@ -24,7 +24,7 @@ struct MiniAsmHarness {
     AppConfig config = {};
     app_config_default(&config);
     util_safe_strcpy(config.config_path.data(), test_config.c_str(),
-                     path_max_len);
+                     config.config_path.size());
     config.is_boot = false;
     app_env_resolve_paths(&config);
 

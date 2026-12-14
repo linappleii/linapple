@@ -114,6 +114,22 @@ void linapple_peripheral_reset_all(void);
    emulated clock. */
 void linapple_peripheral_flush_commands(void);
 
+/* Queues a command or runs an immediate query on the peripheral in slot 0..7,
+   validating slot bounds, IDs, and payload sizes at the ABI perimeter. */
+PeripheralStatus linapple_peripheral_command(int slot, uint32_t cmd_id,
+                                             const void* data, size_t size);
+PeripheralStatus linapple_peripheral_query(int slot, uint32_t cmd_id, void* out,
+                                           size_t* out_size);
+PeripheralStatus linapple_peripheral_command_by_id(int slot,
+                                                   const char* peripheral_id,
+                                                   uint32_t cmd_id,
+                                                   const void* data,
+                                                   size_t size);
+PeripheralStatus linapple_peripheral_query_by_id(int slot,
+                                                 const char* peripheral_id,
+                                                 uint32_t cmd_id, void* out,
+                                                 size_t* out_size);
+
 /* Flushes the queued commands, then runs one command on the card peripheral_id
    in slot 0..7 on the calling thread and stores the card's own return value in
    out_result. For the generic storage and controls commands that value is

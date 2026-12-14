@@ -16,7 +16,7 @@
 #include "apple2/peripherals/disk/DiskCommands.h"
 #include "apple2/peripherals/harddisk/HarddiskCommands.h"
 #include "core/LinAppleCore.h"
-#include "core/Registry.h"
+#include "frontends/common/FrontendConfig.h"
 #include "core/Util_Text.h"
 #include "frontends/common/AppController.h"
 #include "frontends/common/AudioMixer.h"
@@ -336,7 +336,7 @@ auto draw_menu_bar() -> void {
   DiskStatus disk_status{};
   size_t dsize = sizeof(disk_status);
   const bool has_disk =
-      (peripheral_query(disk_default_slot, disk_query_status, &disk_status,
+      (linapple_peripheral_query(disk_default_slot, disk_query_status, &disk_status,
                         &dsize) == peripheral_ok);
   const int hd_slot = harddisk_frontend_slot();
 
@@ -624,7 +624,7 @@ auto draw_status_bar() -> void {
 
     DiskStatus dstatus{};
     size_t dsize = sizeof(dstatus);
-    if (peripheral_query(disk_default_slot, disk_query_status, &dstatus,
+    if (linapple_peripheral_query(disk_default_slot, disk_query_status, &dstatus,
                          &dsize) == peripheral_ok) {
       ImVec4 d1_col = color_led_off;
       if (dstatus.drive0_spinning != 0) {
@@ -692,7 +692,7 @@ auto draw_status_bar() -> void {
     if (hd_slot != harddisk_frontend_no_card) {
       HarddiskStatus hstatus{};
       size_t hsize = sizeof(hstatus);
-      if (peripheral_query(hd_slot, harddisk_query_status, &hstatus, &hsize) ==
+      if (linapple_peripheral_query(hd_slot, harddisk_query_status, &hstatus, &hsize) ==
           peripheral_ok) {
         ImGui::SameLine();
         ImGui::TextDisabled("|");
@@ -820,19 +820,19 @@ auto imgui_app_init(const ImGuiHostCallbacks& host, float dpi_scale) -> void {
 
   // Restore persisted GUI preferences when present in configuration.
   uint32_t cfg_val = 1;
-  if (config_load_int(cfg_sec_preferences, cfg_gui_keep_aspect, &cfg_val)) {
+  if (frontend_config::load_int(frontend_config::sec_preferences, cfg_gui_keep_aspect, &cfg_val)) {
     app_state.keep_aspect = (cfg_val != 0);
   }
   cfg_val = 1;
-  if (config_load_int(cfg_sec_preferences, cfg_gui_visible, &cfg_val)) {
+  if (frontend_config::load_int(frontend_config::sec_preferences, cfg_gui_visible, &cfg_val)) {
     app_state.visible = (cfg_val != 0);
   }
   cfg_val = 0;
-  if (config_load_int(cfg_sec_configuration, cfg_budget_video, &cfg_val)) {
+  if (frontend_config::load_int(frontend_config::sec_configuration, cfg_budget_video, &cfg_val)) {
     linapple_video_set_budget_mode(cfg_val != 0);
   }
   cfg_val = 1;
-  if (config_load_int(cfg_sec_configuration, "Disk Turbo", &cfg_val)) {
+  if (frontend_config::load_int(frontend_config::sec_configuration, "Disk Turbo", &cfg_val)) {
     app_state.disk_turbo = (cfg_val != 0);
   } else {
     app_state.disk_turbo = true;
@@ -901,10 +901,10 @@ auto imgui_app_handle_dialog_result(ImGuiDialogAction action, const char* path,
     case imgui_dialog_choose_disk_dir:
       util_safe_strcpy(frontend_state.current_dir.data(), path,
                        frontend_state.current_dir.size());
-      Configuration::instance().set_string(cfg_sec_preferences,
-                                           cfg_pref_start_dir,
+      frontend_config::set_string(frontend_config::sec_preferences,
+                                           frontend_config::key_pref_start_dir,
                                            frontend_state.current_dir.data());
-      (void)Configuration::instance().save();
+      (void)frontend_config::save();
       imgui_launcher_mark_dirty();
       imgui_app_notify("Updated disk library folder");
       break;
@@ -944,7 +944,7 @@ auto imgui_app_handle_dialog_result(ImGuiDialogAction action, const char* path,
       util_safe_strcpy(cmd.path, path, sizeof(cmd.path));
       util_safe_strcpy(cmd.format_name, extra != nullptr ? extra : "",
                        sizeof(cmd.format_name));
-      if (peripheral_command(disk_default_slot, disk_cmd_create_image, &cmd,
+      if (linapple_peripheral_command(disk_default_slot, disk_cmd_create_image, &cmd,
                              sizeof(cmd)) == peripheral_ok) {
         std::array<char, 256> msg{};
         std::snprintf(msg.data(), msg.size(), "Created blank disk: %s",
@@ -1081,9 +1081,9 @@ auto imgui_app_model_options(size_t* out_count) noexcept
 }
 
 auto imgui_app_request_model_change(LinappleMachineType type) -> void {
-  Configuration::instance().set_int(cfg_sec_configuration, cfg_apple2_type,
+  frontend_config::set_int(frontend_config::sec_configuration, frontend_config::key_apple2_type,
                                     static_cast<int>(type));
-  (void)Configuration::instance().save();
+  (void)frontend_config::save();
   (void)linapple_set_machine_type(static_cast<int32_t>(type));
   imgui_app_request_restart();
 }
@@ -1130,34 +1130,34 @@ auto imgui_app_set_disk_turbo(bool enabled) -> void {
 }
 
 auto imgui_app_save_configuration() -> bool {
-  Configuration::instance().set_int(
-      cfg_sec_configuration, "Video Emulation",
+  frontend_config::set_int(
+      frontend_config::sec_configuration, "Video Emulation",
       static_cast<int>(linapple_video_get_mode()));
-  Configuration::instance().set_int(cfg_sec_configuration, "Emulation Speed",
+  frontend_config::set_int(frontend_config::sec_configuration, "Emulation Speed",
                                     static_cast<int>(linapple_get_speed()));
-  Configuration::instance().set_int(cfg_sec_configuration, "Fullscreen",
+  frontend_config::set_int(frontend_config::sec_configuration, "Fullscreen",
                                     frontend_state.fullscreen ? 1 : 0);
-  Configuration::instance().set_int(cfg_sec_configuration, cfg_show_leds,
+  frontend_config::set_int(frontend_config::sec_configuration, frontend_config::key_show_leds,
                                     linapple_video_get_show_leds() ? 1 : 0);
-  Configuration::instance().set_int(cfg_sec_configuration,
-                                    cfg_save_state_on_exit,
+  frontend_config::set_int(frontend_config::sec_configuration,
+                                    frontend_config::key_save_state_on_exit,
                                     save_state_on_exit ? 1 : 0);
-  Configuration::instance().set_int(cfg_sec_configuration, cfg_budget_video,
+  frontend_config::set_int(frontend_config::sec_configuration, cfg_budget_video,
                                     linapple_video_get_budget_mode() ? 1 : 0);
-  Configuration::instance().set_int(cfg_sec_configuration, "Disk Turbo",
+  frontend_config::set_int(frontend_config::sec_configuration, "Disk Turbo",
                                     app_state.disk_turbo ? 1 : 0);
-  Configuration::instance().set_int(cfg_sec_configuration, "Caps Lock Mode",
+  frontend_config::set_int(frontend_config::sec_configuration, "Caps Lock Mode",
                                     keyboard_get_caps_mode());
-  Configuration::instance().set_int(cfg_sec_configuration, cfg_keyb_type,
+  frontend_config::set_int(frontend_config::sec_configuration, frontend_config::key_keyb_type,
                                     static_cast<int>(keyboard_get_layout()));
-  Configuration::instance().set_int(cfg_sec_configuration,
-                                    cfg_keyb_charset_switch,
+  frontend_config::set_int(frontend_config::sec_configuration,
+                                    frontend_config::key_keyb_charset_switch,
                                     linapple_get_rocker_switch() ? 1 : 0);
-  Configuration::instance().set_int(cfg_sec_preferences, cfg_gui_keep_aspect,
+  frontend_config::set_int(frontend_config::sec_preferences, cfg_gui_keep_aspect,
                                     app_state.keep_aspect ? 1 : 0);
-  Configuration::instance().set_int(cfg_sec_preferences, cfg_gui_visible,
+  frontend_config::set_int(frontend_config::sec_preferences, cfg_gui_visible,
                                     app_state.visible ? 1 : 0);
-  const bool ok = Configuration::instance().save();
+  const bool ok = frontend_config::save();
   imgui_app_notify(ok ? "Configuration saved"
                       : "Failed to save configuration (read-only?)");
   return ok;
@@ -1175,7 +1175,7 @@ auto imgui_app_mount_disk(int drive, const char* path, bool write_protected)
   cmd.write_protected = write_protected ? 1 : 0;
   util_safe_strcpy(cmd.path, path, sizeof(cmd.path));
 
-  if (peripheral_command(disk_default_slot, disk_cmd_insert, &cmd,
+  if (linapple_peripheral_command(disk_default_slot, disk_cmd_insert, &cmd,
                          sizeof(cmd)) == peripheral_ok) {
     app_controller_save_disk_config(drive);
     if (app_state.host.refresh_status_leds != nullptr) {
@@ -1198,7 +1198,7 @@ auto imgui_app_eject_disk(int drive) -> void {
   }
   DiskEjectCmd cmd{};
   cmd.drive = static_cast<uint8_t>(drive);
-  if (peripheral_command(disk_default_slot, disk_cmd_eject, &cmd,
+  if (linapple_peripheral_command(disk_default_slot, disk_cmd_eject, &cmd,
                          sizeof(cmd)) == peripheral_ok) {
     app_controller_save_disk_config(drive);
     if (app_state.host.refresh_status_leds != nullptr) {
@@ -1211,7 +1211,7 @@ auto imgui_app_eject_disk(int drive) -> void {
 }
 
 auto imgui_app_swap_drives() -> void {
-  if (peripheral_command(disk_default_slot, disk_cmd_swap_drives, nullptr, 0) ==
+  if (linapple_peripheral_command(disk_default_slot, disk_cmd_swap_drives, nullptr, 0) ==
       peripheral_ok) {
     app_controller_save_disk_config(0);
     app_controller_save_disk_config(1);
@@ -1272,7 +1272,7 @@ auto imgui_app_boot_rom_basic() -> void {
   // in linapple.conf.
   DiskEjectCmd ecmd{};
   ecmd.drive = 0;
-  (void)peripheral_command(disk_default_slot, disk_cmd_eject, &ecmd,
+  (void)linapple_peripheral_command(disk_default_slot, disk_cmd_eject, &ecmd,
                            sizeof(ecmd));
 
   if (app_state.host.boot_or_reset != nullptr) {

@@ -6,8 +6,8 @@
 #include <array>
 
 #include "core/LinAppleCore.h"
-#include "core/Log.h"
-#include "core/Registry.h"
+#include "frontends/common/FrontendLog.h"
+#include "frontends/common/FrontendConfig.h"
 #include "core/Util_Text.h"
 #include "frontends/common/MouseFrontend.h"
 
@@ -15,7 +15,7 @@ static constexpr const char* default_snapshot_name = "SaveState.aws";
 
 bool save_state_on_exit = false;
 
-static std::array<char, path_max_len> save_state_filename{};
+static std::array<char, frontend_config::path_max> save_state_filename{};
 
 static auto resolve_snapshot_filename() -> const char* {
   if (save_state_filename[0] != '\0') {
@@ -44,14 +44,14 @@ auto save_state_load() -> bool {
   }
   // A load may change which slot holds the mouse card.
   mouse_frontend_initialize();
-  Logger::info("Loaded save state from: %s\n", filename);
+  frontend_log::info("Loaded save state from: %s\n", filename);
   return true;
 }
 
 auto save_state_save() -> void {
   const char* filename = resolve_snapshot_filename();
   if (linapple_snapshot_save_file(filename) == linapple_ok) {
-    Logger::info("Saved state to: %s\n", filename);
+    frontend_log::info("Saved state to: %s\n", filename);
   }
 }
 

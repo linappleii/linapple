@@ -56,7 +56,7 @@ auto controls_frontend_list_devices() -> std::vector<ControlDeviceEntry> {
     }
     uint32_t count = 0;
     size_t sz = sizeof(count);
-    if (peripheral_query_by_id(dev.slot, dev.id,
+    if (linapple_peripheral_query_by_id(dev.slot, dev.id,
                                PERIPHERAL_QUERY_CONTROLS_COUNT, &count,
                                &sz) != peripheral_ok ||
         sz != sizeof(count) || count == 0) {
@@ -81,7 +81,7 @@ auto controls_frontend_get_info(int slot, const char* peripheral_id,
   std::memset(out, 0, sizeof(*out));
   out->index = index;
   size_t sz = sizeof(*out);
-  return peripheral_query_by_id(slot, peripheral_id,
+  return linapple_peripheral_query_by_id(slot, peripheral_id,
                                 PERIPHERAL_QUERY_CONTROL_INFO, out,
                                 &sz) == peripheral_ok &&
          sz == sizeof(*out) &&
@@ -97,7 +97,7 @@ auto controls_frontend_get_value(int slot, const char* peripheral_id,
   std::memset(out, 0, sizeof(*out));
   out->index = index;
   size_t sz = sizeof(*out);
-  return peripheral_query_by_id(slot, peripheral_id,
+  return linapple_peripheral_query_by_id(slot, peripheral_id,
                                 PERIPHERAL_QUERY_CONTROL_VALUE, out,
                                 &sz) == peripheral_ok &&
          sz == sizeof(*out);

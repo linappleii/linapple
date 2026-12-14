@@ -5,7 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 
-#include "core/Registry.h"
+#include "frontends/common/FrontendConfig.h"
 
 namespace {
 
@@ -30,7 +30,9 @@ auto type_info(uint32_t type) -> const JoystickTypeInfo& {
 
 auto configured_type(const char* key) -> uint32_t {
   uint32_t type = 0;
-  if (!load(key, &type) || type >= joystick_config_type_count) {
+  if (!frontend_config::load_int(frontend_config::sec_configuration, key,
+                                 &type) ||
+      type >= joystick_config_type_count) {
     return 0;
   }
   return type;
@@ -80,11 +82,14 @@ auto joystick_config_pulldown_mask(uint32_t type0, uint32_t type1) -> uint8_t {
 }
 
 auto joystick_config_pulldown_mask() -> uint8_t {
-  return joystick_config_pulldown_mask(configured_type(cfg_joy_type1),
-                                       configured_type(cfg_joy_type2));
+  return joystick_config_pulldown_mask(configured_type(frontend_config::key_joy_type1),
+                                       configured_type(frontend_config::key_joy_type2));
 }
 
 auto joystick_config_shift_key_mod() -> bool {
   uint32_t jumper = 0;
-  return load(cfg_shift_key_mod, &jumper) && jumper != 0;
+  return frontend_config::load_int(frontend_config::sec_configuration,
+                                   frontend_config::key_shift_key_mod,
+                                   &jumper) &&
+         jumper != 0;
 }

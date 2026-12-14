@@ -12,7 +12,7 @@
 
 #include "apple2/peripherals/Peripheral_Types.h"
 #include "core/LinAppleCore_Peripheral.h"
-#include "core/Log.h"
+#include "frontends/common/FrontendLog.h"
 #include "core/Util_Path.h"
 
 namespace {
@@ -100,7 +100,7 @@ auto fall_over(int slot, SlotSink& sink, const char* action, int error)
     -> void {
   sink.file.reset();
   sink.ready = false;
-  Logger::warning(
+  frontend_log::warning(
       "cannot %s printer file %s: %s; the printer in slot %d is off until "
       "the file can be opened\n",
       action, printer_frontend_output_path(slot).c_str(), std::strerror(error),
@@ -169,7 +169,7 @@ auto sink_tick(void* ctx) -> void {
       continue;
     }
     sink->ready = true;
-    Logger::warning(
+    frontend_log::warning(
         "printer file %s opened; the printer in slot %d is on again\n",
         printer_frontend_output_path(slot).c_str(), slot);
   }

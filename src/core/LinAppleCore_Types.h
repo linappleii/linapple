@@ -149,6 +149,27 @@ typedef enum {
   linapple_lang_jp_kana = 6,
 } LinappleLanguage;
 
+typedef enum {
+  linapple_program_ok = 0,
+  linapple_program_not_a_program = 1,
+  linapple_program_file_error = 2,
+  linapple_program_invalid = 3,
+} LinappleProgramLoadResult;
+
+typedef enum {
+  linapple_basic_line_explicit = 0,
+  linapple_basic_line_positional = 1,
+} LinappleBasicLineMode;
+
+typedef enum {
+  linapple_log_silent = 0,
+  linapple_log_error = 1,
+  linapple_log_warning = 2,
+  linapple_log_info = 3,
+  linapple_log_perf = 4,
+  linapple_log_debug = 5,
+} LinappleLogLevel;
+
 /* Each capability bit must agree with its callback pointer(s) in
    LinappleFrontendCallbacks or registration returns
    linapple_err_invalid_argument. linapple_frontend_cap_audio requires all

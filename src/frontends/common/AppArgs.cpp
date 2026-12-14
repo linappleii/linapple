@@ -8,9 +8,9 @@
 #include <cstring>
 
 #include "core/LinAppleCore.h"
-#include "core/Registry.h"
 #include "core/Util_Text.h"
 #include "frontends/common/AppConfig.h"
+#include "frontends/common/FrontendConfig.h"
 
 namespace {
 
@@ -91,16 +91,16 @@ constexpr OptionDef options[] = {
     {"tui-render", '\0', ArgType::req_arg, opt_tui_render},
 };
 
-auto parse_tui_render_mode(const char* arg, TuiRenderMode* out_mode) -> bool {
+auto parse_tui_render_mode(const char* arg, int* out_mode) -> bool {
   if (arg == nullptr || out_mode == nullptr) {
     return false;
   }
   if (std::strcmp(arg, "block") == 0 || std::strcmp(arg, "simple") == 0) {
-    *out_mode = TUI_RENDER_BLOCK;
+    *out_mode = 1;
     return true;
   }
   if (std::strcmp(arg, "smart") == 0 || std::strcmp(arg, "shape") == 0) {
-    *out_mode = TUI_RENDER_SMART;
+    *out_mode = 0;
     return true;
   }
   return false;
@@ -111,7 +111,7 @@ auto append_extra_arg(AppConfig* config, const char* arg) -> void {
     return;
   }
   if (config->argc_extra >= 0 &&
-      config->argc_extra < static_cast<int>(argv_extra_max)) {
+      config->argc_extra < static_cast<int>(frontend_argv_extra_max)) {
     config->argv_extra.at(static_cast<size_t>(config->argc_extra)) = arg;
     config->argc_extra++;
   }
@@ -143,17 +143,17 @@ auto find_option_by_short_name(char c) -> const OptionDef* {
 auto apply_option(OptId id, const char* val, AppConfig* config) -> int {
   switch (id) {
     case opt_d1:
-      util_safe_strcpy(config->disk_path.at(0).data(), val, path_max_len);
+      util_safe_strcpy(config->disk_path.at(0).data(), val, frontend_config::path_max);
       break;
     case opt_d2:
-      util_safe_strcpy(config->disk_path.at(1).data(), val, path_max_len);
+      util_safe_strcpy(config->disk_path.at(1).data(), val, frontend_config::path_max);
       break;
     case opt_hd1:
-      util_safe_strcpy(config->harddisk_path.at(0).data(), val, path_max_len);
+      util_safe_strcpy(config->harddisk_path.at(0).data(), val, frontend_config::path_max);
       config->harddisk_path_from_args.at(0) = true;
       break;
     case opt_hd2:
-      util_safe_strcpy(config->harddisk_path.at(1).data(), val, path_max_len);
+      util_safe_strcpy(config->harddisk_path.at(1).data(), val, frontend_config::path_max);
       config->harddisk_path_from_args.at(1) = true;
       break;
     case opt_autoboot:
@@ -161,7 +161,7 @@ auto apply_option(OptId id, const char* val, AppConfig* config) -> int {
       config->is_boot = true;
       break;
     case opt_config:
-      util_safe_strcpy(config->config_path.data(), val, path_max_len);
+      util_safe_strcpy(config->config_path.data(), val, frontend_config::path_max);
       break;
     case opt_fullscreen:
       config->is_fullscreen = true;
@@ -182,22 +182,22 @@ auto apply_option(OptId id, const char* val, AppConfig* config) -> int {
       config->is_pal_explicit = true;
       break;
     case opt_program:
-      util_safe_strcpy(config->program_path.data(), val, path_max_len);
+      util_safe_strcpy(config->program_path.data(), val, frontend_config::path_max);
       break;
     case opt_rom:
-      util_safe_strcpy(config->rom_path.data(), val, path_max_len);
+      util_safe_strcpy(config->rom_path.data(), val, frontend_config::path_max);
       break;
     case opt_snapshot:
-      util_safe_strcpy(config->snapshot_path.data(), val, path_max_len);
+      util_safe_strcpy(config->snapshot_path.data(), val, frontend_config::path_max);
       break;
     case opt_script:
-      util_safe_strcpy(config->debugger_script.data(), val, path_max_len);
+      util_safe_strcpy(config->debugger_script.data(), val, frontend_config::path_max);
       break;
     case opt_verbose:
       config->is_verbose = true;
       break;
     case opt_test_cpu:
-      util_safe_strcpy(config->test_cpu_file.data(), val, path_max_len);
+      util_safe_strcpy(config->test_cpu_file.data(), val, frontend_config::path_max);
       config->intent = INTENT_DIAGNOSTIC;
       break;
     case opt_test_trap:
@@ -215,21 +215,21 @@ auto apply_option(OptId id, const char* val, AppConfig* config) -> int {
       config->apple2_type_explicit = true;
       break;
     case opt_audio_dump:
-      util_safe_strcpy(config->audio_dump_path.data(), val, path_max_len);
+      util_safe_strcpy(config->audio_dump_path.data(), val, frontend_config::path_max);
       break;
     case opt_list_hardware:
       config->is_list_hardware = true;
       config->intent = INTENT_DIAGNOSTIC;
       break;
     case opt_hardware_info:
-      util_safe_strcpy(config->hardware_info_name.data(), val, path_max_len);
+      util_safe_strcpy(config->hardware_info_name.data(), val, frontend_config::path_max);
       config->intent = INTENT_DIAGNOSTIC;
       break;
     case opt_no_debugger:
       config->disable_debugger = true;
       break;
     case opt_basic_sync:
-      util_safe_strcpy(config->basic_sync_file.data(), val, path_max_len);
+      util_safe_strcpy(config->basic_sync_file.data(), val, frontend_config::path_max);
       break;
     case opt_basic_line_mode:
       config->basic_line_mode =

@@ -8,7 +8,7 @@
 #include "TuiTerminal.h"
 #include "TuiVideo.h"
 #include "core/LinAppleCore.h"
-#include "core/Registry.h"
+#include "frontends/common/AppConfig.h"
 #include "frontends/common/AppArgs.h"
 #include "frontends/common/AppController.h"
 #include "frontends/common/AudioMixer.h"
@@ -48,7 +48,7 @@ auto register_frontend_callbacks() -> void {
 }  // namespace
 
 auto main(int argc, char** argv) -> int {
-  AppConfig& config = Configuration::instance();
+  AppConfig config{};
   if (app_args_parse(argc, argv, &config) != 0) {
     return 1;
   }
@@ -71,7 +71,8 @@ auto main(int argc, char** argv) -> int {
 
     mouse_frontend_initialize();
     tui_video_initialize();
-    tui_video_set_render_mode(config.tui_render_mode);
+    tui_video_set_render_mode(config.tui_render_mode == 1 ? tui_render_block
+                                                          : tui_render_smart);
     tui_input_initialize();
     // tui_audio_initialize owns the mixer's rate: it is the only code here
     // that knows what rate the device was actually configured at.

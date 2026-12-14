@@ -10,7 +10,7 @@
 #include "apple2/peripherals/harddisk/HarddiskCommands.h"
 #include "apple2/peripherals/harddisk/HarddiskError.h"
 #include "core/LinAppleCore.h"
-#include "core/Log.h"
+#include "frontends/common/FrontendLog.h"
 #include "frontends/common/AppController.h"
 
 namespace {
@@ -28,7 +28,7 @@ auto is_drive_valid(int drive) -> bool {
 auto drive_error(int drive) -> int {
   HarddiskStatus status{};
   size_t size = sizeof(status);
-  if (peripheral_query(card_slot, harddisk_query_status, &status, &size) !=
+  if (linapple_peripheral_query(card_slot, harddisk_query_status, &status, &size) !=
       peripheral_ok) {
     return harddisk_err_io;
   }
@@ -53,10 +53,10 @@ auto settle_and_report(int drive, const char* inserted_path, bool record)
   }
   const char* message = harddisk_frontend_error_message(error);
   if (inserted_path != nullptr) {
-    Logger::error("could not insert hard disk image '%s': %s\n", inserted_path,
+    frontend_log::error("could not insert hard disk image '%s': %s\n", inserted_path,
                   message);
   } else {
-    Logger::error("hard disk drive %d: %s\n", drive + 1, message);
+    frontend_log::error("hard disk drive %d: %s\n", drive + 1, message);
   }
   if (error_reporter != nullptr) {
     error_reporter(drive, error, message);
@@ -70,7 +70,7 @@ auto insert(int drive, const char* path, bool write_protected, bool record)
     return harddisk_err_io;
   }
   if (card_slot == harddisk_frontend_no_card) {
-    Logger::error("hard disk drive %d: no hard disk is installed\n", drive + 1);
+    frontend_log::error("hard disk drive %d: no hard disk is installed\n", drive + 1);
     return harddisk_frontend_no_card;
   }
   // The caller may hand over the configuration's own path field, which
@@ -84,7 +84,7 @@ auto insert(int drive, const char* path, bool write_protected, bool record)
     return harddisk_err_not_found;
   }
   std::strncpy(cmd.path, inserted.c_str(), sizeof(cmd.path) - 1);
-  if (peripheral_command(card_slot, harddisk_cmd_insert, &cmd, sizeof(cmd)) !=
+  if (linapple_peripheral_command(card_slot, harddisk_cmd_insert, &cmd, sizeof(cmd)) !=
       peripheral_ok) {
     return harddisk_err_io;
   }
@@ -113,12 +113,12 @@ auto harddisk_frontend_eject(int drive) -> int {
     return harddisk_err_io;
   }
   if (card_slot == harddisk_frontend_no_card) {
-    Logger::error("hard disk drive %d: no hard disk is installed\n", drive + 1);
+    frontend_log::error("hard disk drive %d: no hard disk is installed\n", drive + 1);
     return harddisk_frontend_no_card;
   }
   HarddiskEjectCmd cmd{};
   cmd.drive = static_cast<uint8_t>(drive);
-  if (peripheral_command(card_slot, harddisk_cmd_eject, &cmd, sizeof(cmd)) !=
+  if (linapple_peripheral_command(card_slot, harddisk_cmd_eject, &cmd, sizeof(cmd)) !=
       peripheral_ok) {
     return harddisk_err_io;
   }

@@ -9,7 +9,7 @@
 #include "apple2/peripherals/Peripheral_Types.h"
 #include "apple2/peripherals/mouse/MouseCommands.h"
 #include "core/LinAppleCore.h"
-#include "core/Registry.h"
+#include "frontends/common/FrontendConfig.h"
 
 namespace {
 
@@ -120,7 +120,7 @@ auto mouse_frontend_initialize() -> void {
   for (int slot = first_slot; slot <= last_slot; ++slot) {
     uint8_t active = 0;
     size_t size = sizeof(active);
-    if (peripheral_query_by_id(slot, mouse_card_id, mouse_query_is_active,
+    if (linapple_peripheral_query_by_id(slot, mouse_card_id, mouse_query_is_active,
                                &active, &size) == peripheral_ok) {
       card_slot = slot;
       break;
@@ -130,7 +130,7 @@ auto mouse_frontend_initialize() -> void {
   carry_y = 0;
 
   bool capture = true;
-  config_load_bool(cfg_sec_configuration, cfg_mouse_capture, &capture);
+  frontend_config::load_bool(frontend_config::sec_configuration, frontend_config::key_mouse_capture, &capture);
   capture_enabled = capture;
 }
 
@@ -145,7 +145,7 @@ auto mouse_frontend_button(bool down) -> void {
     return;
   }
   MouseButtonPayload payload{0, static_cast<uint8_t>(down ? 1 : 0), {0, 0}};
-  peripheral_command_by_id(card_slot, mouse_card_id, mouse_cmd_set_button,
+  linapple_peripheral_command_by_id(card_slot, mouse_card_id, mouse_cmd_set_button,
                            &payload, sizeof(payload));
 }
 
@@ -161,7 +161,7 @@ auto mouse_frontend_motion(int dx, int dy, int picture_w, int picture_h)
   if (payload.dx == 0 && payload.dy == 0) {
     return;
   }
-  peripheral_command_by_id(card_slot, mouse_card_id, mouse_cmd_move, &payload,
+  linapple_peripheral_command_by_id(card_slot, mouse_card_id, mouse_cmd_move, &payload,
                            sizeof(payload));
 }
 
@@ -172,7 +172,7 @@ auto mouse_frontend_follow(int host_x, int host_y, MousePictureRect picture)
   }
   MousePositionReport card{};
   size_t size = sizeof(card);
-  if (peripheral_query_by_id(card_slot, mouse_card_id, mouse_query_position,
+  if (linapple_peripheral_query_by_id(card_slot, mouse_card_id, mouse_query_position,
                              &card, &size) != peripheral_ok ||
       card.tracking == 0) {
     return;
@@ -186,7 +186,7 @@ auto mouse_frontend_follow(int host_x, int host_y, MousePictureRect picture)
   if (payload.dx == 0 && payload.dy == 0) {
     return;
   }
-  peripheral_command_by_id(card_slot, mouse_card_id, mouse_cmd_move, &payload,
+  linapple_peripheral_command_by_id(card_slot, mouse_card_id, mouse_cmd_move, &payload,
                            sizeof(payload));
 }
 

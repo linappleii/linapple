@@ -6,3 +6,4 @@
 auto sdl_asset_load_bmp(const char* filename) -> SdlSurfacePtr;
 auto sdl_asset_load_icon() -> void;
 auto sdl_asset_free_icon() -> void;
+auto sdl_asset_get_icon() -> SDL_Surface*;

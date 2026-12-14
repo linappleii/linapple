@@ -23,6 +23,7 @@
 #include "core/Registry.h"
 #include "core/Util_Text.h"
 #include "doctest.h"
+#include "frontends/common/AppConfig.h"
 #include "frontends/common/AppArgs.h"
 #include "frontends/common/AppController.h"
 #include "test_fixtures.h"
@@ -105,18 +106,16 @@ class CommandLineMachine {
     for (std::string& arg : args_) {
       argv.push_back(&arg.front());
     }
-    // Parsed into the one configuration object, as every frontend's main
-    // does, so the controller reads its paths from the instance's own
-    // buffers.
-    AppConfig& config = Configuration::instance();
-    config = AppConfig{};
+    config_ = AppConfig{};
     REQUIRE(app_args_parse(static_cast<int>(argv.size()), argv.data(),
-                           &config) == 0);
-    util_safe_strcpy(config.config_path.data(), machine.c_str(), path_max_len);
-    REQUIRE(app_controller_initialize(&config) == 0);
-    app_controller_load_initial_media(&config);
+                           &config_) == 0);
+    util_safe_strcpy(config_.config_path.data(), machine.c_str(),
+                     config_.config_path.size());
+    REQUIRE(app_controller_initialize(&config_) == 0);
+    app_controller_load_initial_media(&config_);
   }
   ~CommandLineMachine() { app_controller_shutdown(); }
+  auto config() const -> const AppConfig& { return config_; }
   CommandLineMachine(const CommandLineMachine&) = delete;
   auto operator=(const CommandLineMachine&) -> CommandLineMachine& = delete;
   CommandLineMachine(CommandLineMachine&&) = delete;
@@ -124,6 +123,7 @@ class CommandLineMachine {
 
  private:
   std::vector<std::string> args_;
+  AppConfig config_{};
 };
 
 auto harddisk_in_slot(int slot) -> TestConfig::Description {
@@ -245,9 +245,9 @@ TEST_CASE(
   ScopedLevelLog log;
   CommandLineMachine machine(config, {"--hd1", "missing.hdv"});
 
-  // The path the controller handed over lives in the configuration's own
+  // The path the controller handed over lives in the frontend's AppConfig
   // buffer; a run request is never recorded, so the buffer still holds it.
-  CHECK(std::string(Configuration::instance().harddisk_path.at(0).data()) ==
+  CHECK(std::string(machine.config().harddisk_path.at(0).data()) ==
         "missing.hdv");
   CHECK(log.count_at(LogLevel::error,
                      "could not insert hard disk image 'missing.hdv': "

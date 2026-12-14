@@ -407,7 +407,7 @@ auto imgui_draw_launcher() -> void {
 
   DiskStatus dstatus{};
   size_t dsize = sizeof(dstatus);
-  if (peripheral_query(disk_default_slot, disk_query_status, &dstatus,
+  if (linapple_peripheral_query(disk_default_slot, disk_query_status, &dstatus,
                        &dsize) == peripheral_ok) {
     ImGui::TextDisabled(
         "D1: %s   |   D2: %s",

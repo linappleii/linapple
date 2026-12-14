@@ -116,7 +116,8 @@ int main(void) {
     PeripheralStorageInfo sinfo;
     memset(&sinfo, 0, sizeof(sinfo));
     size_t sz = sizeof(sinfo);
-    if (peripheral_query_by_id(dev.slot, dev.id, PERIPHERAL_QUERY_STORAGE_INFO,
+    if (linapple_peripheral_query_by_id(dev.slot, dev.id,
+                                        PERIPHERAL_QUERY_STORAGE_INFO,
                                &sinfo, &sz) == peripheral_ok &&
         sz == sizeof(sinfo) &&
         sinfo.abi_version == peripheral_storage_abi_version) {

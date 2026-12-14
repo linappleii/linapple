@@ -24,9 +24,8 @@
 #include "apple2/peripherals/disk/DiskCommands.h"
 #include "apple2/peripherals/disk/DiskError.h"
 #include "apple2/peripherals/harddisk/HarddiskCommands.h"
-#include "core/Asset.h"
 #include "core/LinAppleCore.h"
-#include "core/Registry.h"
+#include "frontends/common/FrontendConfig.h"
 #include "core/VideoStretch.h"
 #include "core/VideoSurface.h"
 #include "frontends/common/AppController.h"
@@ -80,10 +79,10 @@ auto to_video_rect(const SDL_Rect& r) noexcept -> VideoRect {
 auto reset_machine_state() -> void { linapple_reset_hard(); }
 
 auto set_icon() -> void {
-  if (assets == nullptr || assets->icon == nullptr) {
+  SDL_Surface* icon = sdl_asset_get_icon();
+  if (icon == nullptr) {
     return;
   }
-  auto* icon = static_cast<SDL_Surface*>(assets->icon);
   const Uint32 colorkey = SDL_MapRGB(icon->format, 0, 0, 0);
   SDL_SetColorKey(icon, SDL_SRCCOLORKEY, colorkey);
   SDL_WM_SetIcon(icon, nullptr);
@@ -137,7 +136,7 @@ auto handle_btn_drive(int drive_idx, int mod) -> void {
       printf("Disk Eject Drive #%d\n", drive_idx + 1);
       DiskEjectCmd ecmd{};
       ecmd.drive = static_cast<uint8_t>(drive_idx);
-      if (peripheral_command(disk_default_slot, disk_cmd_eject, &ecmd,
+      if (linapple_peripheral_command(disk_default_slot, disk_cmd_eject, &ecmd,
                              sizeof(ecmd)) == peripheral_ok) {
         app_controller_save_disk_config(drive_idx);
       }
@@ -183,14 +182,14 @@ auto handle_btn_fullscreen(int mod) -> void {
 
 auto handle_btn_setup(int mod) -> void {
   if ((mod & KMOD_SHIFT) != 0) {
-    Configuration::instance().set_int(
+    frontend_config::set_int(
         "Configuration", "Video Emulation",
         static_cast<int>(linapple_video_get_mode()));
-    Configuration::instance().set_int("Configuration", "Emulation Speed",
+    frontend_config::set_int("Configuration", "Emulation Speed",
                                       static_cast<int>(linapple_get_speed()));
-    Configuration::instance().set_int("Configuration", "Fullscreen",
+    frontend_config::set_int("Configuration", "Fullscreen",
                                       frontend_state.fullscreen ? 1 : 0);
-    Configuration::instance().save();
+    frontend_config::save();
   } else {
     frame_save_bmp();
   }
@@ -410,7 +409,7 @@ auto draw_status_area(int drawflags) -> void {
     HarddiskStatus hstatus{};
     size_t hsize = sizeof(hstatus);
     if (hd_slot != harddisk_frontend_no_card &&
-        peripheral_query(hd_slot, harddisk_query_status, &hstatus, &hsize) ==
+        linapple_peripheral_query(hd_slot, harddisk_query_status, &hstatus, &hsize) ==
             peripheral_ok) {
       // The card reports a transfer still in flight; the manager remembers
       // one that began and ended inside the frame.
@@ -566,8 +565,9 @@ auto frame_show_help_screen(int sx, int sy) -> void {
       }
     }
 
-    if (assets != nullptr && assets->icon != nullptr) {
-      ScopedSurfaceLock lock_icon(static_cast<SDL_Surface*>(assets->icon));
+    SDL_Surface* icon = sdl_asset_get_icon();
+    if (icon != nullptr) {
+      ScopedSurfaceLock lock_icon(icon);
       VideoRect logo{0, 0, static_cast<int16_t>(lock_icon.view().w),
                      static_cast<int16_t>(lock_icon.view().h)};
       VideoRect scrr{static_cast<int16_t>(460.0f * facx_f),
@@ -615,7 +615,7 @@ auto frame_show_help_screen(int sx, int sy) -> void {
 }
 
 auto frame_quick_state(int num, int mod) -> void {
-  std::array<char, path_max_len> fpath{};
+  std::array<char, frontend_config::path_max> fpath{};
   snprintf(fpath.data(), fpath.size(), "%.*s/SaveState%d.aws",
            static_cast<int>(strlen(frontend_state.save_state_dir.data())),
            frontend_state.save_state_dir.data(), num);
@@ -734,7 +734,7 @@ auto handle_btn_help() -> void {
 }
 
 auto handle_btn_drive_swap() -> void {
-  if (peripheral_command(disk_default_slot, disk_cmd_swap_drives, nullptr, 0) ==
+  if (linapple_peripheral_command(disk_default_slot, disk_cmd_swap_drives, nullptr, 0) ==
       peripheral_ok) {
     app_controller_save_disk_config(0);
     app_controller_save_disk_config(1);
@@ -981,7 +981,7 @@ auto report_disk_error(const char* title, int current_error,
 
 auto refresh_disk_status() -> void {
   size_t size = sizeof(last_disk_status);
-  if (peripheral_query(disk_default_slot, disk_query_status,
+  if (linapple_peripheral_query(disk_default_slot, disk_query_status,
                        &last_disk_status, &size) != peripheral_ok) {
     return;
   }

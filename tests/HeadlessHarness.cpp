@@ -70,7 +70,7 @@ HeadlessHarness::HeadlessHarness(
     char** argv) {
   // Parsed into the one configuration object, as every frontend's main does,
   // so the controller reads its paths from the instance's own buffers.
-  AppConfig& config = Configuration::instance();
+  AppConfig config = {};
   app_config_default(&config);
   REQUIRE(app_args_parse(argc, argv, &config) == 0);
   start(test_config, &config);

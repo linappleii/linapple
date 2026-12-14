@@ -7,7 +7,6 @@
 #include <cstdio>
 #include <string>
 
-#include "core/Asset.h"
 #include "core/Util_Path.h"
 #include "frontends/sdl1/SdlPtr.h"
 
@@ -39,20 +38,11 @@ namespace {
 static SdlSurfacePtr app_icon;
 }  // namespace
 
-auto sdl_asset_free_icon() -> void {
-  app_icon.reset();
-  if (assets != nullptr) {
-    assets->icon = nullptr;
-  }
-}
+auto sdl_asset_free_icon() -> void { app_icon.reset(); }
 
 auto sdl_asset_load_icon() -> void {
-  if (assets == nullptr) {
-    return;
-  }
-
   sdl_asset_free_icon();
-  asset_set_free_icon_callback(sdl_asset_free_icon);
   app_icon = sdl_asset_load_bmp("icon.bmp");
-  assets->icon = static_cast<void*>(app_icon.get());
 }
+
+auto sdl_asset_get_icon() -> SDL_Surface* { return app_icon.get(); }

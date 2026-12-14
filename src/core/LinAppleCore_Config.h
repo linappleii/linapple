@@ -47,6 +47,9 @@ bool linapple_time_get_current(HostLocalTime* out);
    frontend layer). */
 LinappleStatus linapple_config_load(const char* path);
 LinappleStatus linapple_config_save(void);
+LinappleStatus linapple_config_set_path(const char* path);
+LinappleStatus linapple_config_get_path(LinappleStringBuf out,
+                                        size_t* out_required);
 LinappleStatus linapple_config_get_string(const char* section, const char* key,
                                           LinappleStringBuf out,
                                           size_t* out_required);
@@ -60,6 +63,15 @@ LinappleStatus linapple_config_get_bool(const char* section, const char* key,
                                         bool* out);
 LinappleStatus linapple_config_set_bool(const char* section, const char* key,
                                         bool value);
+
+typedef void (*LinappleConfigEntryCallback)(void* ctx, const char* key,
+                                            const char* value);
+/* Invokes cb once for each key/value pair in section. Returns
+   linapple_err_invalid_argument if section or cb is NULL, or
+   linapple_err_not_found if section does not exist. */
+LinappleStatus linapple_config_enum_section(const char* section,
+                                            LinappleConfigEntryCallback cb,
+                                            void* ctx);
 
 #ifdef __cplusplus
 }

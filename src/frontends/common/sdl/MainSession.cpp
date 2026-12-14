@@ -10,14 +10,14 @@
 #include "SdlBackend.h"
 #include "core/LinAppleCore.h"
 #include "core/LinAppleCore_Types.h"
-#include "core/Log.h"
+#include "frontends/common/FrontendLog.h"
 #include "frontends/common/AppController.h"
 #include "frontends/common/AudioMixer.h"
 #include "frontends/common/Frontend.h"
 #include "frontends/common/MouseFrontend.h"
 #include "frontends/common/sdl/JoystickFrontend.h"
 
-using Logger::error;
+using frontend_log::error;
 
 #if ENABLE_FTP
 static std::unique_ptr<CurlGlobalGuard> curl_guard;

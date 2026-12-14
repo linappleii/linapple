@@ -107,7 +107,8 @@ class ScopedFrontend {
   static auto make_config(const char* config_path) -> AppConfig {
     AppConfig cfg{};
     app_config_default(&cfg);
-    util_safe_strcpy(cfg.config_path.data(), config_path, path_max_len);
+    util_safe_strcpy(cfg.config_path.data(), config_path,
+                     cfg.config_path.size());
     return cfg;
   }
 

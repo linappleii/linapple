@@ -14,12 +14,10 @@
 #include "apple2/peripherals/Peripheral_Types.h"
 #include "apple2/peripherals/disk/DiskCommands.h"
 #include "apple2/peripherals/harddisk/HarddiskCommands.h"
-#include "core/Asset.h"
-#include "core/BasicLiveSync.h"
 #include "core/LinAppleCore.h"
-#include "core/Log.h"
-#include "core/ProgramLoader.h"
-#include "core/Registry.h"
+#include "frontends/common/FrontendLog.h"
+#include "frontends/common/AppConfig.h"
+#include "frontends/common/FrontendConfig.h"
 #include "core/Util_Path.h"
 #include "core/Util_Text.h"
 #include "frontends/common/AppArgs.h"
@@ -59,7 +57,7 @@ static auto lowest_configured_printer_slot() -> int {
   for (int slot = 1; slot < slot_count; ++slot) {
     const std::string key = "Slot " + std::to_string(slot);
     std::string name;
-    if (!config_load_string("Slots", key.c_str(), &name)) {
+    if (!frontend_config::load_string("Slots", key.c_str(), &name)) {
       name = slot == 1 ? "linapple.printer" : "";
     }
     if (name.empty() || name == "None") {
@@ -80,12 +78,12 @@ static auto lowest_configured_printer_slot() -> int {
 static auto configure_printer_sink() -> void {
   PrinterFrontendSettings settings{};
   settings.filename = "Printer.txt";
-  config_load_string("Configuration", cfg_pprinter_filename,
+  frontend_config::load_string("Configuration", frontend_config::key_pprinter_filename,
                      &settings.filename);
   uint32_t append = 1;
-  config_load_int("Configuration", cfg_printer_append, &append);
+  frontend_config::load_int("Configuration", frontend_config::key_printer_append, &append);
   uint32_t eight_bit = 0;
-  config_load_int("Configuration", cfg_printer_eight_bit, &eight_bit);
+  frontend_config::load_int("Configuration", frontend_config::key_printer_eight_bit, &eight_bit);
   settings.append = append != 0;
   settings.eight_bit = eight_bit != 0;
   settings.base_dir = frontend_state.save_state_dir.data();
@@ -97,10 +95,10 @@ static auto configure_printer_sink() -> void {
 // and the device sits behind whichever slot took them.
 static auto configure_serial_port() -> void {
   SuperSerialFrontendSettings settings{};
-  config_load_string(cfg_sec_configuration, cfg_serial_port, &settings.port);
-  config_load_string(cfg_sec_configuration, cfg_serial_switches_1,
+  frontend_config::load_string(frontend_config::sec_configuration, frontend_config::key_serial_port, &settings.port);
+  frontend_config::load_string(frontend_config::sec_configuration, frontend_config::key_serial_switches_1,
                      &settings.switches_1);
-  config_load_string(cfg_sec_configuration, cfg_serial_switches_2,
+  frontend_config::load_string(frontend_config::sec_configuration, frontend_config::key_serial_switches_2,
                      &settings.switches_2);
   settings.base_dir = frontend_state.save_state_dir.data();
   super_serial_frontend_configure(settings);
@@ -117,7 +115,7 @@ static auto install_host_sink() -> void {
 static auto initialize_directory(const char* reg_key, char* target_buffer,
                                  size_t buffer_size) -> void {
   std::string path =
-      Configuration::instance().get_string("Preferences", reg_key);
+      frontend_config::get_string("Preferences", reg_key);
   if (path.empty()) {
     path = Path::get_user_data_dir();
   }
@@ -150,7 +148,7 @@ static auto load_custom_rom(const char* rom_path) -> bool {
     }
   }
   if (!f) {
-    Logger::error("\nError: Unable to open custom ROM file: %s\n\n", rom_path);
+    frontend_log::error("\nError: Unable to open custom ROM file: %s\n\n", rom_path);
     linapple_set_custom_rom(nullptr, 0);
     return false;
   }
@@ -160,7 +158,7 @@ static auto load_custom_rom(const char* rom_path) -> bool {
   constexpr int64_t apple2_min_rom_size = 12288;
   if (fsize < apple2_min_rom_size ||
       fsize > max_rom_file_size) {
-    Logger::error(
+    frontend_log::error(
         "\nError: Invalid custom ROM file size (%ld bytes, expected at least "
         "%u bytes): %s\n\n",
         static_cast<long>(fsize),
@@ -173,7 +171,7 @@ static auto load_custom_rom(const char* rom_path) -> bool {
   std::vector<uint8_t> custom_rom_buffer(static_cast<size_t>(fsize));
   if (std::fread(custom_rom_buffer.data(), 1, custom_rom_buffer.size(),
                  f.get()) != custom_rom_buffer.size()) {
-    Logger::error("\nError: Failed to read custom ROM file: %s\n\n", rom_path);
+    frontend_log::error("\nError: Failed to read custom ROM file: %s\n\n", rom_path);
     linapple_set_custom_rom(nullptr, 0);
     return false;
   }
@@ -184,10 +182,10 @@ static auto load_custom_rom(const char* rom_path) -> bool {
 
 static auto apply_screen_factor() -> void {
   std::string factor_str;
-  if (!config_load_string("Configuration", "Screen factor", &factor_str) &&
-      !config_load_string("Configuration", "Screen Factor", &factor_str) &&
-      !config_load_string("Preferences", "Screen factor", &factor_str) &&
-      !config_load_string("Preferences", "Screen Factor", &factor_str)) {
+  if (!frontend_config::load_string("Configuration", "Screen factor", &factor_str) &&
+      !frontend_config::load_string("Configuration", "Screen Factor", &factor_str) &&
+      !frontend_config::load_string("Preferences", "Screen factor", &factor_str) &&
+      !frontend_config::load_string("Preferences", "Screen Factor", &factor_str)) {
     return;
   }
 
@@ -207,23 +205,23 @@ static auto apply_screen_factor() -> void {
 static auto autoload_startup_disks(const AppConfig* config) -> void {
   uint32_t autoload = 0;
   bool has_autoload =
-      config_load_int("Configuration", cfg_slot6_autoload, &autoload) ||
-      config_load_int("Preferences", cfg_slot6_autoload, &autoload) ||
-      config_load_int("Slots", cfg_slot6_autoload, &autoload);
+      frontend_config::load_int("Configuration", frontend_config::key_slot6_autoload, &autoload) ||
+      frontend_config::load_int("Preferences", frontend_config::key_slot6_autoload, &autoload) ||
+      frontend_config::load_int("Slots", frontend_config::key_slot6_autoload, &autoload);
 
   std::string disk1;
   bool has_disk1 =
       (config->disk_path.at(0).at(0) != '\0') ||
-      config_load_string("Slots", cfg_disk_image1, &disk1) ||
-      config_load_string("Configuration", cfg_disk_image1, &disk1) ||
-      config_load_string("Preferences", cfg_disk_image1, &disk1);
+      frontend_config::load_string("Slots", frontend_config::key_disk_image1, &disk1) ||
+      frontend_config::load_string("Configuration", frontend_config::key_disk_image1, &disk1) ||
+      frontend_config::load_string("Preferences", frontend_config::key_disk_image1, &disk1);
 
   if (config->disk_path.at(0).at(0) != '\0') {
     return;
   }
 
   if (!has_autoload || autoload == 0 || !has_disk1 || disk1.empty()) {
-    static_cast<void>(asset_insert_master_disk());
+    static_cast<void>(linapple_insert_master_disk());
     return;
   }
 
@@ -231,18 +229,18 @@ static auto autoload_startup_disks(const AppConfig* config) -> void {
   cmd.drive = disk_drive_0;
   util_safe_strcpy(cmd.path, disk1.c_str(), disk_insert_path_max);
   cmd.write_protected = 0;
-  peripheral_command(disk_default_slot, disk_cmd_insert, &cmd, sizeof(cmd));
+  linapple_peripheral_command(disk_default_slot, disk_cmd_insert, &cmd, sizeof(cmd));
 
   std::string disk2;
-  if ((config_load_string("Slots", cfg_disk_image2, &disk2) ||
-       config_load_string("Configuration", cfg_disk_image2, &disk2) ||
-       config_load_string("Preferences", cfg_disk_image2, &disk2)) &&
+  if ((frontend_config::load_string("Slots", frontend_config::key_disk_image2, &disk2) ||
+       frontend_config::load_string("Configuration", frontend_config::key_disk_image2, &disk2) ||
+       frontend_config::load_string("Preferences", frontend_config::key_disk_image2, &disk2)) &&
       (!disk2.empty())) {
     DiskInsertCmd cmd2{};
     cmd2.drive = disk_drive_1;
     util_safe_strcpy(cmd2.path, disk2.c_str(), disk_insert_path_max);
     cmd2.write_protected = 0;
-    peripheral_command(disk_default_slot, disk_cmd_insert, &cmd2, sizeof(cmd2));
+    linapple_peripheral_command(disk_default_slot, disk_cmd_insert, &cmd2, sizeof(cmd2));
   }
 }
 
@@ -290,7 +288,7 @@ auto app_controller_initialize(AppConfig* config) -> int {
     linapple_video_set_standard(linapple_video_standard_ntsc);
   }
 
-  const int config_speed = Configuration::instance().get_int(
+  const int config_speed = frontend_config::get_int(
       "Configuration", "Emulation Speed",
       static_cast<int>(emulation_speed_normal));
   if (config_speed >= 0 &&
@@ -303,20 +301,20 @@ auto app_controller_initialize(AppConfig* config) -> int {
   }
   save_state_startup();
 
-  initialize_directory(cfg_pref_start_dir, frontend_state.current_dir.data(),
+  initialize_directory(frontend_config::key_pref_start_dir, frontend_state.current_dir.data(),
                        sizeof(frontend_state.current_dir));
-  initialize_directory(cfg_pref_hdd_start_dir, frontend_state.hdd_dir.data(),
+  initialize_directory(frontend_config::key_pref_hdd_start_dir, frontend_state.hdd_dir.data(),
                        sizeof(frontend_state.hdd_dir));
-  initialize_directory(cfg_pref_savestate_dir,
+  initialize_directory(frontend_config::key_pref_savestate_dir,
                        frontend_state.save_state_dir.data(),
                        sizeof(frontend_state.save_state_dir));
-  initialize_directory(cfg_ftp_local_dir, frontend_state.ftp_local_dir.data(),
+  initialize_directory(frontend_config::key_ftp_local_dir, frontend_state.ftp_local_dir.data(),
                        sizeof(frontend_state.ftp_local_dir));
 
   install_host_sink();
 
-  std::string ftp_server = Configuration::instance().get_string(
-      "Preferences", cfg_ftp_dir,
+  std::string ftp_server = frontend_config::get_string(
+      "Preferences", frontend_config::key_ftp_dir,
       "ftp://ftp.apple.asimov.net/pub/apple_II/images/games/");
   if (ftp_server.empty()) {
     ftp_server = "ftp://ftp.apple.asimov.net/pub/apple_II/images/games/";
@@ -324,8 +322,8 @@ auto app_controller_initialize(AppConfig* config) -> int {
   util_safe_strcpy(frontend_state.ftp_server.data(), ftp_server.c_str(),
                    frontend_state.ftp_server.size());
 
-  std::string ftp_server_hdd = Configuration::instance().get_string(
-      "Preferences", cfg_ftp_hdd_dir,
+  std::string ftp_server_hdd = frontend_config::get_string(
+      "Preferences", frontend_config::key_ftp_hdd_dir,
       "ftp://ftp.apple.asimov.net/pub/apple_II/images/");
   if (ftp_server_hdd.empty()) {
     ftp_server_hdd = "ftp://ftp.apple.asimov.net/pub/apple_II/images/";
@@ -333,8 +331,8 @@ auto app_controller_initialize(AppConfig* config) -> int {
   util_safe_strcpy(frontend_state.ftp_server_hdd.data(), ftp_server_hdd.c_str(),
                    frontend_state.ftp_server_hdd.size());
 
-  std::string ftp_userpass = Configuration::instance().get_string(
-      "Preferences", cfg_ftp_userpass, "anonymous:my-mail@mail.com");
+  std::string ftp_userpass = frontend_config::get_string(
+      "Preferences", frontend_config::key_ftp_userpass, "anonymous:my-mail@mail.com");
   if (ftp_userpass.empty()) {
     ftp_userpass = "anonymous:my-mail@mail.com";
   }
@@ -356,9 +354,9 @@ auto app_controller_initialize(AppConfig* config) -> int {
   std::string sync_file = config->basic_sync_file.data();
   int line_mode = config->basic_line_mode < 0 ? 0 : config->basic_line_mode;
   if (!sync_file.empty()) {
-    basic_sync_init(sync_file.c_str(), line_mode == 1
-                                           ? basic_line_mode_positional
-                                           : basic_line_mode_explicit);
+    linapple_basic_sync_init(sync_file.c_str(),
+                             line_mode == 1 ? linapple_basic_line_positional
+                                            : linapple_basic_line_explicit);
   }
 
   autoload_startup_disks(config);
@@ -441,14 +439,14 @@ static auto load_initial_disk(int drive, const char* path) -> void {
   }
 
   int res = linapple_load_program(actual_path.c_str());
-  if (res != program_load_not_a_program) {
+  if (res != linapple_program_not_a_program) {
     return;
   }
 
   DiskInsertCmd cmd{};
   cmd.drive = static_cast<uint8_t>(drive);
   util_safe_strcpy(&cmd.path[0], actual_path.c_str(), disk_insert_path_max);
-  if (peripheral_command(disk_default_slot, disk_cmd_insert, &cmd,
+  if (linapple_peripheral_command(disk_default_slot, disk_cmd_insert, &cmd,
                          sizeof(cmd)) == peripheral_ok) {
     app_controller_save_disk_config(drive);
   }
@@ -473,7 +471,7 @@ static auto load_initial_harddisks(const AppConfig& config) -> void {
   if (linapple_peripheral_slot_of(harddisk_card_id) < 0) {
     const int from_args = first_harddisk_from_args(config);
     if (from_args < 0) {
-      Logger::warning(
+      frontend_log::warning(
           "Harddisk Image %d is set but no hard disk is configured; not "
           "mounted\n",
           first_named + 1);
@@ -482,7 +480,7 @@ static auto load_initial_harddisks(const AppConfig& config) -> void {
     LinapplePeripheralInfo hd_info{};
     const bool has_hd_card = linapple_peripheral_find_info(
                                  harddisk_card_id, &hd_info) == linapple_ok;
-    Logger::error("--hd%d: %s; image not mounted\n", from_args + 1,
+    frontend_log::error("--hd%d: %s; image not mounted\n", from_args + 1,
                   !has_hd_card ? "this build has no Harddisk card"
                                : "no free slot for the Harddisk");
     return;
@@ -533,10 +531,10 @@ auto app_controller_shutdown() -> void {
     return;
   }
 
-  basic_sync_shutdown();
+  linapple_basic_sync_shutdown();
   save_state_shutdown();
   linapple_shutdown();
-  Logger::destroy();
+  linapple_log_destroy();
 
   initialized = false;
 }
@@ -553,13 +551,13 @@ auto app_controller_save_disk_config(int drive) -> void {
 
   DiskStatus status{};
   size_t size = sizeof(status);
-  if (peripheral_query(disk_default_slot, disk_query_status, &status, &size) !=
+  if (linapple_peripheral_query(disk_default_slot, disk_query_status, &status, &size) !=
       peripheral_ok) {
     return;
   }
 
-  config_save_string(
-      "Slots", (drive == disk_drive_0) ? cfg_disk_image1 : cfg_disk_image2,
+  frontend_config::set_string(
+      "Slots", (drive == disk_drive_0) ? frontend_config::key_disk_image1 : frontend_config::key_disk_image2,
       (drive == disk_drive_0) ? status.drive0_full_path
                               : status.drive1_full_path);
 }
@@ -573,16 +571,16 @@ auto app_controller_save_harddisk_config(int drive) -> void {
 
   HarddiskStatus status{};
   size_t size = sizeof(status);
-  if (peripheral_query(harddisk_frontend_slot(), harddisk_query_status, &status,
+  if (linapple_peripheral_query(harddisk_frontend_slot(), harddisk_query_status, &status,
                        &size) != peripheral_ok) {
     return;
   }
 
   // set_string keeps the harddisk_path field in step with the key, so what
   // the next save writes is what the drive holds.
-  Configuration::instance().set_string(
-      cfg_sec_preferences,
-      (drive == harddisk_drive_0) ? cfg_hdd_image1 : cfg_hdd_image2,
+  frontend_config::set_string(
+      frontend_config::sec_preferences,
+      (drive == harddisk_drive_0) ? frontend_config::key_hdd_image1 : frontend_config::key_hdd_image2,
       (drive == harddisk_drive_0) ? status.drive0_full_path
                                   : status.drive1_full_path);
 }

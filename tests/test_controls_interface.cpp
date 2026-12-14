@@ -36,7 +36,8 @@ auto find_control_index(int slot, const char* id, const char* key,
                         PeripheralControlInfo* out_info) -> int {
   uint32_t count = 0;
   size_t sz = sizeof(count);
-  if (peripheral_query_by_id(slot, id, PERIPHERAL_QUERY_CONTROLS_COUNT, &count,
+  if (linapple_peripheral_query_by_id(slot, id, PERIPHERAL_QUERY_CONTROLS_COUNT,
+                                      &count,
                              &sz) != peripheral_ok) {
     return -1;
   }

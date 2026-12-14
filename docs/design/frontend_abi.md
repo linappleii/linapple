@@ -72,9 +72,10 @@ Debugger).
    concurrently (`Keyboard`, `Speaker`, `Joystick`). Frontends discover active
    devices via `linapple_peripheral_active_count()` /
    `linapple_peripheral_get_active()` and address cards by
-   `(slot, peripheral_id)` via `peripheral_command_by_id` /
-   `peripheral_query_by_id`.
-5. **Command Results:** `peripheral_command_by_id` only queues a command.
+   `(slot, peripheral_id)` via `linapple_peripheral_command_by_id` /
+   `linapple_peripheral_query_by_id`.
+5. **Command Results:** `linapple_peripheral_command_by_id` only queues a
+   command.
    `linapple_peripheral_command_sync` runs the queue and then the command on
    the calling thread and hands back the card's own return value. For the
    generic storage commands (`Peripheral_Storage.h`) that value is a
@@ -103,13 +104,11 @@ Debugger).
 | `src/core/LinAppleCore_Debug.h` | Integrated debugger availability, enable/disable, enter/exit/break/refresh, key/mouse input, XRGB8888 debug frame, 80×48 TUI debug text screen |
 | `src/apple2/peripherals/Peripheral_Storage.h` | Composable generic `Media / Storage` interface (Disk II, Harddisk, future storage controllers) |
 | `src/apple2/peripherals/Peripheral_Controls.h` | Composable generic `Declarative Controls & Config Schema` interface (SuperSerial, Joystick, Printer, ClockCard, future cards) |
-| `src/apple2/peripherals/Peripheral_Controls.h` | Composable generic `Declarative Controls & Config Schema` interface |
 
 ## Building as a Shared Library (`liblinapple_core.so`)
 
 Enable `BUILD_SHARED_CORE=ON` in CMake to produce `liblinapple_core.so` using
-`src/core/linapple_core.map`, exporting only C99 ABI entry points (`linapple_*`,
-`peripheral_command*`, `peripheral_query*`, `peripheral_announce_audio_sources`)
+`src/core/linapple_core.map`, exporting only C99 ABI entry points (`linapple_*`)
 with all internal C++ symbols hidden. The `test-core-exports` CTest
 (`tests/check_core_exports.sh`) fails on any exported symbol that the
 Header Map's headers, read as C99, do not declare.

@@ -11,7 +11,7 @@
 #include <vector>
 
 #include "core/LinAppleCore.h"
-#include "core/Registry.h"
+#include "frontends/common/AppConfig.h"
 #include "frontends/common/AppArgs.h"
 #include "frontends/common/AppController.h"
 #include "frontends/common/AudioDumper.h"
@@ -160,7 +160,7 @@ auto enter_message_loop() -> void {
 }
 
 auto main(int argc, char** argv) -> int {
-  AppConfig& config = Configuration::instance();
+  AppConfig config{};
   if (app_args_parse(argc, argv, &config) != 0) {
     return 1;
   }

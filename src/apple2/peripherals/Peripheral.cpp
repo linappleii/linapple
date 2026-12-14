@@ -1410,6 +1410,43 @@ auto linapple_peripheral_flush_commands() -> void {
   peripheral_manager_think(0);
 }
 
+auto linapple_peripheral_command(int slot, uint32_t cmd_id, const void* data,
+                                 size_t size) -> PeripheralStatus {
+  if (slot < 0 || slot >= num_slots || size > PERIPHERAL_CMD_MAX_DATA ||
+      (size > 0 && data == nullptr)) {
+    return peripheral_error;
+  }
+  return peripheral_command(slot, cmd_id, data, size);
+}
+
+auto linapple_peripheral_query(int slot, uint32_t cmd_id, void* out,
+                               size_t* out_size) -> PeripheralStatus {
+  if (slot < 0 || slot >= num_slots || out_size == nullptr) {
+    return peripheral_error;
+  }
+  return peripheral_query(slot, cmd_id, out, out_size);
+}
+
+auto linapple_peripheral_command_by_id(int slot, const char* peripheral_id,
+                                       uint32_t cmd_id, const void* data,
+                                       size_t size) -> PeripheralStatus {
+  if (slot < 0 || slot >= num_slots || peripheral_id == nullptr ||
+      size > PERIPHERAL_CMD_MAX_DATA || (size > 0 && data == nullptr)) {
+    return peripheral_error;
+  }
+  return peripheral_command_by_id(slot, peripheral_id, cmd_id, data, size);
+}
+
+auto linapple_peripheral_query_by_id(int slot, const char* peripheral_id,
+                                     uint32_t cmd_id, void* out,
+                                     size_t* out_size) -> PeripheralStatus {
+  if (slot < 0 || slot >= num_slots || peripheral_id == nullptr ||
+      out_size == nullptr) {
+    return peripheral_error;
+  }
+  return peripheral_query_by_id(slot, peripheral_id, cmd_id, out, out_size);
+}
+
 auto linapple_peripheral_command_sync(int slot, const char* peripheral_id,
                                       uint32_t cmd_id, const void* data,
                                       size_t size, int32_t* out_result)

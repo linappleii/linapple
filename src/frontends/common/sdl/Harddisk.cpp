@@ -2,8 +2,8 @@
 #include <cstring>
 #include <string>
 
-#include "core/Log.h"
-#include "core/Registry.h"
+#include "frontends/common/FrontendLog.h"
+#include "frontends/common/FrontendConfig.h"
 #include "core/Util_Path.h"
 #include "core/Util_Text.h"
 #include "frontends/common/FrontendState.h"
@@ -23,7 +23,7 @@ namespace {
 auto harddisk_slot_or_refuse(int drive) -> int {
   const int slot = harddisk_frontend_slot();
   if (slot == harddisk_frontend_no_card) {
-    Logger::error("hard disk drive %d: no hard disk is installed\n", drive + 1);
+    frontend_log::error("hard disk drive %d: no hard disk is installed\n", drive + 1);
   }
   return slot;
 }
@@ -89,13 +89,13 @@ auto harddisk_ui_ftp_select(int drive) -> void {
 
   util_safe_strcpy(frontend_state.ftp_server_hdd.data(), full_path.c_str(),
                    frontend_state.ftp_server_hdd.size());
-  Configuration::instance().set_string("Preferences", cfg_ftp_hdd_dir,
+  frontend_config::set_string("Preferences", frontend_config::key_ftp_hdd_dir,
                                        frontend_state.ftp_server_hdd.data());
-  Configuration::instance().save();
+  frontend_config::save();
 
   std::string safe_filename = Path::sanitize_filename(filename);
   if (safe_filename.empty()) {
-    Logger::error("FTP: Rejected unsafe filename\n");
+    frontend_log::error("FTP: Rejected unsafe filename\n");
     back_idx = file_index;
     draw_frame_window();
     return;
@@ -112,7 +112,7 @@ auto harddisk_ui_ftp_select(int drive) -> void {
       client.download_file(full_path, frontend_state.ftp_local_dir.data(),
                            safe_filename, frontend_state.ftp_user_pass.data());
   if (status != FtpStatus::ok) {
-    Logger::error(
+    frontend_log::error(
         "FTP: Failed downloading harddisk image from %s (status %u)\n",
         full_path.c_str(), static_cast<unsigned>(status));
     back_idx = file_index;
@@ -126,7 +126,7 @@ auto harddisk_ui_ftp_select(int drive) -> void {
   back_idx = file_index;
   draw_frame_window();
 #else
-  Logger::error("FTP: FTP support is disabled in this build\n");
+  frontend_log::error("FTP: FTP support is disabled in this build\n");
 #endif
 }
 
@@ -181,15 +181,15 @@ auto harddisk_ui_select(int drive) -> void {
 
   util_safe_strcpy(frontend_state.hdd_dir.data(), full_path.c_str(),
                    frontend_state.hdd_dir.size());
-  Configuration::instance().set_string("Preferences", cfg_pref_hdd_start_dir,
+  frontend_config::set_string("Preferences", frontend_config::key_pref_hdd_start_dir,
                                        frontend_state.hdd_dir.data());
-  Configuration::instance().save();
+  frontend_config::save();
 
   const std::string file_path =
       (full_path == "/") ? ("/" + filename) : (full_path + "/" + filename);
 
   if (harddisk_frontend_insert(drive, file_path.c_str(), false) == 0) {
-    Logger::info("HDD disk image %s inserted\n", file_path.c_str());
+    frontend_log::info("HDD disk image %s inserted\n", file_path.c_str());
   }
   back_idx = file_index;
   draw_frame_window();

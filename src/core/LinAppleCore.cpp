@@ -189,6 +189,27 @@ static_assert(mirrors(linapple_lang_us, A2LANG_US) &&
                   mirrors(linapple_lang_jp_roman, A2LANG_JP_ROMAN) &&
                   mirrors(linapple_lang_jp_kana, A2LANG_JP_KANA),
               "LinappleLanguage must mirror Apple2Language");
+static_assert(
+    mirrors(linapple_program_ok, static_cast<int>(program_load_ok)) &&
+        mirrors(linapple_program_not_a_program,
+                static_cast<int>(program_load_not_a_program)) &&
+        mirrors(linapple_program_file_error,
+                static_cast<int>(program_load_file_error)) &&
+        mirrors(linapple_program_invalid,
+                static_cast<int>(program_load_invalid)),
+    "LinappleProgramLoadResult must mirror ProgramLoadResult");
+static_assert(
+    mirrors(linapple_basic_line_explicit, basic_line_mode_explicit) &&
+        mirrors(linapple_basic_line_positional, basic_line_mode_positional),
+    "LinappleBasicLineMode must mirror BasicLineMode");
+static_assert(
+    mirrors(linapple_log_silent, static_cast<int>(LogLevel::silent)) &&
+        mirrors(linapple_log_error, static_cast<int>(LogLevel::error)) &&
+        mirrors(linapple_log_warning, static_cast<int>(LogLevel::warning)) &&
+        mirrors(linapple_log_info, static_cast<int>(LogLevel::info)) &&
+        mirrors(linapple_log_perf, static_cast<int>(LogLevel::perf)) &&
+        mirrors(linapple_log_debug, static_cast<int>(LogLevel::debug)),
+    "LinappleLogLevel must mirror LogLevel");
 static_assert(mirrors(linapple_video_mono_custom, VT_MONO_CUSTOM) &&
                   mirrors(linapple_video_color_standard, VT_COLOR_STANDARD) &&
                   mirrors(linapple_video_color_text_optimized,
@@ -598,6 +619,60 @@ auto linapple_load_program(const char* path) -> int {
     return 0;
   }
   return static_cast<int>(raw_res);
+}
+
+auto linapple_insert_master_disk() -> int { return asset_insert_master_disk(); }
+
+auto linapple_basic_sync_init(const char* file_path, int32_t line_mode)
+    -> LinappleStatus {
+  if (file_path == nullptr || file_path[0] == '\0') {
+    return linapple_err_invalid_argument;
+  }
+  if (line_mode != linapple_basic_line_explicit &&
+      line_mode != linapple_basic_line_positional) {
+    return linapple_err_invalid_argument;
+  }
+  basic_sync_init(file_path, static_cast<BasicLineMode>(line_mode));
+  return linapple_ok;
+}
+
+auto linapple_basic_sync_shutdown() -> void { basic_sync_shutdown(); }
+
+auto linapple_log_init() -> void { Logger::initialize(); }
+
+auto linapple_log_destroy() -> void { Logger::destroy(); }
+
+auto linapple_log_set_verbosity(int32_t level) -> LinappleStatus {
+  if (level < linapple_log_silent || level > linapple_log_debug) {
+    return linapple_err_invalid_argument;
+  }
+  Logger::set_verbosity(static_cast<LogLevel>(level));
+  return linapple_ok;
+}
+
+auto linapple_log_write(int32_t level, const char* message) -> LinappleStatus {
+  if (message == nullptr) {
+    return linapple_err_invalid_argument;
+  }
+  switch (level) {
+    case linapple_log_error:
+      Logger::error("%s", message);
+      return linapple_ok;
+    case linapple_log_warning:
+      Logger::warning("%s", message);
+      return linapple_ok;
+    case linapple_log_info:
+      Logger::info("%s", message);
+      return linapple_ok;
+    case linapple_log_perf:
+      Logger::perf("%s", message);
+      return linapple_ok;
+    case linapple_log_debug:
+      Logger::debug("%s", message);
+      return linapple_ok;
+    default:
+      return linapple_err_invalid_argument;
+  }
 }
 
 // One batch cut at the cycles cards asked to be woken at: the Disk II and the
@@ -1142,6 +1217,24 @@ auto linapple_config_save() -> LinappleStatus {
   return Configuration::instance().save() ? linapple_ok : linapple_err_io;
 }
 
+auto linapple_config_set_path(const char* path) -> LinappleStatus {
+  if (path == nullptr || path[0] == '\0') {
+    return linapple_err_invalid_argument;
+  }
+  Configuration::instance().set_path(path);
+  return linapple_ok;
+}
+
+auto linapple_config_get_path(LinappleStringBuf out, size_t* out_required)
+    -> LinappleStatus {
+  core::BoundedOutBuf out_buf{};
+  if (!core::BoundedOutBuf::from_c(out, &out_buf)) {
+    return linapple_err_invalid_argument;
+  }
+  const std::string& path = Configuration::instance().get_path();
+  return out_buf.write(path.c_str(), out_required);
+}
+
 auto linapple_config_get_string(const char* section, const char* key,
                                 LinappleStringBuf out, size_t* out_required)
     -> LinappleStatus {
@@ -1196,21 +1289,38 @@ auto linapple_config_set_int(const char* section, const char* key,
 
 auto linapple_config_get_bool(const char* section, const char* key, bool* out)
     -> LinappleStatus {
-  if (out == nullptr) {
+  if (section == nullptr || key == nullptr || out == nullptr ||
+      section[0] == '\0' || key[0] == '\0') {
     return linapple_err_invalid_argument;
   }
-  int32_t val = 0;
-  const LinappleStatus status = linapple_config_get_int(section, key, &val);
-  if (status != linapple_ok) {
-    return status;
+  bool val = false;
+  if (!config_load_bool(section, key, &val)) {
+    return linapple_err_not_found;
   }
-  *out = (val != 0);
+  *out = val;
   return linapple_ok;
 }
 
 auto linapple_config_set_bool(const char* section, const char* key, bool value)
     -> LinappleStatus {
   return linapple_config_set_int(section, key, value ? 1 : 0);
+}
+
+auto linapple_config_enum_section(const char* section,
+                                  LinappleConfigEntryCallback cb, void* ctx)
+    -> LinappleStatus {
+  if (section == nullptr || cb == nullptr || section[0] == '\0') {
+    return linapple_err_invalid_argument;
+  }
+  const auto& data = Configuration::instance().data;
+  const auto it = data.find(section);
+  if (it == data.end()) {
+    return linapple_err_not_found;
+  }
+  for (const auto& entry : it->second) {
+    cb(ctx, entry.first.c_str(), entry.second.c_str());
+  }
+  return linapple_ok;
 }
 
 auto linapple_register_frontend_callbacks(

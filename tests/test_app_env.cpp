@@ -15,6 +15,7 @@
 #include "core/Util_Path.h"
 #include "core/Util_Text.h"
 #include "doctest.h"
+#include "frontends/common/AppConfig.h"
 #include "frontends/common/AppEnvironment.h"
 #include "test_fixtures.h"
 

@@ -7,8 +7,7 @@
 
 #include "test_fixtures.h"
 
-struct Configuration;
-using AppConfig = Configuration;
+struct AppConfig;
 
 /**
  * @brief Headless End-to-End Test Harness.

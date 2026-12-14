@@ -46,6 +46,12 @@ void linapple_shutdown(void);
 void linapple_cpu_test(const char* test_file, uint16_t trap_addr);
 uint32_t linapple_get_ticks(void);
 int linapple_load_program(const char* path);
+int linapple_insert_master_disk(void);
+/* Starts or stops live BASIC file sync. line_mode takes a LinappleBasicLineMode
+   value as int32_t so an invalid mode is rejected at the ABI boundary. */
+LinappleStatus linapple_basic_sync_init(const char* file_path,
+                                        int32_t line_mode);
+void linapple_basic_sync_shutdown(void);
 /* Copies the ';'-separated image extensions the card in slot can mount into
    out, or for a slot whose card mounts none, what any disk card could mount.
    When out_required is not NULL it stores the bytes needed, NUL included.
@@ -97,22 +103,14 @@ LinappleLanguage linapple_get_keyboard_language(void);
 /* Takes a LinappleLanguage value. */
 LinappleStatus linapple_set_keyboard_language(int32_t lang);
 
-/* NOLINTBEGIN(readability-redundant-declaration) */
-/* Justification: Re-exported via Core Bridge for frontends without Peripheral.h
- */
-PeripheralStatus peripheral_command(int slot, uint32_t cmd_id, const void* data,
-                                    size_t size);
-PeripheralStatus peripheral_query(int slot, uint32_t cmd_id, void* out,
-                                  size_t* out_size);
-PeripheralStatus peripheral_command_by_id(int slot, const char* peripheral_id,
-                                          uint32_t cmd_id, const void* data,
-                                          size_t size);
-PeripheralStatus peripheral_query_by_id(int slot, const char* peripheral_id,
-                                        uint32_t cmd_id, void* out,
-                                        size_t* out_size);
-/* NOLINTEND(readability-redundant-declaration) */
-
 void linapple_update_title(const char* title);
+
+void linapple_log_init(void);
+void linapple_log_destroy(void);
+/* Takes a LinappleLogLevel value as int32_t. */
+LinappleStatus linapple_log_set_verbosity(int32_t level);
+/* Emits a pre-formatted message at a LinappleLogLevel (error..debug). */
+LinappleStatus linapple_log_write(int32_t level, const char* message);
 
 #ifdef __cplusplus
 }

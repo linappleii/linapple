@@ -12,7 +12,7 @@
 
 #include "apple2/peripherals/Peripheral_Audio.h"
 #include "core/LinAppleCore.h"
-#include "core/Log.h"
+#include "frontends/common/FrontendLog.h"
 
 namespace {
 
@@ -369,7 +369,7 @@ auto resample_channel(ResamplerState& state, double step, const float* in,
 auto audio_mixer_initialize(uint32_t output_rate_hz_val) -> void {
   output_rate_hz = output_rate_hz_val;
   if (output_rate_hz_val == 0) {
-    Logger::error("Audio mixer initialized with a zero output rate\n");
+    frontend_log::error("Audio mixer initialized with a zero output rate\n");
     capacity_samples = 0;
     cushion_samples = 0;
   } else {
@@ -447,7 +447,7 @@ auto audio_mixer_register_source(int slot, const char* peripheral_id,
   // because the time-base enumeration starts at one.
   if (info->time_base != peripheral_audio_cpu_clocked &&
       info->time_base != peripheral_audio_absolute) {
-    Logger::error(
+    frontend_log::error(
         "Audio source in slot %d declares no valid time base; not "
         "registered\n",
         slot);

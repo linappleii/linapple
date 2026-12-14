@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #pragma once
 
-struct Configuration;
-using AppConfig = Configuration;
+struct AppConfig;
 
 auto app_controller_initialize(AppConfig* config) -> int;
 auto app_controller_shutdown() -> void;

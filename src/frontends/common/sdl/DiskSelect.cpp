@@ -6,8 +6,8 @@
 #include "apple2/peripherals/Peripheral_Types.h"
 #include "apple2/peripherals/disk/DiskCommands.h"
 #include "core/LinAppleCore.h"
-#include "core/Log.h"
-#include "core/Registry.h"
+#include "frontends/common/FrontendLog.h"
+#include "frontends/common/FrontendConfig.h"
 #include "core/Util_Path.h"
 #include "core/Util_Text.h"
 #include "frontends/common/AppController.h"
@@ -67,9 +67,9 @@ auto disk_select(int drive) -> void {
 
   util_safe_strcpy(frontend_state.current_dir.data(), full_path.c_str(),
                    frontend_state.current_dir.size());
-  Configuration::instance().set_string("Preferences", cfg_pref_start_dir,
+  frontend_config::set_string("Preferences", frontend_config::key_pref_start_dir,
                                        frontend_state.current_dir.data());
-  Configuration::instance().save();
+  frontend_config::save();
 
   const std::string file_path =
       (full_path == "/") ? ("/" + filename) : (full_path + "/" + filename);
@@ -79,7 +79,7 @@ auto disk_select(int drive) -> void {
   util_safe_strcpy(cmd.path, file_path.c_str(), sizeof(cmd.path));
   cmd.write_protected = 0;
 
-  if (peripheral_command(disk_default_slot, disk_cmd_insert, &cmd,
+  if (linapple_peripheral_command(disk_default_slot, disk_cmd_insert, &cmd,
                          sizeof(cmd)) == peripheral_ok) {
     app_controller_save_disk_config(drive);
   }
@@ -143,13 +143,13 @@ auto disk_ftp_select_image(int drive) -> void {
 
   util_safe_strcpy(frontend_state.ftp_server.data(), full_path.c_str(),
                    frontend_state.ftp_server.size());
-  Configuration::instance().set_string("Preferences", cfg_ftp_dir,
+  frontend_config::set_string("Preferences", frontend_config::key_ftp_dir,
                                        frontend_state.ftp_server.data());
-  Configuration::instance().save();
+  frontend_config::save();
 
   std::string safe_filename = Path::sanitize_filename(filename);
   if (safe_filename.empty()) {
-    Logger::error("FTP: Rejected unsafe filename\n");
+    frontend_log::error("FTP: Rejected unsafe filename\n");
     back_idx = file_index;
     draw_frame_window();
     return;
@@ -167,7 +167,7 @@ auto disk_ftp_select_image(int drive) -> void {
                            safe_filename, frontend_state.ftp_user_pass.data());
 
   if (status != FtpStatus::ok) {
-    Logger::error("FTP: Failed downloading floppy image from %s (status %u)\n",
+    frontend_log::error("FTP: Failed downloading floppy image from %s (status %u)\n",
                   full_path.c_str(), static_cast<unsigned>(status));
     back_idx = file_index;
     draw_frame_window();
@@ -181,7 +181,7 @@ auto disk_ftp_select_image(int drive) -> void {
   util_safe_strcpy(cmd.path, local_path.c_str(), sizeof(cmd.path));
   cmd.write_protected = 0;
 
-  if (peripheral_command(disk_default_slot, disk_cmd_insert, &cmd,
+  if (linapple_peripheral_command(disk_default_slot, disk_cmd_insert, &cmd,
                          sizeof(cmd)) == peripheral_ok) {
     app_controller_save_disk_config(drive);
   }
@@ -189,6 +189,6 @@ auto disk_ftp_select_image(int drive) -> void {
   back_idx = file_index;
   draw_frame_window();
 #else
-  Logger::error("FTP: FTP support is disabled in this build\n");
+  frontend_log::error("FTP: FTP support is disabled in this build\n");
 #endif
 }

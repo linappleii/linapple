@@ -23,7 +23,7 @@
 #include "apple2/peripherals/super_serial_card/SuperSerialCommands.h"
 #include "core/LinAppleCore_Peripheral.h"
 #include "core/LinAppleCore.h"
-#include "core/Log.h"
+#include "frontends/common/FrontendLog.h"
 #include "core/Util_Path.h"
 
 namespace {
@@ -210,7 +210,7 @@ auto uses_modem_ioctls() -> bool {
   serial_device.logged |= kind;
   va_list args;
   va_start(args, format);
-  Logger::log_message_v(LogLevel::warning, format, args);
+  frontend_log::write_v(linapple_log_warning, format, args);
   va_end(args);
 }
 
@@ -449,7 +449,7 @@ auto open_path_device() -> void {
   if (serial_device.announce_open) {
     serial_device.announce_open = false;
     serial_device.logged &= ~static_cast<uint32_t>(logged_open);
-    Logger::warning("serial port %s opened; the line in slot %d is connected\n",
+    frontend_log::warning("serial port %s opened; the line in slot %d is connected\n",
                     serial_device.path.c_str(), primary_serial_slot);
   }
 }
@@ -470,19 +470,19 @@ auto open_pty_master() -> void {
   serial_pty.attempted = true;
   const int fd = posix_openpt(O_RDWR | O_NOCTTY | O_NONBLOCK);
   if (fd < 0) {
-    Logger::error("serial port pty: cannot create a pseudo-terminal: %s\n",
+    frontend_log::error("serial port pty: cannot create a pseudo-terminal: %s\n",
                   std::strerror(errno));
     return;
   }
   if (grantpt(fd) != 0 || unlockpt(fd) != 0) {
-    Logger::error("serial port pty: cannot unlock the pseudo-terminal: %s\n",
+    frontend_log::error("serial port pty: cannot unlock the pseudo-terminal: %s\n",
                   std::strerror(errno));
     close(fd);
     return;
   }
   const char* name = ptsname(fd);
   if (name == nullptr) {
-    Logger::error("serial port pty: cannot name the pseudo-terminal: %s\n",
+    frontend_log::error("serial port pty: cannot name the pseudo-terminal: %s\n",
                   std::strerror(errno));
     close(fd);
     return;
@@ -491,7 +491,7 @@ auto open_pty_master() -> void {
   serial_pty.path = name;
   // Warning level: the default verbosity shows nothing below it, and the
   // path is the one thing a user who chose "pty" needs.
-  Logger::warning(
+  frontend_log::warning(
       "Super Serial Card in slot %d: the line is pseudo-terminal %s; connect "
       "a terminal program to it\n",
       primary_serial_slot, name);
@@ -697,7 +697,7 @@ auto switch_image(const std::string& row, const char* key, uint8_t fallback)
   if (parse_switch_row(row, &image)) {
     return image;
   }
-  Logger::warning(
+  frontend_log::warning(
       "%s = \"%s\" is not seven ON or OFF tokens; the card keeps its "
       "default\n",
       key, row.c_str());
@@ -844,7 +844,7 @@ auto super_serial_frontend_configure(
   // holding no card of that id.
   bool sent = false;
   for (int slot = 1; slot <= slot_count; ++slot) {
-    if (peripheral_command_by_id(slot, "linapple.ssc",
+    if (linapple_peripheral_command_by_id(slot, "linapple.ssc",
                                  SUPER_SERIAL_CMD_SET_SWITCHES, &switches,
                                  sizeof(switches)) != peripheral_ok) {
       continue;

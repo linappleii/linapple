@@ -32,9 +32,8 @@
 #include "apple2/peripherals/disk/DiskError.h"
 #include "apple2/peripherals/harddisk/HarddiskCommands.h"
 #include "apple2/peripherals/harddisk/HarddiskError.h"
-#include "core/Asset.h"
 #include "core/LinAppleCore.h"
-#include "core/Registry.h"
+#include "frontends/common/FrontendConfig.h"
 #include "core/Util_Path.h"
 #include "core/Util_Text.h"
 #include "core/VideoStretch.h"
@@ -193,10 +192,10 @@ bool frame_uses_native_texture = false;
 auto reset_machine_state() -> void { linapple_reset_hard(); }
 
 auto set_icon() -> void {
-  if (assets == nullptr || assets->icon == nullptr || !window) {
+  SDL_Surface* icon_surf = sdl_asset_get_icon();
+  if (icon_surf == nullptr || !window) {
     return;
   }
-  auto* icon_surf = static_cast<SDL_Surface*>(assets->icon);
   const Uint32 colorkey =
       SDL_MapRGB(SDL_GetPixelFormatDetails(icon_surf->format),
                  SDL_GetSurfacePalette(icon_surf), 0, 0, 0);
@@ -318,7 +317,7 @@ auto handle_btn_drive(int drive_index, int mod) -> void {
       std::printf("Disk Eject Drive #%d\n", drive_index + 1);
       DiskEjectCmd ecmd{};
       ecmd.drive = static_cast<uint8_t>(drive_index);
-      if (peripheral_command(disk_default_slot, disk_cmd_eject, &ecmd,
+      if (linapple_peripheral_command(disk_default_slot, disk_cmd_eject, &ecmd,
                              sizeof(ecmd)) == peripheral_ok) {
         app_controller_save_disk_config(drive_index);
       }
@@ -365,14 +364,14 @@ auto handle_btn_fullscreen(int mod) -> void {
 
 auto handle_btn_setup(int mod) -> void {
   if ((mod & SDL_KMOD_SHIFT) != 0) {
-    Configuration::instance().set_int(
+    frontend_config::set_int(
         "Configuration", "Video Emulation",
         static_cast<int>(linapple_video_get_mode()));
-    Configuration::instance().set_int("Configuration", "Emulation Speed",
+    frontend_config::set_int("Configuration", "Emulation Speed",
                                       linapple_get_speed());
-    Configuration::instance().set_int("Configuration", "Fullscreen",
+    frontend_config::set_int("Configuration", "Fullscreen",
                                       frontend_state.fullscreen ? 1 : 0);
-    Configuration::instance().save();
+    frontend_config::save();
   } else {
     frame_save_bmp();
   }
@@ -449,17 +448,17 @@ auto psp_save_state_select_image(bool saveit) -> bool {
 
   util_safe_strcpy(frontend_state.save_state_dir.data(), full_path.c_str(),
                    frontend_state.save_state_dir.size());
-  Configuration::instance().set_string("Preferences", "Save State Directory",
+  frontend_config::set_string("Preferences", "Save State Directory",
                                        frontend_state.save_state_dir.data());
-  Configuration::instance().save();
+  frontend_config::save();
 
   backdx = static_cast<int>(file_index);
   full_path += "/" + filename;
 
   save_state_set_filename(full_path.c_str());
-  Configuration::instance().set_string("Preferences", cfg_savestate_filename,
+  frontend_config::set_string("Preferences", frontend_config::key_savestate_filename,
                                        full_path.c_str());
-  Configuration::instance().save();
+  frontend_config::save();
   draw_frame_window();
   return true;
 }
@@ -483,7 +482,7 @@ auto handle_btn_help() -> void {
 }
 
 auto handle_btn_drive_swap() -> void {
-  if (peripheral_command(disk_default_slot, disk_cmd_swap_drives, nullptr, 0) ==
+  if (linapple_peripheral_command(disk_default_slot, disk_cmd_swap_drives, nullptr, 0) ==
       peripheral_ok) {
     app_controller_save_disk_config(0);
     app_controller_save_disk_config(1);
@@ -682,7 +681,7 @@ auto draw_status_area(int drawflags) -> void {
     HarddiskStatus hstatus{};
     size_t hsize = sizeof(hstatus);
     if (hd_slot != harddisk_frontend_no_card &&
-        peripheral_query(hd_slot, harddisk_query_status, &hstatus, &hsize) ==
+        linapple_peripheral_query(hd_slot, harddisk_query_status, &hstatus, &hsize) ==
             peripheral_ok) {
       if (hstatus.drive0_last_error == harddisk_err_none) {
         harddisk_last_reported_error.at(0) = harddisk_err_none;
@@ -841,8 +840,9 @@ auto frame_show_help_screen(int width, int height) -> void {
       }
     }
 
-    if (assets != nullptr && assets->icon != nullptr) {
-      ScopedSurfaceLock lock_icon(static_cast<SDL_Surface*>(assets->icon));
+    SDL_Surface* icon = sdl_asset_get_icon();
+    if (icon != nullptr) {
+      ScopedSurfaceLock lock_icon(icon);
       VideoRect logo{
           0,
           0,
@@ -894,7 +894,7 @@ auto frame_show_help_screen(int width, int height) -> void {
 }
 
 auto frame_quick_state(int state, int mod) -> void {
-  std::array<char, path_max_len> fpath{};
+  std::array<char, frontend_config::path_max> fpath{};
   std::snprintf(
       fpath.data(), fpath.size(), "%.*s/SaveState%d.aws",
       static_cast<int>(std::strlen(frontend_state.save_state_dir.data())),
@@ -1274,7 +1274,7 @@ auto report_disk_error(const char* title, int current_error,
 
 auto refresh_disk_status() -> void {
   size_t size = sizeof(last_disk_status);
-  if (peripheral_query(disk_default_slot, disk_query_status,
+  if (linapple_peripheral_query(disk_default_slot, disk_query_status,
                        &last_disk_status, &size) != peripheral_ok) {
     return;
   }

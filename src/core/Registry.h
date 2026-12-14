@@ -14,13 +14,6 @@
 
 constexpr size_t path_max_len = 260;
 
-enum AppIntent : uint8_t {
-  INTENT_RUN,
-  INTENT_DIAGNOSTIC,
-  INTENT_HELP,
-  INTENT_ERROR,
-};
-
 enum TuiRenderMode : uint8_t {
   TUI_RENDER_SMART = 0,
   TUI_RENDER_BLOCK = 1,
@@ -94,7 +87,6 @@ struct Configuration {
   std::string path;
 
   // Application intent and options
-  AppIntent intent = INTENT_RUN;
   std::array<std::array<char, path_max_len>, disk_drive_count> disk_path = {};
   std::array<std::array<char, path_max_len>, 2> harddisk_path = {};
   // Set by the command line alone. harddisk_path is also filled from the
@@ -180,7 +172,6 @@ struct Configuration {
   auto set_bool(const char* section, const char* key, bool value) -> void;
 };
 
-using AppConfig = Configuration;
 
 auto config_instance() -> Configuration&;
 auto config_load_file(const char* path) -> bool;

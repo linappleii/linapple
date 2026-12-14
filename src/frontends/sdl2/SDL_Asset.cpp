@@ -7,7 +7,6 @@
 #include <cstdio>
 #include <string>
 
-#include "core/Asset.h"
 #include "core/Util_Path.h"
 #include "frontends/sdl2/SdlPtr.h"
 
@@ -44,26 +43,15 @@ auto asset_load_bmp(const char* filename) -> SdlSurfacePtr {
   return sdl_asset_load_bmp(filename);
 }
 
-auto sdl_asset_free_icon() -> void {
-  icon_surface.reset();
-  if (assets == nullptr) {
-    return;
-  }
-  assets->icon = nullptr;
-}
+auto sdl_asset_free_icon() -> void { icon_surface.reset(); }
 
 auto sdl_asset_load_icon() -> void {
-  if (assets == nullptr) {
-    return;
-  }
-
   sdl_asset_free_icon();
-  asset_set_free_icon_callback(sdl_asset_free_icon);
   icon_surface = sdl_asset_load_bmp("icon.bmp");
   if (icon_surface == nullptr) {
     std::fprintf(stderr, "sdl_asset_load_icon: Failed to load icon: %s\n",
                  SDL_GetError());
-    return;
   }
-  assets->icon = static_cast<void*>(icon_surface.get());
 }
+
+auto sdl_asset_get_icon() -> SDL_Surface* { return icon_surface.get(); }

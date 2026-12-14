@@ -12,7 +12,7 @@
 #include <vector>
 
 #include "core/LinAppleCore.h"
-#include "core/Registry.h"
+#include "frontends/common/FrontendConfig.h"
 #include "frontends/common/KeyboardMaps.h"
 
 namespace keyboard_translator {
@@ -565,13 +565,13 @@ auto keyboard_apply_custom_mappings() -> void {
   namespace kt = keyboard_translator;
   kt::custom_keys.fill(kt::CustomKey{});
 
-  const auto* custom_section =
-      Configuration::instance().get_section("Keyboard.Custom");
-  if (custom_section == nullptr || custom_section->empty()) {
+  const auto custom_section =
+      frontend_config::get_section("Keyboard.Custom");
+  if (custom_section.empty()) {
     return;
   }
 
-  for (const auto& entry : *custom_section) {
+  for (const auto& entry : custom_section) {
     uint32_t scancode = keyboard_parse_host_key(entry.first.c_str());
     if (scancode == keyb_idx_unknown || scancode >= keyb_map_size) {
       continue;
@@ -618,35 +618,33 @@ auto keyboard_apply_custom_mappings() -> void {
 }
 
 auto keyboard_has_custom_mappings() -> bool {
-  const auto* custom_section =
-      Configuration::instance().get_section("Keyboard.Custom");
-  return (custom_section != nullptr && !custom_section->empty());
+  return !frontend_config::get_section("Keyboard.Custom").empty();
 }
 
 auto frontend_update_keyboard_mapping() -> void {
   uint32_t mode = 0;
-  if (config_load_int("Keyboard", "Mapping Mode", &mode)) {
+  if (frontend_config::load_int("Keyboard", "Mapping Mode", &mode)) {
     keyboard_set_mapping_mode(mode == kbd_mode_positional ? kbd_mode_positional
                                                           : kbd_mode_symbolic);
   }
 
   uint32_t caps_mode = 0;
-  if (config_load_int("Keyboard", "Caps Lock Mode", &caps_mode)) {
+  if (frontend_config::load_int("Keyboard", "Caps Lock Mode", &caps_mode)) {
     keyboard_set_caps_mode(static_cast<int>(caps_mode));
   }
 
   uint32_t layout = 0;
-  if (config_load_int("Configuration", "Keyboard Type", &layout)) {
+  if (frontend_config::load_int("Configuration", "Keyboard Type", &layout)) {
     keyboard_set_layout(static_cast<uint8_t>(layout));
   }
 
   uint32_t rocker = 0;
-  if (config_load_int("Configuration", "Keyboard Rocker Switch", &rocker)) {
+  if (frontend_config::load_int("Configuration", "Keyboard Rocker Switch", &rocker)) {
     linapple_set_rocker_switch(rocker != 0);
   }
 
   std::string qs_mod;
-  if (config_load_string("Keyboard", "Quick Save Modifier", &qs_mod)) {
+  if (frontend_config::load_string("Keyboard", "Quick Save Modifier", &qs_mod)) {
     for (char& c : qs_mod) {
       c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     }
@@ -664,8 +662,8 @@ auto frontend_update_keyboard_mapping() -> void {
   }
 
   uint32_t hotkeys_val = 1;
-  if (config_load_int("Keyboard", "Enable Hotkeys", &hotkeys_val) ||
-      config_load_int("Keyboard", "Function Keys Enable", &hotkeys_val)) {
+  if (frontend_config::load_int("Keyboard", "Enable Hotkeys", &hotkeys_val) ||
+      frontend_config::load_int("Keyboard", "Function Keys Enable", &hotkeys_val)) {
     keyboard_set_hotkeys_enabled(hotkeys_val != 0);
   }
 

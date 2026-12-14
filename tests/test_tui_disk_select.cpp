@@ -210,12 +210,12 @@ TEST_CASE("Configuration: Save and Load Runtime Settings") {
 }
 
 TEST_CASE("TuiVideo: Render Mode Toggle") {
-  tui_video_set_render_mode(TUI_RENDER_SMART);
-  CHECK(tui_video_get_render_mode() == TUI_RENDER_SMART);
+  tui_video_set_render_mode(tui_render_smart);
+  CHECK(tui_video_get_render_mode() == tui_render_smart);
 
   tui_video_toggle_render_mode();
-  CHECK(tui_video_get_render_mode() == TUI_RENDER_BLOCK);
+  CHECK(tui_video_get_render_mode() == tui_render_block);
 
   tui_video_toggle_render_mode();
-  CHECK(tui_video_get_render_mode() == TUI_RENDER_SMART);
+  CHECK(tui_video_get_render_mode() == tui_render_smart);
 }

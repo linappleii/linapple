@@ -36,3 +36,16 @@ extern double current_clk_6502;
 // debugger's frame. The core links weak empty ones so it needs no frontend.
 auto frame_refresh_status(int drawflags) -> void;
 auto stretch_blt_mem_to_frame_dc() -> void;
+
+// The peripheral manager reports audio here and the core forwards it to the
+// registered LinappleFrontendCallbacks.
+extern "C" {
+void peripheral_announce_audio_sources(void);
+void frontend_forward_audio_channels(const char* peripheral_id, int slot,
+                                     const float* const* channels,
+                                     size_t num_channels, size_t num_samples);
+void frontend_forward_audio_source_register(int slot, const char* peripheral_id,
+                                            const PeripheralAudioInfo* info);
+void frontend_forward_audio_source_unregister(int slot,
+                                              const char* peripheral_id);
+}

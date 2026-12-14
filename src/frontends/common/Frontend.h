@@ -5,8 +5,7 @@
 
 #include "core/LinAppleCore.h"
 
-struct Configuration;
-using AppConfig = Configuration;
+struct AppConfig;
 
 auto sys_init() -> int;
 auto sys_shutdown() -> void;

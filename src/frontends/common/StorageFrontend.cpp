@@ -25,7 +25,7 @@ auto storage_frontend_list_controllers()
     }
     PeripheralStorageInfo info{};
     size_t info_size = sizeof(info);
-    if (peripheral_query_by_id(dev.slot, dev.id, PERIPHERAL_QUERY_STORAGE_INFO,
+    if (linapple_peripheral_query_by_id(dev.slot, dev.id, PERIPHERAL_QUERY_STORAGE_INFO,
                                &info, &info_size) != peripheral_ok ||
         info_size != sizeof(info) ||
         info.abi_version != peripheral_storage_abi_version) {
@@ -82,7 +82,7 @@ auto storage_frontend_query_unit(int slot, const char* peripheral_id,
   *out = PeripheralStorageUnitStatus{};
   out->unit_index = unit;
   size_t out_size = sizeof(*out);
-  return peripheral_query_by_id(slot, peripheral_id,
+  return linapple_peripheral_query_by_id(slot, peripheral_id,
                                 PERIPHERAL_QUERY_STORAGE_UNIT, out,
                                 &out_size) == peripheral_ok &&
          out_size == sizeof(*out);
@@ -152,7 +152,7 @@ auto storage_frontend_creatable_formats(int slot, const char* peripheral_id)
   }
   uint32_t count = 0;
   size_t count_size = sizeof(count);
-  if (peripheral_query_by_id(slot, peripheral_id,
+  if (linapple_peripheral_query_by_id(slot, peripheral_id,
                              PERIPHERAL_QUERY_STORAGE_FORMAT_COUNT, &count,
                              &count_size) != peripheral_ok ||
       count_size != sizeof(count)) {
@@ -162,7 +162,7 @@ auto storage_frontend_creatable_formats(int slot, const char* peripheral_id)
     PeripheralStorageFormatInfo info{};
     info.index = i;
     size_t info_size = sizeof(info);
-    if (peripheral_query_by_id(slot, peripheral_id,
+    if (linapple_peripheral_query_by_id(slot, peripheral_id,
                                PERIPHERAL_QUERY_STORAGE_FORMAT_INFO, &info,
                                &info_size) == peripheral_ok &&
         info_size == sizeof(info) &&

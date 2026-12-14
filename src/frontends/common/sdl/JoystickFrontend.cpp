@@ -8,7 +8,7 @@
 #include "SdlBackend.h"
 #include "apple2/peripherals/joystick/JoystickCommands.h"
 #include "core/LinAppleCore.h"
-#include "core/Registry.h"
+#include "frontends/common/FrontendConfig.h"
 #include "frontends/common/JoystickConfig.h"
 #include "frontends/common/JoystickHat.h"
 
@@ -211,7 +211,7 @@ auto send_axis(uint8_t joy_num, uint8_t axis, int position) -> void {
       static_cast<uint8_t>(trimmed),
       0,
   };
-  peripheral_command(0, JOYSTICK_CMD_SET_AXIS, &payload, sizeof(payload));
+  linapple_peripheral_command(0, JOYSTICK_CMD_SET_AXIS, &payload, sizeof(payload));
 }
 
 auto keypad_joystick() -> int {
@@ -271,6 +271,11 @@ auto refresh_keypad_axes() -> void {
 
 auto clamp_trim(int trim) -> int { return clamp_val(trim, trim_min, trim_max); }
 
+auto load(const char* key, uint32_t* out) -> bool {
+  return frontend_config::load_int(frontend_config::sec_configuration, key,
+                                   out);
+}
+
 auto load_trim(const char* key) -> int {
   uint32_t raw = 0;
   if (!load(key, &raw)) {
@@ -292,46 +297,46 @@ auto joy_frontend_initialize() -> void {
 
   joy_config = {};
   uint32_t val = 0;
-  if (load(cfg_joy_type1, &val)) {
+  if (load(frontend_config::key_joy_type1, &val)) {
     joy_config.joy_type[0] = (val < joystick_config_type_count) ? val : 0;
   }
-  if (load(cfg_joy_type2, &val)) {
+  if (load(frontend_config::key_joy_type2, &val)) {
     joy_config.joy_type[1] = (val < joystick_config_type_count) ? val : 0;
   }
-  if (load(cfg_joy_index1, &val)) {
+  if (load(frontend_config::key_joy_index1, &val)) {
     joy_config.joy_index[0] = val;
   }
-  if (load(cfg_joy_index2, &val)) {
+  if (load(frontend_config::key_joy_index2, &val)) {
     joy_config.joy_index[1] = val;
   }
-  if (load(cfg_joy_button1_1, &val)) {
+  if (load(frontend_config::key_joy_button1_1, &val)) {
     joy_config.joy0_button_map[0] = val;
   }
-  if (load(cfg_joy_button1_2, &val)) {
+  if (load(frontend_config::key_joy_button1_2, &val)) {
     joy_config.joy0_button_map[1] = val;
   }
-  if (load(cfg_joy_button2_1, &val)) {
+  if (load(frontend_config::key_joy_button2_1, &val)) {
     joy_config.joy1_button_map = val;
   }
-  if (load(cfg_joy_axis1_0, &val)) {
+  if (load(frontend_config::key_joy_axis1_0, &val)) {
     joy_config.joy_axis[0][0] = val;
   }
-  if (load(cfg_joy_axis1_1, &val)) {
+  if (load(frontend_config::key_joy_axis1_1, &val)) {
     joy_config.joy_axis[0][1] = val;
   }
-  if (load(cfg_joy_axis2_0, &val)) {
+  if (load(frontend_config::key_joy_axis2_0, &val)) {
     joy_config.joy_axis[1][0] = val;
   }
-  if (load(cfg_joy_axis2_1, &val)) {
+  if (load(frontend_config::key_joy_axis2_1, &val)) {
     joy_config.joy_axis[1][1] = val;
   }
 
-  trim_x = load_trim(cfg_pdl_xtrim);
-  trim_y = load_trim(cfg_pdl_ytrim);
+  trim_x = load_trim(frontend_config::key_pdl_xtrim);
+  trim_y = load_trim(frontend_config::key_pdl_ytrim);
 
   // The jumper is soldered in or out; it is read with the configuration and
   // never changes while the machine runs.
-  linapple_set_shift_key_mod(load(cfg_shift_key_mod, &val) && val != 0);
+  linapple_set_shift_key_mod(load(frontend_config::key_shift_key_mod, &val) && val != 0);
 
   const int number_of_joysticks = sdl_compat_num_joysticks();
 

@@ -3,15 +3,19 @@
 
 #include <cstdint>
 
-#include "core/Registry.h"
 #include "frontends/common/MouseFrontend.h"
+
+enum TuiVideoMode : uint8_t {
+  tui_render_smart = 0,
+  tui_render_block = 1,
+};
 
 auto tui_video_initialize() -> void;
 auto tui_video_shutdown() -> void;
 
-auto tui_video_set_render_mode(TuiRenderMode mode) -> void;
+auto tui_video_set_render_mode(TuiVideoMode mode) -> void;
 auto tui_video_toggle_render_mode() -> void;
-auto tui_video_get_render_mode() -> TuiRenderMode;
+auto tui_video_get_render_mode() -> TuiVideoMode;
 
 auto tui_video_render_frame(const uint32_t* pixels, int width, int height,
                             int pitch) -> void;

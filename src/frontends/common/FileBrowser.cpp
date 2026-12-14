@@ -18,7 +18,7 @@
 #include "apple2/peripherals/Peripheral_Types.h"
 #include "apple2/peripherals/disk/DiskCommands.h"
 #include "core/LinAppleCore.h"
-#include "core/Registry.h"
+#include "frontends/common/FrontendConfig.h"
 #include "core/Util_Path.h"
 #include "core/Util_Text.h"
 #include "frontends/common/AppController.h"
@@ -56,7 +56,7 @@ static auto getstat(const char* catalog, const char* fname, uintmax_t* size)
   }
 
   struct stat info{};
-  std::array<char, path_max_len> tempname = {};
+  std::array<char, frontend_config::path_max> tempname = {};
 
   int written =
       snprintf(tempname.data(), tempname.size(), "%s/%s", catalog, fname);
@@ -604,9 +604,9 @@ auto disk_browser_confirm(DiskBrowser* b) -> bool {
   if (linapple_peripheral_present(b->slot, "linapple.harddisk")) {
     util_safe_strcpy(frontend_state.hdd_dir.data(), b->current_dir,
                      frontend_state.hdd_dir.size());
-    Configuration::instance().set_string("Preferences", cfg_pref_hdd_start_dir,
+    frontend_config::set_string("Preferences", frontend_config::key_pref_hdd_start_dir,
                                          frontend_state.hdd_dir.data());
-    Configuration::instance().save();
+    frontend_config::save();
 
     harddisk_frontend_insert(b->drive, full_path.c_str(), false);
 
@@ -616,16 +616,16 @@ auto disk_browser_confirm(DiskBrowser* b) -> bool {
 
   util_safe_strcpy(frontend_state.current_dir.data(), b->current_dir,
                    frontend_state.current_dir.size());
-  Configuration::instance().set_string("Preferences", cfg_pref_start_dir,
+  frontend_config::set_string("Preferences", frontend_config::key_pref_start_dir,
                                        frontend_state.current_dir.data());
-  Configuration::instance().save();
+  frontend_config::save();
 
   DiskInsertCmd cmd{};
   cmd.drive = static_cast<uint8_t>(b->drive);
   util_safe_strcpy(cmd.path, full_path.c_str(), sizeof(cmd.path));
   cmd.write_protected = 0;
   const int target_slot = (b->slot != 0) ? b->slot : disk_default_slot;
-  if (peripheral_command(target_slot, disk_cmd_insert, &cmd, sizeof(cmd)) ==
+  if (linapple_peripheral_command(target_slot, disk_cmd_insert, &cmd, sizeof(cmd)) ==
           peripheral_ok &&
       target_slot == disk_default_slot) {
     app_controller_save_disk_config(b->drive);

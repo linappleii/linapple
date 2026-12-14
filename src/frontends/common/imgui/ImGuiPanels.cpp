@@ -18,7 +18,7 @@
 #include "apple2/peripherals/disk/DiskCommands.h"
 #include "apple2/peripherals/harddisk/HarddiskCommands.h"
 #include "core/LinAppleCore.h"
-#include "core/Registry.h"
+#include "frontends/common/FrontendConfig.h"
 #include "frontends/common/ControlsFrontend.h"
 #include "frontends/common/FrontendState.h"
 #include "frontends/common/HarddiskFrontend.h"
@@ -182,13 +182,13 @@ auto ensure_creatable_formats_loaded() -> void {
   panel_caches.creatable_formats.clear();
   uint32_t count = 0;
   size_t count_size = sizeof(count);
-  if (peripheral_query(disk_default_slot, disk_query_format_count, &count,
+  if (linapple_peripheral_query(disk_default_slot, disk_query_format_count, &count,
                        &count_size) == peripheral_ok) {
     for (uint32_t i = 0; i < count; ++i) {
       DiskFormatNameQuery q{};
       q.index = i;
       size_t qsize = sizeof(q);
-      if (peripheral_query(disk_default_slot, disk_query_format_name, &q,
+      if (linapple_peripheral_query(disk_default_slot, disk_query_format_name, &q,
                            &qsize) == peripheral_ok &&
           (q.capabilities & disk_format_cap_create) != 0 && q.name[0] != '\0') {
         panel_caches.creatable_formats.emplace_back(q.name);
@@ -265,7 +265,7 @@ auto draw_disk_drive_card(int drive_index, const char* title, uint8_t loaded,
       DiskSetProtectCmd pcmd{};
       pcmd.drive = static_cast<uint8_t>(drive_index);
       pcmd.write_protected = wp ? 1 : 0;
-      if (peripheral_command(disk_default_slot, disk_cmd_set_protect, &pcmd,
+      if (linapple_peripheral_command(disk_default_slot, disk_cmd_set_protect, &pcmd,
                              sizeof(pcmd)) == peripheral_ok) {
         std::array<char, 64> msg{};
         std::snprintf(msg.data(), msg.size(), "Drive %d write protect %s",
@@ -351,7 +351,7 @@ auto imgui_panels_refresh_save_slots() -> void {
   panel_caches.slots_dir = frontend_state.save_state_dir.data();
   for (int i = 0; i < quick_slot_count; ++i) {
     CachedSaveSlot& slot = panel_caches.slots.at(static_cast<size_t>(i));
-    std::array<char, path_max_len> fpath{};
+    std::array<char, frontend_config::path_max> fpath{};
     std::snprintf(
         fpath.data(), fpath.size(), "%.*s/SaveState%d.aws",
         static_cast<int>(std::strlen(frontend_state.save_state_dir.data())),
@@ -399,7 +399,7 @@ auto imgui_draw_drives_panel(bool* open) -> void {
 
   DiskStatus dstatus{};
   size_t dsize = sizeof(dstatus);
-  if (peripheral_query(disk_default_slot, disk_query_status, &dstatus,
+  if (linapple_peripheral_query(disk_default_slot, disk_query_status, &dstatus,
                        &dsize) == peripheral_ok) {
     ImGui::TextUnformatted("Slot 6 — Disk II Controller");
     ImGui::Separator();
@@ -457,7 +457,7 @@ auto imgui_draw_drives_panel(bool* open) -> void {
   if (hd_slot != harddisk_frontend_no_card) {
     HarddiskStatus hstatus{};
     size_t hsize = sizeof(hstatus);
-    if (peripheral_query(hd_slot, harddisk_query_status, &hstatus, &hsize) ==
+    if (linapple_peripheral_query(hd_slot, harddisk_query_status, &hstatus, &hsize) ==
         peripheral_ok) {
       ImGui::Spacing();
       ImGui::Text("Slot %d — ProDOS Hard Disk", hd_slot);
@@ -723,27 +723,27 @@ auto imgui_draw_settings_panel(bool* open) -> void {
       ImGui::Separator();
 
       uint32_t spkr_vol = max_volume_level;
-      (void)config_load_int(cfg_sec_configuration, cfg_spkr_volume, &spkr_vol);
+      (void)frontend_config::load_int(frontend_config::sec_configuration, frontend_config::key_spkr_volume, &spkr_vol);
       int spkr_slider = static_cast<int>(spkr_vol);
       ImGui::SetNextItemWidth(speed_slider_width);
       if (ImGui::SliderInt("Speaker Volume (on restart)", &spkr_slider, 0,
                            max_volume_level)) {
-        Configuration::instance().set_int(cfg_sec_configuration,
-                                          cfg_spkr_volume, spkr_slider);
+        frontend_config::set_int(frontend_config::sec_configuration,
+                                          frontend_config::key_spkr_volume, spkr_slider);
       }
 
       uint32_t mb_vol = max_volume_level;
-      (void)config_load_int(cfg_sec_configuration, cfg_mb_volume, &mb_vol);
+      (void)frontend_config::load_int(frontend_config::sec_configuration, frontend_config::key_mb_volume, &mb_vol);
       int mb_slider = static_cast<int>(mb_vol);
       ImGui::SetNextItemWidth(speed_slider_width);
       if (ImGui::SliderInt("Mockingboard Volume (on restart)", &mb_slider, 0,
                            max_volume_level)) {
-        Configuration::instance().set_int(cfg_sec_configuration, cfg_mb_volume,
+        frontend_config::set_int(frontend_config::sec_configuration, frontend_config::key_mb_volume,
                                           mb_slider);
       }
 
       uint32_t sc_type = 1;
-      (void)config_load_int(cfg_sec_configuration, cfg_soundcard_type,
+      (void)frontend_config::load_int(frontend_config::sec_configuration, frontend_config::key_soundcard_type,
                             &sc_type);
       const size_t sc_idx =
           (sc_type < soundcard_names.size()) ? static_cast<size_t>(sc_type) : 0;
@@ -752,8 +752,8 @@ auto imgui_draw_settings_panel(bool* open) -> void {
         for (size_t i = 0; i < soundcard_names.size(); ++i) {
           const bool sel = (i == sc_idx);
           if (ImGui::Selectable(soundcard_names.at(i), sel)) {
-            Configuration::instance().set_int(
-                cfg_sec_configuration, cfg_soundcard_type, static_cast<int>(i));
+            frontend_config::set_int(
+                frontend_config::sec_configuration, frontend_config::key_soundcard_type, static_cast<int>(i));
           }
           if (sel) {
             ImGui::SetItemDefaultFocus();
@@ -870,7 +870,7 @@ auto imgui_draw_settings_panel(bool* open) -> void {
       ImGui::TextUnformatted("Joysticks & Mouse");
 
       uint32_t joy0 = 0;
-      (void)config_load_int(cfg_sec_configuration, cfg_joy_type1, &joy0);
+      (void)frontend_config::load_int(frontend_config::sec_configuration, frontend_config::key_joy_type1, &joy0);
       const size_t j0_idx =
           (joy0 < joystick_names.size()) ? static_cast<size_t>(joy0) : 0;
       ImGui::SetNextItemWidth(speed_slider_width);
@@ -878,8 +878,8 @@ auto imgui_draw_settings_panel(bool* open) -> void {
         for (size_t i = 0; i < joystick_names.size(); ++i) {
           const bool sel = (i == j0_idx);
           if (ImGui::Selectable(joystick_names.at(i), sel)) {
-            Configuration::instance().set_int(
-                cfg_sec_configuration, cfg_joy_type1, static_cast<int>(i));
+            frontend_config::set_int(
+                frontend_config::sec_configuration, frontend_config::key_joy_type1, static_cast<int>(i));
             imgui_app_reinit_joystick();
           }
           if (sel) {
@@ -890,7 +890,7 @@ auto imgui_draw_settings_panel(bool* open) -> void {
       }
 
       uint32_t joy1 = 0;
-      (void)config_load_int(cfg_sec_configuration, cfg_joy_type2, &joy1);
+      (void)frontend_config::load_int(frontend_config::sec_configuration, frontend_config::key_joy_type2, &joy1);
       const size_t j1_idx =
           (joy1 < joystick_names.size()) ? static_cast<size_t>(joy1) : 0;
       ImGui::SetNextItemWidth(speed_slider_width);
@@ -898,8 +898,8 @@ auto imgui_draw_settings_panel(bool* open) -> void {
         for (size_t i = 0; i < joystick_names.size(); ++i) {
           const bool sel = (i == j1_idx);
           if (ImGui::Selectable(joystick_names.at(i), sel)) {
-            Configuration::instance().set_int(
-                cfg_sec_configuration, cfg_joy_type2, static_cast<int>(i));
+            frontend_config::set_int(
+                frontend_config::sec_configuration, frontend_config::key_joy_type2, static_cast<int>(i));
             imgui_app_reinit_joystick();
           }
           if (sel) {
@@ -927,22 +927,22 @@ auto imgui_draw_settings_panel(bool* open) -> void {
       }
 
       uint32_t hdd_en = 0;
-      (void)config_load_int(cfg_sec_configuration, cfg_hdd_enabled, &hdd_en);
+      (void)frontend_config::load_int(frontend_config::sec_configuration, frontend_config::key_hdd_enabled, &hdd_en);
       bool hdd_enabled = (hdd_en != 0);
       if (ImGui::Checkbox("Enable Hard Disk Controller (on restart)",
                           &hdd_enabled)) {
-        Configuration::instance().set_int(cfg_sec_configuration,
-                                          cfg_hdd_enabled, hdd_enabled ? 1 : 0);
+        frontend_config::set_int(frontend_config::sec_configuration,
+                                          frontend_config::key_hdd_enabled, hdd_enabled ? 1 : 0);
       }
 
       uint32_t mouse_s4 = 0;
-      (void)config_load_int(cfg_sec_configuration, cfg_mouse_in_slot4,
+      (void)frontend_config::load_int(frontend_config::sec_configuration, frontend_config::key_mouse_in_slot4,
                             &mouse_s4);
       bool mouse_slot4 = (mouse_s4 != 0);
       if (ImGui::Checkbox("Enable Apple Mouse Card in Slot 4 (on restart)",
                           &mouse_slot4)) {
-        Configuration::instance().set_int(
-            cfg_sec_configuration, cfg_mouse_in_slot4, mouse_slot4 ? 1 : 0);
+        frontend_config::set_int(
+            frontend_config::sec_configuration, frontend_config::key_mouse_in_slot4, mouse_slot4 ? 1 : 0);
       }
 
       const LinappleLanguage cur_lang = linapple_get_keyboard_language();
@@ -1143,7 +1143,7 @@ auto imgui_draw_settings_panel(bool* open) -> void {
 
       ImGui::Spacing();
       ImGui::Separator();
-      const std::string& cfg_path = Configuration::instance().path;
+      const std::string cfg_path = frontend_config::get_path();
       ImGui::TextDisabled("Config file: %s",
                           cfg_path.empty() ? "(default)" : cfg_path.c_str());
 

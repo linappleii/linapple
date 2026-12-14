@@ -23,8 +23,7 @@ exported=$("$nm_tool" -D --defined-only "$library" |
 
 stray=$(for symbol in $exported; do
   case $symbol in
-    linapple_* | peripheral_command* | peripheral_query* | \
-      peripheral_announce_audio_sources)
+    linapple_*)
       printf '%s\n' "$declared" | grep -qx "$symbol" || echo "$symbol"
       ;;
     *) echo "$symbol" ;;

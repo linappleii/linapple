@@ -215,10 +215,11 @@ TEST_CASE("Registry: Null-safety boundary conditions") {
   reg.set_bool(nullptr, nullptr, false);
 }
 
-TEST_CASE("AppConfig: Type equivalence to Configuration") {
-  static_assert(std::is_same<AppConfig, Configuration>::value,
-                "AppConfig must be an alias for Configuration");
-  CHECK((std::is_same<AppConfig, Configuration>::value));
+TEST_CASE("AppConfig: Decoupled from core Configuration") {
+  static_assert(!std::is_same<AppConfig, Configuration>::value,
+                "AppConfig must be frontend-owned, not an alias for "
+                "Configuration");
+  CHECK((!std::is_same<AppConfig, Configuration>::value));
 }
 
 TEST_CASE("Configuration: Typed field synchronization via sync_to_data") {

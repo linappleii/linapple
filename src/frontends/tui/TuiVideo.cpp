@@ -19,7 +19,6 @@
 #include "TuiDiskSelect.h"
 #include "TuiShapeDetector.h"
 #include "core/LinAppleCore.h"
-#include "core/Registry.h"
 #include "core/Util_Path.h"
 #include "frontends/common/FileBrowser.h"
 #include "frontends/common/FrontendState.h"
@@ -50,7 +49,7 @@ constexpr int a2_text_rows = 24;
 constexpr int mixed_mode_text_start = 20;
 constexpr int refresh_full_divisor = 60;
 
-TuiRenderMode render_mode = TUI_RENDER_SMART;
+TuiVideoMode render_mode = tui_render_smart;
 bool show_help = false;
 bool fullscreen = false;
 
@@ -76,16 +75,16 @@ auto tui_video_picture_box() -> MousePictureRect {
   return {0, 0, term_width, term_height};
 }
 
-auto tui_video_set_render_mode(TuiRenderMode mode) -> void {
+auto tui_video_set_render_mode(TuiVideoMode mode) -> void {
   render_mode = mode;
 }
 
 auto tui_video_toggle_render_mode() -> void {
   render_mode =
-      (render_mode == TUI_RENDER_SMART) ? TUI_RENDER_BLOCK : TUI_RENDER_SMART;
+      (render_mode == tui_render_smart) ? tui_render_block : tui_render_smart;
 }
 
-auto tui_video_get_render_mode() -> TuiRenderMode { return render_mode; }
+auto tui_video_get_render_mode() -> TuiVideoMode { return render_mode; }
 
 auto tui_video_toggle_help() -> void { show_help = !show_help; }
 
@@ -707,7 +706,7 @@ static auto render_gfx_cell(const uint32_t* pixels, int pitch, int width,
   if (pixels == nullptr || pitch <= 0) {
     return;
   }
-  if (render_mode == TUI_RENDER_SMART) {
+  if (render_mode == tui_render_smart) {
     int x_start = (gfx_w > 0) ? (x * width / gfx_w) : 0;
     int x_end = (gfx_w > 0) ? ((x + 1) * width / gfx_w) : width;
     int y_start = (gfx_h > 0) ? (y * sample_height / gfx_h) : 0;

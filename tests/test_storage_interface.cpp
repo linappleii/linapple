@@ -93,7 +93,7 @@ TEST_CASE("Generic Media/Storage interface discovers Disk II and Harddisk") {
   CHECK(find_controller("linapple.speaker").peripheral_id.empty());
   PeripheralStorageInfo spk_info{};
   size_t spk_size = sizeof(spk_info);
-  CHECK(peripheral_query_by_id(0, "linapple.speaker",
+  CHECK(linapple_peripheral_query_by_id(0, "linapple.speaker",
                                PERIPHERAL_QUERY_STORAGE_INFO, &spk_info,
                                &spk_size) != peripheral_ok);
 }
@@ -218,27 +218,27 @@ TEST_CASE("Generic Storage ABI defensive boundary and error handling") {
   const std::string new_image = tmp.path() + "/x.dsk";
 
   size_t req_info_size = 0;
-  CHECK(peripheral_query_by_id(disk_slot, "linapple.disk_II",
+  CHECK(linapple_peripheral_query_by_id(disk_slot, "linapple.disk_II",
                                PERIPHERAL_QUERY_STORAGE_INFO, nullptr,
                                &req_info_size) == peripheral_ok);
   CHECK(req_info_size == sizeof(PeripheralStorageInfo));
 
   size_t req_unit_size = 0;
-  CHECK(peripheral_query_by_id(disk_slot, "linapple.disk_II",
+  CHECK(linapple_peripheral_query_by_id(disk_slot, "linapple.disk_II",
                                PERIPHERAL_QUERY_STORAGE_UNIT, nullptr,
                                &req_unit_size) == peripheral_ok);
   CHECK(req_unit_size == sizeof(PeripheralStorageUnitStatus));
 
   PeripheralStorageInfo info{};
   size_t small_info = 1;
-  CHECK(peripheral_query_by_id(disk_slot, "linapple.disk_II",
+  CHECK(linapple_peripheral_query_by_id(disk_slot, "linapple.disk_II",
                                PERIPHERAL_QUERY_STORAGE_INFO, &info,
                                &small_info) == peripheral_error);
   CHECK(small_info == sizeof(PeripheralStorageInfo));
 
   PeripheralStorageUnitStatus unit{};
   size_t small_unit = 1;
-  CHECK(peripheral_query_by_id(disk_slot, "linapple.disk_II",
+  CHECK(linapple_peripheral_query_by_id(disk_slot, "linapple.disk_II",
                                PERIPHERAL_QUERY_STORAGE_UNIT, &unit,
                                &small_unit) == peripheral_error);
   CHECK(small_unit == sizeof(PeripheralStorageUnitStatus));
@@ -251,7 +251,7 @@ TEST_CASE("Generic Storage ABI defensive boundary and error handling") {
   PeripheralStorageFormatInfo fmt{};
   fmt.index = 999;
   size_t fmt_size = sizeof(fmt);
-  CHECK(peripheral_query_by_id(disk_slot, "linapple.disk_II",
+  CHECK(linapple_peripheral_query_by_id(disk_slot, "linapple.disk_II",
                                PERIPHERAL_QUERY_STORAGE_FORMAT_INFO, &fmt,
                                &fmt_size) == peripheral_error);
 

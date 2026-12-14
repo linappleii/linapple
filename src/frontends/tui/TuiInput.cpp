@@ -23,7 +23,7 @@
 #include "apple2/peripherals/Peripheral_Types.h"
 #include "apple2/peripherals/disk/DiskCommands.h"
 #include "core/LinAppleCore.h"
-#include "core/Registry.h"
+#include "frontends/common/FrontendConfig.h"
 #include "frontends/common/AppController.h"
 #include "frontends/common/AudioMixer.h"
 #include "frontends/common/FrontendState.h"
@@ -182,7 +182,7 @@ auto soft_reset_machine() -> void {
 auto restart_machine() -> void { app_controller_set_restart(true); }
 
 auto swap_drives() -> void {
-  if (peripheral_command(disk_default_slot, disk_cmd_swap_drives, nullptr, 0) ==
+  if (linapple_peripheral_command(disk_default_slot, disk_cmd_swap_drives, nullptr, 0) ==
       peripheral_ok) {
     app_controller_save_disk_config(0);
     app_controller_save_disk_config(1);
@@ -210,14 +210,14 @@ auto toggle_debugger() -> void {
 }
 
 auto save_configuration() -> void {
-  Configuration::instance().set_int(
+  frontend_config::set_int(
       "Configuration", "Video Emulation",
       static_cast<int>(linapple_video_get_mode()));
-  Configuration::instance().set_int("Configuration", "Emulation Speed",
+  frontend_config::set_int("Configuration", "Emulation Speed",
                                     linapple_get_speed());
-  Configuration::instance().set_int("Configuration", "Fullscreen",
+  frontend_config::set_int("Configuration", "Fullscreen",
                                     frontend_state.fullscreen ? 1 : 0);
-  Configuration::instance().save();
+  frontend_config::save();
 }
 
 auto cycle_video_mode() -> void {
