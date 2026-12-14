@@ -15,6 +15,12 @@ Debugger).
    `linapple_frontend_abi_version`. Callback descriptors
    (`LinappleFrontendCallbacks`) validate `abi_version`, `struct_size`, and
    exact agreement between capability bits and non-NULL callback pointers.
+   A descriptor from an older header is read only up to its `struct_size`,
+   which must end on a member, and the members past it count as NULL.
+   `linapple_register_frontend_callbacks` is the only way to receive video,
+   audio, title and log callbacks. Registering replaces the previous
+   descriptor, and registering or clearing returns only once none of the
+   previous descriptor's callbacks is running.
 3. **Memory Safety & Immutability ("Parse at the Perimeter"):**
    - All string outputs take a caller-owned
      `LinappleStringBuf { char* data; size_t capacity; }`, always NUL-terminate
@@ -29,9 +35,8 @@ Debugger).
      (`linapple_debug_acquire_frame` / `linapple_debug_release_frame`) is a
      private copy under a lock of its own, so holding it never blocks the video
      frame.
-   - `on_video_frame` and the legacy `linapple_set_video_callback` callback
-     run with the video frame lock held. `frame_seq` advances by one for each
-     refresh that writes new pixels, and only then.
+   - `on_video_frame` runs with the video frame lock held. `frame_seq`
+     advances by one for each refresh that writes new pixels, and only then.
    - All inputs are validated at ABI entry points before entering core
      internals.
 4. **Multi-Slot & Slot 0 Addressing:** Expansion slots (`1..7`) may hold

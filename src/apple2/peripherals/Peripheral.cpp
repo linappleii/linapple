@@ -27,10 +27,6 @@
 #include "core/Registry.h"
 #include "core/Util_Text.h"
 
-FrontendAudioChannelCallback frontend_audio_channel_cb = nullptr;
-FrontendAudioSourceRegisterCallback frontend_audio_register_cb = nullptr;
-FrontendAudioSourceUnregisterCallback frontend_audio_unregister_cb = nullptr;
-
 auto peripheral_get_builtin_registry() -> std::vector<Peripheral*>& {
   static std::vector<Peripheral*> registry;
   return registry;
@@ -445,15 +441,14 @@ static auto host_set_config(const char* section, const char* key,
 
 static auto announce_audio_source(int slot, Peripheral* api, void* instance)
     -> void {
-  if (api == nullptr || api->query == nullptr ||
-      frontend_audio_register_cb == nullptr) {
+  if (api == nullptr || api->query == nullptr) {
     return;
   }
   PeripheralAudioInfo info{};
   size_t out_size = sizeof(info);
   if (api->query(instance, PERIPHERAL_QUERY_AUDIO_INFO, &info, &out_size) ==
       peripheral_ok) {
-    frontend_audio_register_cb(slot, api->id, &info);
+    frontend_forward_audio_source_register(slot, api->id, &info);
   }
 }
 
@@ -525,10 +520,8 @@ static auto host_audio_push_channels(void* instance,
     }
   }
 
-  if (frontend_audio_channel_cb != nullptr) {
-    frontend_audio_channel_cb(peripheral_id, slot, channel_buffers,
-                              num_channels, num_samples);
-  }
+  frontend_forward_audio_channels(peripheral_id, slot, channel_buffers,
+                                  num_channels, num_samples);
 }
 
 // A card pulling RESET' resets the whole machine, so the MMU's switches go
@@ -1034,9 +1027,7 @@ static auto clear_all_peripherals() -> void {
   direct_io_handlers.fill({});
 
   for (size_t i = 0; i < num_slots; ++i) {
-    if (frontend_audio_unregister_cb != nullptr) {
-      frontend_audio_unregister_cb(static_cast<int>(i));
-    }
+    frontend_forward_audio_source_unregister(static_cast<int>(i));
     peripheral_activity_state.at(i) = false;
     peripheral_activity_seen.at(i) = false;
     for (auto& ap : active_peripherals.at(i)) {
@@ -1197,9 +1188,7 @@ auto peripheral_unregister(int slot) -> int {
   if (slot < 0 || slot >= static_cast<int>(num_slots)) {
     return -1;
   }
-  if (frontend_audio_unregister_cb != nullptr) {
-    frontend_audio_unregister_cb(slot);
-  }
+  frontend_forward_audio_source_unregister(slot);
   auto& slot_peripherals = active_peripherals.at(static_cast<size_t>(slot));
   for (const auto& ap : slot_peripherals) {
     remove_direct_io_handlers_for_instance(ap.instance);

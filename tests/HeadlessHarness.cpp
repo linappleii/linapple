@@ -9,8 +9,10 @@
 #include "apple2/Memory.h"
 #include "apple2/Video.h"
 #include "apple2/peripherals/Peripheral.h"
+#include "apple2/peripherals/Peripheral_Audio.h"
 #include "apple2/peripherals/disk/DiskCommands.h"
 #include "core/LinAppleCore.h"
+#include "core/LinAppleCore_Types.h"
 #include "core/Registry.h"
 #include "core/Util_Crc32.h"
 #include "core/Util_Text.h"
@@ -23,17 +25,34 @@
 
 namespace {
 
-HeadlessHarness* active_harness = nullptr;
-
-auto on_audio(const char* peripheral_id, int slot, const float* const* channels,
-              size_t num_channels, size_t num_samples) -> void {
+auto on_audio_channels(void* ctx, const char* peripheral_id, int slot,
+                       const float* const* channels, size_t num_channels,
+                       size_t num_samples) -> void {
   (void)peripheral_id;
   (void)slot;
   (void)channels;
   (void)num_channels;
-  if (active_harness != nullptr) {
-    active_harness->handle_audio(nullptr, num_samples);
-  }
+  static_cast<HeadlessHarness*>(ctx)->handle_audio(nullptr, num_samples);
+}
+
+auto on_audio_source_register(void* ctx, int slot, const char* peripheral_id,
+                              const PeripheralAudioInfo* info) -> void {
+  (void)ctx;
+  (void)slot;
+  (void)peripheral_id;
+  (void)info;
+}
+
+auto on_audio_source_unregister(void* ctx, int slot, const char* peripheral_id)
+    -> void {
+  (void)ctx;
+  (void)slot;
+  (void)peripheral_id;
+}
+
+auto on_video_frame(void* ctx, const LinappleFrameView* frame) -> void {
+  (void)frame;
+  ++static_cast<HeadlessHarness*>(ctx)->total_video_frames;
 }
 
 }  // namespace
@@ -57,11 +76,8 @@ HeadlessHarness::HeadlessHarness(
   app_controller_load_initial_media(&config);
 }
 
-auto HeadlessHarness::start(
-    const TestFixtures::ScopedTestConfig& test_config, AppConfig* config)
-    -> void {
-  active_harness = this;
-
+auto HeadlessHarness::start(const TestFixtures::ScopedTestConfig& test_config,
+                            AppConfig* config) -> void {
   util_safe_strcpy(config->config_path.data(), test_config.c_str(),
                    path_max_len);
   app_env_resolve_paths(config);
@@ -69,7 +85,7 @@ auto HeadlessHarness::start(
   app_controller_initialize(config);
 
   video_set_rendering_enabled(false);
-  linapple_set_audio_channel_callback(on_audio);
+  register_callbacks(false);
 
   is_initialized = true;
 }
@@ -77,13 +93,33 @@ auto HeadlessHarness::start(
 HeadlessHarness::~HeadlessHarness() {
   if (is_initialized) {
     video_set_rendering_enabled(true);
-    linapple_set_audio_channel_callback(nullptr);
+    linapple_register_frontend_callbacks(nullptr);
     app_controller_shutdown();
     is_initialized = false;
   }
-  if (active_harness == this) {
-    active_harness = nullptr;
+}
+
+auto HeadlessHarness::register_callbacks(bool with_video) -> void {
+  LinappleFrontendCallbacks callbacks{};
+  callbacks.abi_version = linapple_frontend_abi_version;
+  callbacks.struct_size = sizeof(callbacks);
+  callbacks.capabilities = linapple_frontend_cap_audio;
+  callbacks.ctx = this;
+  callbacks.on_audio_channels = on_audio_channels;
+  callbacks.on_audio_source_register = on_audio_source_register;
+  callbacks.on_audio_source_unregister = on_audio_source_unregister;
+  if (with_video) {
+    callbacks.capabilities |= linapple_frontend_cap_video;
+    callbacks.on_video_frame = on_video_frame;
   }
+  REQUIRE(linapple_register_frontend_callbacks(&callbacks) == linapple_ok);
+}
+
+auto HeadlessHarness::count_video_frames(bool enabled) -> void {
+  if (enabled) {
+    total_video_frames = 0;
+  }
+  register_callbacks(enabled);
 }
 
 auto HeadlessHarness::mount_disk(int slot, int drive, const std::string& path)
@@ -182,6 +218,10 @@ auto HeadlessHarness::get_text_row(int row, bool trim_trailing)
 
 auto HeadlessHarness::get_audio_sample_count() const -> size_t {
   return total_audio_samples;
+}
+
+auto HeadlessHarness::get_video_frame_count() const -> size_t {
+  return total_video_frames;
 }
 
 auto HeadlessHarness::assert_screen_matches(uint32_t golden_crc) -> void {

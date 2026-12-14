@@ -87,16 +87,11 @@ class ScopedFrontend {
     channel_samples.clear();
 
     audio_mixer_initialize(DEVICE_RATE_HZ);
-    linapple_set_audio_source_register_callback(record_announce);
-    linapple_set_audio_source_unregister_callback(
-        [](int slot) -> void { audio_mixer_unregister_source(slot); });
-    linapple_set_audio_channel_callback(record_channel);
+    TestFixtures::register_audio_callbacks(&callbacks_);
   }
 
   ~ScopedFrontend() {
-    linapple_set_audio_channel_callback(nullptr);
-    linapple_set_audio_source_register_callback(nullptr);
-    linapple_set_audio_source_unregister_callback(nullptr);
+    linapple_register_frontend_callbacks(nullptr);
     audio_mixer_destroy();
     app_controller_shutdown();
   }
@@ -119,6 +114,11 @@ class ScopedFrontend {
   TestFixtures::ScopedCpuContext cpu_{};
   AppConfig app_config_{};
   bool initialized_{false};
+  TestFixtures::AudioCallbacks callbacks_{
+      record_channel,
+      record_announce,
+      [](int slot) -> void { audio_mixer_unregister_source(slot); },
+  };
 };
 
 auto non_zero_frames(const std::vector<int16_t>& stereo) -> size_t {

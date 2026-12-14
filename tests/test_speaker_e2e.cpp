@@ -61,7 +61,7 @@ auto record_tap(const char* peripheral_id, int slot,
  * @brief The whole chain from the soft switch to interleaved PCM.
  *
  * Peripheral, host, core, announce, mixer, resampler, gain and clip, wired
- * exactly as sdl2/Main.cpp wires them. No mocks, no device, no files.
+ * exactly as the frontends wire them. No mocks, no device, no files.
  */
 class SpeakerChain {
  public:
@@ -72,20 +72,11 @@ class SpeakerChain {
     audio_mixer_initialize(DEVICE_RATE_HZ);
     audio_mixer_set_channel_tap_callback(record_tap);
 
-    linapple_set_audio_source_register_callback(
-        [](int slot, const char* peripheral_id,
-           const PeripheralAudioInfo* info) -> void {
-          audio_mixer_register_source(slot, peripheral_id, info);
-        });
-    linapple_set_audio_source_unregister_callback(
-        [](int slot) -> void { audio_mixer_unregister_source(slot); });
-    linapple_set_audio_channel_callback(
-        [](const char* peripheral_id, int slot, const float* const* channels,
-           size_t num_channels, size_t num_samples) -> void {
-          audio_mixer_upload_channels(peripheral_id, slot, channels,
-                                      num_channels,
-                                      static_cast<uint32_t>(num_samples));
-        });
+    LinappleFrontendCallbacks callbacks{};
+    callbacks.abi_version = linapple_frontend_abi_version;
+    callbacks.struct_size = sizeof(callbacks);
+    audio_mixer_bind_frontend_callbacks(&callbacks);
+    REQUIRE(linapple_register_frontend_callbacks(&callbacks) == linapple_ok);
 
     // The core puts the speaker in slot 0 as motherboard hardware. The
     // manifest names only the first of the slot's several occupants, so what

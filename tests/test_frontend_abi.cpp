@@ -1,19 +1,21 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
-#include "doctest.h"
-
+#include <algorithm>
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <future>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <thread>
 #include <utility>
 #include <vector>
 
+#include "apple2/Memory.h"
 #include "apple2/peripherals/Peripheral_Types.h"
 #include "core/LinAppleCore.h"
 #include "core/LinAppleCore_Config.h"
@@ -21,6 +23,7 @@
 #include "core/LinAppleCore_Peripheral.h"
 #include "core/LinAppleCore_Types.h"
 #include "core/LinAppleCore_Video.h"
+#include "doctest.h"
 #include "test_fixtures.h"
 #include "test_fixtures_core.h"
 #include "test_frontend_abi_c.h"
@@ -201,6 +204,214 @@ TEST_CASE(
   frontend_abi_c_trigger_title("Ignored After Null");
   CHECK(capture.call_count == 2);
 }
+
+TEST_CASE("S2: an older descriptor is read only up to its size") {
+  const FrontendAbiStateGuard guard;
+  FrontendAbiTitleCapture capture{};
+
+  CHECK(frontend_abi_c_register_sized_title_cb(
+            offsetof(LinappleFrontendCallbacks, on_log),
+            linapple_frontend_cap_title, &capture) == linapple_ok);
+  frontend_abi_c_trigger_title("Older Header");
+  CHECK(capture.call_count == 1);
+  CHECK(std::string(capture.last_title) == "Older Header");
+}
+
+TEST_CASE("S2: a header-only descriptor is accepted") {
+  const FrontendAbiStateGuard guard;
+  CHECK(frontend_abi_c_register_sized_title_cb(
+            offsetof(LinappleFrontendCallbacks, on_video_frame),
+            linapple_frontend_cap_none, nullptr) == linapple_ok);
+}
+
+TEST_CASE("S2: a capability whose callback lies past struct_size is refused") {
+  const FrontendAbiStateGuard guard;
+  FrontendAbiTitleCapture capture{};
+  CHECK(frontend_abi_c_register_sized_title_cb(
+            offsetof(LinappleFrontendCallbacks, on_title_changed),
+            linapple_frontend_cap_title,
+            &capture) == linapple_err_invalid_argument);
+}
+
+TEST_CASE("S2: a descriptor size off a member boundary is refused") {
+  const FrontendAbiStateGuard guard;
+  CHECK(frontend_abi_c_register_sized_title_cb(
+            offsetof(LinappleFrontendCallbacks, on_video_frame) - 1,
+            linapple_frontend_cap_none,
+            nullptr) == linapple_err_invalid_argument);
+  CHECK(frontend_abi_c_register_sized_title_cb(
+            offsetof(LinappleFrontendCallbacks, on_audio_channels) + 1,
+            linapple_frontend_cap_none,
+            nullptr) == linapple_err_invalid_argument);
+  CHECK(frontend_abi_c_register_sized_title_cb(
+            sizeof(LinappleFrontendCallbacks) - 1, linapple_frontend_cap_none,
+            nullptr) == linapple_err_invalid_argument);
+  CHECK(frontend_abi_c_register_sized_title_cb(
+            sizeof(LinappleFrontendCallbacks) + 1, linapple_frontend_cap_none,
+            nullptr) == linapple_err_invalid_argument);
+}
+
+TEST_CASE("S2: on_log receives the core's log lines") {
+  const FrontendAbiStateGuard guard;
+  const TestFixtures::ScopedTempDir dir;
+  const std::string missing = dir.path() + "/missing.aws";
+  FrontendAbiLogCapture capture{};
+
+  REQUIRE(frontend_abi_c_register_log_cb(&capture) == linapple_ok);
+  CHECK(frontend_abi_c_snapshot_load_file(missing.c_str()) ==
+        linapple_err_not_found);
+  CHECK(capture.call_count == 1);
+  CHECK(capture.last_level == log_error);
+  CHECK(std::string(capture.last_message).find(missing) != std::string::npos);
+}
+
+#ifdef ENABLE_PERIPHERAL_SPEAKER
+namespace {
+struct AudioEntry {
+  void* ctx;
+  int stamp;
+};
+
+// The first audio callback holds the emulation thread inside the frontend
+// until the test opens the latch, so a clear racing it has something to wait
+// for.
+struct AudioGate {
+  TestFixtures::OrderLog log;
+  std::mutex mutex;
+  std::vector<AudioEntry> entries;
+  std::once_flag first_entry;
+  std::promise<void> entered;
+  std::promise<void> latch;
+  std::shared_future<void> latch_opened{latch.get_future().share()};
+};
+
+struct AudioTap {
+  AudioGate* gate;
+};
+
+auto gated_audio_channels(void* ctx, const char* peripheral_id, int slot,
+                          const float* const* channels, size_t num_channels,
+                          size_t num_samples) -> void {
+  (void)peripheral_id;
+  (void)slot;
+  (void)channels;
+  (void)num_channels;
+  (void)num_samples;
+  AudioGate& gate = *static_cast<AudioTap*>(ctx)->gate;
+  {
+    const std::lock_guard<std::mutex> lock(gate.mutex);
+    gate.entries.push_back({ctx, gate.log.stamp()});
+  }
+  std::call_once(gate.first_entry, [&gate] {
+    gate.entered.set_value();
+    gate.latch_opened.wait();
+  });
+}
+
+constexpr uint16_t speaker_toggle = 0xC030;
+
+// A toggled cone keeps ringing for well over a frame, so the frame that
+// follows pushes samples.
+auto strobe_speaker() -> void { io_map_dispatch(0, speaker_toggle, 0, 0, 0); }
+
+struct Registrar {
+  LinappleStatus status;
+  int return_stamp;
+};
+
+struct RegistrationRace {
+  int latch_open_stamp;
+  Registrar registrar;
+};
+
+// Holds the emulation thread inside the first audio callback, runs
+// `registration` on another thread, and opens the latch once that thread is
+// about to block.
+template <typename Registration>
+auto race_registration_against_audio(AudioGate& gate, Registration registration)
+    -> RegistrationRace {
+  strobe_speaker();
+  std::future<void> emulation = std::async(std::launch::async, [] {
+    linapple_run_frame(linapple_get_frame_cycles());
+  });
+  REQUIRE(gate.entered.get_future().wait_for(
+              TestFixtures::contender_deadline) == std::future_status::ready);
+
+  std::promise<void> started;
+  const std::future<void> started_signal = started.get_future();
+  std::future<Registrar> registrar =
+      std::async(std::launch::async, [&gate, &started, registration] {
+        started.set_value();
+        const LinappleStatus status = registration();
+        return Registrar{status, gate.log.stamp()};
+      });
+  REQUIRE(started_signal.wait_for(TestFixtures::contender_deadline) ==
+          std::future_status::ready);
+  std::this_thread::sleep_for(TestFixtures::settle_window);
+  const int latch_open_stamp = gate.log.stamp();
+  gate.latch.set_value();
+
+  REQUIRE(registrar.wait_for(TestFixtures::contender_deadline) ==
+          std::future_status::ready);
+  const Registrar registrar_result = registrar.get();
+  REQUIRE(emulation.wait_for(TestFixtures::contender_deadline) ==
+          std::future_status::ready);
+  emulation.get();
+
+  strobe_speaker();
+  linapple_run_frame(linapple_get_frame_cycles());
+  return RegistrationRace{latch_open_stamp, registrar_result};
+}
+
+auto entries_after(AudioGate& gate, void* ctx, int stamp) -> std::ptrdiff_t {
+  const std::lock_guard<std::mutex> lock(gate.mutex);
+  return std::count_if(gate.entries.begin(), gate.entries.end(),
+                       [ctx, stamp](const AudioEntry& entry) {
+                         return entry.ctx == ctx && entry.stamp > stamp;
+                       });
+}
+}  // namespace
+
+TEST_CASE("S2: clearing the callbacks waits for an audio callback in flight") {
+  const FrontendAbiStateGuard guard;
+  AudioGate gate;
+  AudioTap tap_a{&gate};
+  const TestFixtures::ScopedTestConfig cfg(
+      TestFixtures::ScopedTestConfig::enhanced_2e_only());
+  const TestFixtures::ScopedCore core(cfg);
+  REQUIRE(frontend_abi_c_set_mode(app_mode_running) == linapple_ok);
+  REQUIRE(frontend_abi_c_register_audio_cb(&tap_a, gated_audio_channels) ==
+          linapple_ok);
+
+  const RegistrationRace race = race_registration_against_audio(
+      gate, [] { return frontend_abi_c_clear_callbacks(); });
+
+  CHECK(race.registrar.status == linapple_ok);
+  CHECK(race.registrar.return_stamp > race.latch_open_stamp);
+  CHECK(entries_after(gate, &tap_a, race.registrar.return_stamp) == 0);
+}
+
+TEST_CASE("S2: replacing the callbacks waits for an audio callback in flight") {
+  const FrontendAbiStateGuard guard;
+  AudioGate gate;
+  AudioTap tap_a{&gate};
+  AudioTap tap_b{&gate};
+  const TestFixtures::ScopedTestConfig cfg(
+      TestFixtures::ScopedTestConfig::enhanced_2e_only());
+  const TestFixtures::ScopedCore core(cfg);
+  REQUIRE(frontend_abi_c_set_mode(app_mode_running) == linapple_ok);
+  REQUIRE(frontend_abi_c_register_audio_cb(&tap_a, gated_audio_channels) ==
+          linapple_ok);
+
+  const RegistrationRace race = race_registration_against_audio(gate, [&tap_b] {
+    return frontend_abi_c_register_audio_cb(&tap_b, gated_audio_channels);
+  });
+
+  CHECK(race.registrar.status == linapple_ok);
+  CHECK(race.registrar.return_stamp > race.latch_open_stamp);
+  CHECK(entries_after(gate, &tap_a, race.registrar.return_stamp) == 0);
+}
+#endif
 
 TEST_CASE("Frontend C99 ABI validates machine type and rejects gaps") {
   const FrontendAbiStateGuard guard;
@@ -784,32 +995,6 @@ auto race_descriptor_frame(void* ctx, const LinappleFrameView* frame) -> void {
   hold_delivery_until_contender_waits(*static_cast<DeliveryRace*>(ctx));
 }
 
-// The legacy callback carries no context pointer.
-DeliveryRace* legacy_race = nullptr;
-
-auto race_legacy_frame(const uint32_t* pixels, int width, int height, int pitch)
-    -> void {
-  (void)pixels;
-  (void)width;
-  (void)height;
-  (void)pitch;
-  hold_delivery_until_contender_waits(*legacy_race);
-}
-
-struct ScopedLegacyVideoCallback {
-  explicit ScopedLegacyVideoCallback(LinappleVideoCallback cb) {
-    frontend_abi_c_set_legacy_video_cb(cb);
-  }
-  ~ScopedLegacyVideoCallback() { frontend_abi_c_set_legacy_video_cb(nullptr); }
-
-  ScopedLegacyVideoCallback(const ScopedLegacyVideoCallback&) = delete;
-  auto operator=(const ScopedLegacyVideoCallback&)
-      -> ScopedLegacyVideoCallback& = delete;
-  ScopedLegacyVideoCallback(ScopedLegacyVideoCallback&&) = delete;
-  auto operator=(ScopedLegacyVideoCallback&&)
-      -> ScopedLegacyVideoCallback& = delete;
-};
-
 auto read_frame_seq() -> uint64_t {
   LinappleFrameView view{};
   REQUIRE(frontend_abi_c_video_acquire_frame(&view) == linapple_ok);
@@ -884,27 +1069,6 @@ TEST_CASE("S2: on_video_frame runs with the frame locked") {
   std::future<RaceContender> b = contend_during_delivery(race);
   REQUIRE(frontend_abi_c_register_video_cb(&race, race_descriptor_frame) ==
           linapple_ok);
-  linapple_run_frame(linapple_get_frame_cycles());
-  REQUIRE(b.wait_for(TestFixtures::contender_deadline) ==
-          std::future_status::ready);
-  const RaceContender contender = b.get();
-  CHECK(contender.acquire_status == linapple_ok);
-  CHECK(contender.acquired_stamp > race.callback_return_stamp);
-}
-
-TEST_CASE("S2: the legacy video callback runs with the frame locked") {
-  const FrontendAbiStateGuard guard;
-  const TestFixtures::ScopedTestConfig cfg(
-      TestFixtures::ScopedTestConfig::enhanced_2e_only());
-  const TestFixtures::ScopedCore core(cfg);
-  REQUIRE(frontend_abi_c_set_mode(app_mode_running) == linapple_ok);
-  TestFixtures::run_until_frame_ready();
-  REQUIRE(frontend_abi_c_video_is_frame_ready());
-
-  DeliveryRace race;
-  legacy_race = &race;
-  std::future<RaceContender> b = contend_during_delivery(race);
-  const ScopedLegacyVideoCallback legacy(race_legacy_frame);
   linapple_run_frame(linapple_get_frame_cycles());
   REQUIRE(b.wait_for(TestFixtures::contender_deadline) ==
           std::future_status::ready);

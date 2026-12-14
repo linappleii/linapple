@@ -9,6 +9,7 @@
 #include <atomic>
 #include <chrono>
 #include <cinttypes>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -93,44 +94,99 @@ namespace {
 constexpr uint64_t cpu_test_max_cycles = 100000000;
 constexpr int full_speed_disk_iterations = 100;
 
-LinappleVideoCallback video_cb = nullptr;
-LinappleTitleCallback title_cb = nullptr;
+// Held across every call into the frontend, so a register or clear returns
+// only once no callback of the old descriptor is running and none can start.
+// Recursive because a callback may register, and registering audio replays
+// the current sources through the new descriptor.
+std::recursive_mutex frontend_callbacks_mutex;
 LinappleFrontendCallbacks frontend_callbacks{};
-bool frontend_callbacks_registered = false;
+// Lets the per-push and per-frame paths skip the lock when nobody listens.
+std::atomic<uint32_t> frontend_capabilities{linapple_frontend_cap_none};
+bool frontend_log_forwarding = false;
 // video_draw_mutex is recursive, so the holder is tracked here to refuse a
 // nested acquire and a release from a thread that holds nothing.
 std::atomic<std::thread::id> video_frame_holder{};
 
-auto descriptor_audio_channels(const char* peripheral_id, int slot,
-                               const float* const* channels,
-                               size_t num_channels, size_t num_samples)
-    -> void {
-  if (frontend_callbacks_registered &&
-      (frontend_callbacks.capabilities & linapple_frontend_cap_audio) != 0U &&
-      frontend_callbacks.on_audio_channels != nullptr) {
-    frontend_callbacks.on_audio_channels(frontend_callbacks.ctx, peripheral_id,
-                                         slot, channels, num_channels,
-                                         num_samples);
+// Every struct_size a released header has produced. The descriptor is
+// append-only, so each ends where a newer one adds a member.
+constexpr std::array<size_t, 7> frontend_descriptor_sizes = {
+    offsetof(LinappleFrontendCallbacks, on_video_frame),
+    offsetof(LinappleFrontendCallbacks, on_audio_channels),
+    offsetof(LinappleFrontendCallbacks, on_audio_source_register),
+    offsetof(LinappleFrontendCallbacks, on_audio_source_unregister),
+    offsetof(LinappleFrontendCallbacks, on_title_changed),
+    offsetof(LinappleFrontendCallbacks, on_log),
+    sizeof(LinappleFrontendCallbacks),
+};
+
+auto frontend_listens(uint32_t capability) -> bool {
+  return (frontend_capabilities.load(std::memory_order_acquire) & capability) !=
+         0U;
+}
+
+auto frontend_has(uint32_t capability) -> bool {
+  return (frontend_callbacks.capabilities & capability) != 0U;
+}
+
+auto to_peripheral_log_level(LogLevel level) -> PeripheralLogLevel {
+  switch (level) {
+    case LogLevel::error:
+      return log_error;
+    case LogLevel::warning:
+      return log_warn;
+    case LogLevel::info:
+      return log_info;
+    default:
+      return log_debug;
   }
 }
 
-auto descriptor_audio_register(int slot, const char* peripheral_id,
-                               const PeripheralAudioInfo* info) -> void {
-  if (frontend_callbacks_registered &&
-      (frontend_callbacks.capabilities & linapple_frontend_cap_audio) != 0U &&
-      frontend_callbacks.on_audio_source_register != nullptr) {
-    frontend_callbacks.on_audio_source_register(frontend_callbacks.ctx, slot,
-                                                peripheral_id, info);
+auto forward_log(LogLevel level, const char* message) -> void {
+  if (!frontend_listens(linapple_frontend_cap_log)) {
+    return;
+  }
+  const std::lock_guard<std::recursive_mutex> lock(frontend_callbacks_mutex);
+  if (frontend_has(linapple_frontend_cap_log)) {
+    frontend_callbacks.on_log(frontend_callbacks.ctx,
+                              to_peripheral_log_level(level), message);
   }
 }
 
-auto descriptor_audio_unregister(int slot) -> void {
-  if (frontend_callbacks_registered &&
-      (frontend_callbacks.capabilities & linapple_frontend_cap_audio) != 0U &&
-      frontend_callbacks.on_audio_source_unregister != nullptr) {
-    frontend_callbacks.on_audio_source_unregister(frontend_callbacks.ctx, slot,
-                                                  nullptr);
+auto validate_frontend_callbacks(const LinappleFrontendCallbacks& callbacks)
+    -> LinappleStatus {
+  constexpr uint32_t known_caps =
+      linapple_frontend_cap_video | linapple_frontend_cap_audio |
+      linapple_frontend_cap_title | linapple_frontend_cap_log;
+  if ((callbacks.capabilities & ~known_caps) != 0U) {
+    return linapple_err_invalid_argument;
   }
+  const bool has_video =
+      (callbacks.capabilities & linapple_frontend_cap_video) != 0U;
+  if (has_video != (callbacks.on_video_frame != nullptr)) {
+    return linapple_err_invalid_argument;
+  }
+  const bool has_audio =
+      (callbacks.capabilities & linapple_frontend_cap_audio) != 0U;
+  const bool any_audio_cb = callbacks.on_audio_channels != nullptr ||
+                            callbacks.on_audio_source_register != nullptr ||
+                            callbacks.on_audio_source_unregister != nullptr;
+  const bool all_audio_cb = callbacks.on_audio_channels != nullptr &&
+                            callbacks.on_audio_source_register != nullptr &&
+                            callbacks.on_audio_source_unregister != nullptr;
+  if (has_audio ? !all_audio_cb : any_audio_cb) {
+    return linapple_err_invalid_argument;
+  }
+  const bool has_title =
+      (callbacks.capabilities & linapple_frontend_cap_title) != 0U;
+  if (has_title != (callbacks.on_title_changed != nullptr)) {
+    return linapple_err_invalid_argument;
+  }
+  const bool has_log =
+      (callbacks.capabilities & linapple_frontend_cap_log) != 0U;
+  if (has_log != (callbacks.on_log != nullptr)) {
+    return linapple_err_invalid_argument;
+  }
+  return linapple_ok;
 }
 
 auto is_valid_machine_type(LinappleMachineType type) noexcept -> bool {
@@ -230,47 +286,51 @@ auto extension_matches_list(const char* ext, const char* list) -> bool {
 
 }  // namespace
 
-auto linapple_set_video_callback(LinappleVideoCallback cb) -> void {
-  video_cb = cb;
-}
-
-auto linapple_set_audio_channel_callback(FrontendAudioChannelCallback cb)
+auto frontend_forward_audio_channels(const char* peripheral_id, int slot,
+                                     const float* const* channels,
+                                     size_t num_channels, size_t num_samples)
     -> void {
-  frontend_audio_channel_cb = cb;
-}
-
-auto linapple_set_audio_source_register_callback(
-    FrontendAudioSourceRegisterCallback cb) -> void {
-  frontend_audio_register_cb = cb;
-  // A late subscriber is the normal case, not the exception: every frontend
-  // installs this callback from its audio init, which runs after
-  // app_controller_initialize has already registered the internal speaker
-  // and whatever is in the slots. Replaying the current state is what makes
-  // the init order stop mattering.
-  if (cb != nullptr) {
-    peripheral_announce_audio_sources();
+  if (!frontend_listens(linapple_frontend_cap_audio)) {
+    return;
+  }
+  const std::lock_guard<std::recursive_mutex> lock(frontend_callbacks_mutex);
+  if (frontend_has(linapple_frontend_cap_audio)) {
+    frontend_callbacks.on_audio_channels(frontend_callbacks.ctx, peripheral_id,
+                                         slot, channels, num_channels,
+                                         num_samples);
   }
 }
 
-auto linapple_set_audio_source_unregister_callback(
-    FrontendAudioSourceUnregisterCallback cb) -> void {
-  frontend_audio_unregister_cb = cb;
+auto frontend_forward_audio_source_register(int slot, const char* peripheral_id,
+                                            const PeripheralAudioInfo* info)
+    -> void {
+  if (!frontend_listens(linapple_frontend_cap_audio)) {
+    return;
+  }
+  const std::lock_guard<std::recursive_mutex> lock(frontend_callbacks_mutex);
+  if (frontend_has(linapple_frontend_cap_audio)) {
+    frontend_callbacks.on_audio_source_register(frontend_callbacks.ctx, slot,
+                                                peripheral_id, info);
+  }
 }
 
-auto linapple_set_title_callback(LinappleTitleCallback cb) -> void {
-  title_cb = cb;
+auto frontend_forward_audio_source_unregister(int slot) -> void {
+  if (!frontend_listens(linapple_frontend_cap_audio)) {
+    return;
+  }
+  const std::lock_guard<std::recursive_mutex> lock(frontend_callbacks_mutex);
+  if (frontend_has(linapple_frontend_cap_audio)) {
+    frontend_callbacks.on_audio_source_unregister(frontend_callbacks.ctx, slot,
+                                                  nullptr);
+  }
 }
 
 auto linapple_update_title(const char* title) -> void {
-  if (title == nullptr) {
+  if (title == nullptr || !frontend_listens(linapple_frontend_cap_title)) {
     return;
   }
-  if (title_cb != nullptr) {
-    title_cb(title);
-  }
-  if (frontend_callbacks_registered &&
-      (frontend_callbacks.capabilities & linapple_frontend_cap_title) != 0U &&
-      frontend_callbacks.on_title_changed != nullptr) {
+  const std::lock_guard<std::recursive_mutex> lock(frontend_callbacks_mutex);
+  if (frontend_has(linapple_frontend_cap_title)) {
     frontend_callbacks.on_title_changed(frontend_callbacks.ctx, title);
   }
 }
@@ -536,32 +596,26 @@ auto linapple_run_frame(uint32_t cycles) -> uint32_t {
   peripheral_manager_on_vblank(true);
   basic_sync_update();
 
-  const bool has_descriptor_video =
-      frontend_callbacks_registered &&
-      (frontend_callbacks.capabilities & linapple_frontend_cap_video) != 0U &&
-      frontend_callbacks.on_video_frame != nullptr;
-  if (video_cb == nullptr && !has_descriptor_video) {
+  if (!frontend_listens(linapple_frontend_cap_video)) {
     return executed;
   }
+  // The frame lock is taken before the callbacks lock everywhere, so a
+  // frontend holding the frame while it registers cannot deadlock delivery.
   const std::lock_guard<std::recursive_mutex> frame_lock(video_draw_mutex);
-  if (!video_is_frame_ready()) {
+  const std::lock_guard<std::recursive_mutex> callbacks_lock(
+      frontend_callbacks_mutex);
+  if (!frontend_has(linapple_frontend_cap_video) || !video_is_frame_ready()) {
     return executed;
   }
-  const uint32_t* output = video_get_output_buffer();
-  if (video_cb != nullptr) {
-    video_cb(output, video_width, video_height, video_width * bytes_per_pixel);
-  }
-  if (has_descriptor_video) {
-    const LinappleFrameView view = {
-        output,
-        video_frame_generation(),
-        static_cast<int32_t>(video_width),
-        static_cast<int32_t>(video_height),
-        static_cast<int32_t>(video_width * bytes_per_pixel),
-        0,
-    };
-    frontend_callbacks.on_video_frame(frontend_callbacks.ctx, &view);
-  }
+  const LinappleFrameView view = {
+      video_get_output_buffer(),
+      video_frame_generation(),
+      static_cast<int32_t>(video_width),
+      static_cast<int32_t>(video_height),
+      static_cast<int32_t>(video_width * bytes_per_pixel),
+      0,
+  };
+  frontend_callbacks.on_video_frame(frontend_callbacks.ctx, &view);
   video_clear_frame_ready();
   return executed;
 }
@@ -1071,77 +1125,36 @@ auto linapple_config_set_bool(const char* section, const char* key, bool value)
 
 auto linapple_register_frontend_callbacks(
     const LinappleFrontendCallbacks* callbacks) -> LinappleStatus {
-  if (callbacks == nullptr) {
-    if (frontend_audio_channel_cb == descriptor_audio_channels) {
-      linapple_set_audio_channel_callback(nullptr);
+  LinappleFrontendCallbacks incoming{};
+  if (callbacks != nullptr) {
+    if (callbacks->abi_version != linapple_frontend_abi_version) {
+      return linapple_err_abi_mismatch;
     }
-    if (frontend_audio_register_cb == descriptor_audio_register) {
-      linapple_set_audio_source_register_callback(nullptr);
+    const uint32_t size = callbacks->struct_size;
+    if (std::find(frontend_descriptor_sizes.begin(),
+                  frontend_descriptor_sizes.end(),
+                  size) == frontend_descriptor_sizes.end()) {
+      return linapple_err_invalid_argument;
     }
-    if (frontend_audio_unregister_cb == descriptor_audio_unregister) {
-      linapple_set_audio_source_unregister_callback(nullptr);
+    std::memcpy(&incoming, callbacks, size);
+    const LinappleStatus status = validate_frontend_callbacks(incoming);
+    if (status != linapple_ok) {
+      return status;
     }
-    frontend_callbacks = LinappleFrontendCallbacks{};
-    frontend_callbacks_registered = false;
-    return linapple_ok;
   }
-  if (callbacks->abi_version != linapple_frontend_abi_version) {
-    return linapple_err_abi_mismatch;
+
+  const std::lock_guard<std::recursive_mutex> lock(frontend_callbacks_mutex);
+  frontend_callbacks = incoming;
+  frontend_capabilities.store(incoming.capabilities, std::memory_order_release);
+  const bool wants_log = frontend_has(linapple_frontend_cap_log);
+  if (wants_log != frontend_log_forwarding) {
+    Logger::set_callback(wants_log ? forward_log : nullptr);
+    frontend_log_forwarding = wants_log;
   }
-  if (callbacks->struct_size != sizeof(LinappleFrontendCallbacks)) {
-    return linapple_err_invalid_argument;
-  }
-  constexpr uint32_t known_caps =
-      linapple_frontend_cap_video | linapple_frontend_cap_audio |
-      linapple_frontend_cap_title | linapple_frontend_cap_log;
-  if ((callbacks->capabilities & ~known_caps) != 0U) {
-    return linapple_err_invalid_argument;
-  }
-  const bool has_video =
-      (callbacks->capabilities & linapple_frontend_cap_video) != 0U;
-  if (has_video != (callbacks->on_video_frame != nullptr)) {
-    return linapple_err_invalid_argument;
-  }
-  const bool has_audio =
-      (callbacks->capabilities & linapple_frontend_cap_audio) != 0U;
-  const bool any_audio_cb = callbacks->on_audio_channels != nullptr ||
-                            callbacks->on_audio_source_register != nullptr ||
-                            callbacks->on_audio_source_unregister != nullptr;
-  const bool all_audio_cb = callbacks->on_audio_channels != nullptr &&
-                            callbacks->on_audio_source_register != nullptr &&
-                            callbacks->on_audio_source_unregister != nullptr;
-  if (has_audio ? !all_audio_cb : any_audio_cb) {
-    return linapple_err_invalid_argument;
-  }
-  const bool has_title =
-      (callbacks->capabilities & linapple_frontend_cap_title) != 0U;
-  if (has_title != (callbacks->on_title_changed != nullptr)) {
-    return linapple_err_invalid_argument;
-  }
-  const bool has_log =
-      (callbacks->capabilities & linapple_frontend_cap_log) != 0U;
-  if (has_log != (callbacks->on_log != nullptr)) {
-    return linapple_err_invalid_argument;
-  }
-  if (has_log) {
-    return linapple_err_unsupported;
-  }
-  frontend_callbacks = *callbacks;
-  frontend_callbacks_registered = true;
-  if (has_audio) {
-    linapple_set_audio_channel_callback(descriptor_audio_channels);
-    linapple_set_audio_source_unregister_callback(descriptor_audio_unregister);
-    linapple_set_audio_source_register_callback(descriptor_audio_register);
-  } else {
-    if (frontend_audio_channel_cb == descriptor_audio_channels) {
-      linapple_set_audio_channel_callback(nullptr);
-    }
-    if (frontend_audio_register_cb == descriptor_audio_register) {
-      linapple_set_audio_source_register_callback(nullptr);
-    }
-    if (frontend_audio_unregister_cb == descriptor_audio_unregister) {
-      linapple_set_audio_source_unregister_callback(nullptr);
-    }
+  // A frontend registers after the core has already placed the speaker and
+  // the slot cards, so it would otherwise never hear of them.
+  if (frontend_has(linapple_frontend_cap_audio)) {
+    peripheral_announce_audio_sources();
   }
   return linapple_ok;
 }

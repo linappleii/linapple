@@ -154,11 +154,11 @@ class ScopedAnnounceRecorder {
  public:
   ScopedAnnounceRecorder() {
     announcements.clear();
-    linapple_set_audio_source_register_callback(record_announcement);
+    TestFixtures::register_audio_callbacks(&callbacks_);
   }
 
   ~ScopedAnnounceRecorder() {
-    linapple_set_audio_source_register_callback(nullptr);
+    linapple_register_frontend_callbacks(nullptr);
     announcements.clear();
   }
 
@@ -178,6 +178,10 @@ class ScopedAnnounceRecorder {
   // holds the motherboard speaker. A case about a card in an expansion slot
   // drops that replay rather than counting it.
   static auto forget_replay() -> void { announcements.clear(); }
+
+ private:
+  TestFixtures::AudioCallbacks callbacks_{nullptr, record_announcement,
+                                          nullptr};
 };
 
 std::vector<float> pushed_samples;
@@ -205,11 +209,11 @@ class ScopedPushRecorder {
  public:
   ScopedPushRecorder() {
     clear();
-    linapple_set_audio_channel_callback(record_push);
+    TestFixtures::register_audio_callbacks(&callbacks_);
   }
 
   ~ScopedPushRecorder() {
-    linapple_set_audio_channel_callback(nullptr);
+    linapple_register_frontend_callbacks(nullptr);
     clear();
   }
 
@@ -233,6 +237,9 @@ class ScopedPushRecorder {
     pushed_channels = 0;
     pushed_slot = -1;
   }
+
+ private:
+  TestFixtures::AudioCallbacks callbacks_{record_push, nullptr, nullptr};
 };
 
 }  // namespace
@@ -492,20 +499,14 @@ constexpr uint32_t DEVICE_RATE_HZ = 48000;
 constexpr size_t DRAINED_FRAMES = 800;
 
 auto install_mixer_callbacks() -> void {
-  linapple_set_audio_source_register_callback(
-      [](int slot, const char* peripheral_id,
-         const PeripheralAudioInfo* info) -> void {
-        audio_mixer_register_source(slot, peripheral_id, info);
-      });
-  linapple_set_audio_channel_callback(
-      [](const char* peripheral_id, int slot, const float* const* channels,
-         size_t num_channels, size_t num_samples) -> void {
-        audio_mixer_upload_channels(peripheral_id, slot, channels, num_channels,
-                                    static_cast<uint32_t>(num_samples));
-      });
+  LinappleFrontendCallbacks callbacks{};
+  callbacks.abi_version = linapple_frontend_abi_version;
+  callbacks.struct_size = sizeof(callbacks);
+  audio_mixer_bind_frontend_callbacks(&callbacks);
+  REQUIRE(linapple_register_frontend_callbacks(&callbacks) == linapple_ok);
 }
 
-// One frame of tone through the real mixer, wired as sdl2/Main.cpp wires it,
+// One frame of tone through the real mixer, wired as the frontends wire it,
 // with the callbacks installed either side of the speaker's registration.
 auto tone_through_mixer(bool subscribe_before_register)
     -> std::vector<int16_t> {

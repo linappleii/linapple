@@ -12,26 +12,17 @@
 extern "C" {
 #endif
 
-typedef void (*FrontendAudioChannelCallback)(const char* peripheral_id,
-                                             int slot,
-                                             const float* const* channels,
-                                             size_t num_channels,
-                                             size_t num_samples);
-typedef void (*FrontendAudioSourceRegisterCallback)(
-    int slot, const char* peripheral_id, const PeripheralAudioInfo* info);
-typedef void (*FrontendAudioSourceUnregisterCallback)(int slot);
-
-void linapple_set_audio_channel_callback(FrontendAudioChannelCallback cb);
-void linapple_set_audio_source_register_callback(
-    FrontendAudioSourceRegisterCallback cb);
-void linapple_set_audio_source_unregister_callback(
-    FrontendAudioSourceUnregisterCallback cb);
 void peripheral_announce_audio_sources(void);
 
 #ifdef __cplusplus
-extern FrontendAudioChannelCallback frontend_audio_channel_cb;
-extern FrontendAudioSourceRegisterCallback frontend_audio_register_cb;
-extern FrontendAudioSourceUnregisterCallback frontend_audio_unregister_cb;
+/* The peripheral manager reports audio here and the core forwards it to the
+   registered LinappleFrontendCallbacks. */
+void frontend_forward_audio_channels(const char* peripheral_id, int slot,
+                                     const float* const* channels,
+                                     size_t num_channels, size_t num_samples);
+void frontend_forward_audio_source_register(int slot, const char* peripheral_id,
+                                            const PeripheralAudioInfo* info);
+void frontend_forward_audio_source_unregister(int slot);
 #endif
 
 #ifdef __cplusplus

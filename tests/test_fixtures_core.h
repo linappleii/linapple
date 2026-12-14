@@ -6,12 +6,14 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
 #include "apple2/CPU.h"
 #include "apple2/Memory.h"
 #include "apple2/peripherals/Peripheral.h"
+#include "apple2/peripherals/Peripheral_Audio.h"
 #include "apple2/peripherals/Peripheral_Internal.h"
 #include "core/LinAppleCore.h"
 #include "core/LinAppleCore_Video.h"
@@ -274,6 +276,86 @@ class ScopedByteSink {
 };
 
 /**
+ * @brief Audio callbacks without a context, any of which may be NULL.
+ *
+ * Many cases watch only one side of the audio seam, so they name just the
+ * callback they record and the rest is dropped.
+ */
+struct AudioCallbacks {
+  void (*channels)(const char* peripheral_id, int slot,
+                   const float* const* channels, size_t num_channels,
+                   size_t num_samples);
+  void (*source_register)(int slot, const char* peripheral_id,
+                          const PeripheralAudioInfo* info);
+  void (*source_unregister)(int slot);
+};
+
+/**
+ * @brief Registers an audio-only frontend descriptor that forwards to
+ * `callbacks`, which must outlive the registration. Throws if the core
+ * refuses it.
+ */
+inline auto register_audio_callbacks(AudioCallbacks* callbacks) -> void {
+  struct Forward {
+    static auto channels(void* ctx, const char* peripheral_id, int slot,
+                         const float* const* data, size_t num_channels,
+                         size_t num_samples) -> void {
+      const auto* self = static_cast<const AudioCallbacks*>(ctx);
+      if (self->channels != nullptr) {
+        self->channels(peripheral_id, slot, data, num_channels, num_samples);
+      }
+    }
+    static auto source_register(void* ctx, int slot, const char* peripheral_id,
+                                const PeripheralAudioInfo* info) -> void {
+      const auto* self = static_cast<const AudioCallbacks*>(ctx);
+      if (self->source_register != nullptr) {
+        self->source_register(slot, peripheral_id, info);
+      }
+    }
+    static auto source_unregister(void* ctx, int slot,
+                                  const char* peripheral_id) -> void {
+      (void)peripheral_id;
+      const auto* self = static_cast<const AudioCallbacks*>(ctx);
+      if (self->source_unregister != nullptr) {
+        self->source_unregister(slot);
+      }
+    }
+  };
+  LinappleFrontendCallbacks descriptor{};
+  descriptor.abi_version = linapple_frontend_abi_version;
+  descriptor.struct_size = sizeof(descriptor);
+  descriptor.capabilities = linapple_frontend_cap_audio;
+  descriptor.ctx = callbacks;
+  descriptor.on_audio_channels = Forward::channels;
+  descriptor.on_audio_source_register = Forward::source_register;
+  descriptor.on_audio_source_unregister = Forward::source_unregister;
+  if (linapple_register_frontend_callbacks(&descriptor) != linapple_ok) {
+    throw std::runtime_error("frontend audio callbacks refused");
+  }
+}
+
+/**
+ * @brief RAII audio-only frontend descriptor; clears every frontend callback
+ * on destruction.
+ */
+class ScopedAudioCallbacks {
+ public:
+  explicit ScopedAudioCallbacks(const AudioCallbacks& callbacks)
+      : callbacks_(callbacks) {
+    register_audio_callbacks(&callbacks_);
+  }
+  ~ScopedAudioCallbacks() { linapple_register_frontend_callbacks(nullptr); }
+
+  ScopedAudioCallbacks(const ScopedAudioCallbacks&) = delete;
+  auto operator=(const ScopedAudioCallbacks&) -> ScopedAudioCallbacks& = delete;
+  ScopedAudioCallbacks(ScopedAudioCallbacks&&) = delete;
+  auto operator=(ScopedAudioCallbacks&&) -> ScopedAudioCallbacks& = delete;
+
+ private:
+  AudioCallbacks callbacks_;
+};
+
+/**
  * @brief RAII swap of the active CPU context.
  *
  * The context is a process global, so a case that leaves a half-run one
@@ -315,9 +397,7 @@ class ScopedCore {
   }
 
   ~ScopedCore() {
-    linapple_set_audio_channel_callback(nullptr);
-    linapple_set_audio_source_register_callback(nullptr);
-    linapple_set_audio_source_unregister_callback(nullptr);
+    linapple_register_frontend_callbacks(nullptr);
     linapple_shutdown();
   }
 

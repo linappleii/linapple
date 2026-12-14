@@ -1,23 +1,32 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #include <cstddef>
-#include <cstdint>
 #include <iostream>
 
+#include "apple2/peripherals/Peripheral_Audio.h"
 #include "core/LinAppleCore.h"
+#include "core/LinAppleCore_Types.h"
 #include "core/Registry.h"
 #include "frontends/common/AppArgs.h"
 #include "frontends/common/AppController.h"
 
 namespace {
 
-auto video_callback(const uint32_t* /*pixels*/, int /*width*/, int /*height*/,
-                    int /*pitch*/) -> void {}
+auto on_video_frame(void* /*ctx*/, const LinappleFrameView* /*frame*/) -> void {
+}
 
-auto audio_callback(const char* /*peripheral_id*/, int /*slot*/,
-                    const float* const* /*channels*/, size_t /*num_channels*/,
-                    size_t /*num_samples*/) -> void {}
+auto on_audio_channels(void* /*ctx*/, const char* /*peripheral_id*/,
+                       int /*slot*/, const float* const* /*channels*/,
+                       size_t /*num_channels*/, size_t /*num_samples*/)
+    -> void {}
 
-auto title_callback(const char* /*title*/) -> void {}
+auto on_audio_source_register(void* /*ctx*/, int /*slot*/,
+                              const char* /*peripheral_id*/,
+                              const PeripheralAudioInfo* /*info*/) -> void {}
+
+auto on_audio_source_unregister(void* /*ctx*/, int /*slot*/,
+                                const char* /*peripheral_id*/) -> void {}
+
+auto on_title_changed(void* /*ctx*/, const char* /*title*/) -> void {}
 
 }  // namespace
 
@@ -37,9 +46,21 @@ auto main(int argc, char** argv) -> int {
 
   std::cout << "Starting LinApple Headless Frontend…" << std::endl;
 
-  linapple_set_video_callback(video_callback);
-  linapple_set_audio_channel_callback(audio_callback);
-  linapple_set_title_callback(title_callback);
+  LinappleFrontendCallbacks callbacks{};
+  callbacks.abi_version = linapple_frontend_abi_version;
+  callbacks.struct_size = sizeof(callbacks);
+  callbacks.capabilities = linapple_frontend_cap_video |
+                           linapple_frontend_cap_audio |
+                           linapple_frontend_cap_title;
+  callbacks.on_video_frame = on_video_frame;
+  callbacks.on_audio_channels = on_audio_channels;
+  callbacks.on_audio_source_register = on_audio_source_register;
+  callbacks.on_audio_source_unregister = on_audio_source_unregister;
+  callbacks.on_title_changed = on_title_changed;
+  if (linapple_register_frontend_callbacks(&callbacks) != linapple_ok) {
+    app_controller_shutdown();
+    return 1;
+  }
 
   app_controller_load_initial_media(&config);
 
@@ -51,9 +72,7 @@ auto main(int argc, char** argv) -> int {
     linapple_run_frame(apple2_frame_cycles);
   }
 
-  linapple_set_audio_channel_callback(nullptr);
-  linapple_set_video_callback(nullptr);
-  linapple_set_title_callback(nullptr);
+  linapple_register_frontend_callbacks(nullptr);
   app_controller_shutdown();
 
   std::cout << "Headless execution complete." << std::endl;

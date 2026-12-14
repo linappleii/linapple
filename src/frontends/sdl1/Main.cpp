@@ -10,7 +10,6 @@
 #include "SDL_events.h"
 #include "SDL_stdinc.h"
 #include "SDL_timer.h"
-#include "apple2/peripherals/Peripheral_Audio.h"
 #include "core/LinAppleCore.h"
 #include "core/Registry.h"
 #include "frontends/common/AppArgs.h"
@@ -86,30 +85,10 @@ auto ds_init() -> bool {
 
   audio_mixer_initialize(device_rate_hz);
 
-  linapple_set_audio_source_register_callback(
-      [](int slot, const char* peripheral_id,
-         const PeripheralAudioInfo* info) -> void {
-        audio_mixer_register_source(slot, peripheral_id, info);
-      });
-
-  linapple_set_audio_source_unregister_callback(
-      [](int slot) -> void { audio_mixer_unregister_source(slot); });
-
-  linapple_set_audio_channel_callback(
-      [](const char* peripheral_id, int slot, const float* const* channels,
-         size_t num_channels, size_t num_samples) -> void {
-        audio_mixer_upload_channels(peripheral_id, slot, channels, num_channels,
-                                    static_cast<uint32_t>(num_samples));
-      });
-
   return true;
 }
 
 auto ds_shutdown() -> void {
-  linapple_set_audio_channel_callback(nullptr);
-  linapple_set_audio_source_register_callback(nullptr);
-  linapple_set_audio_source_unregister_callback(nullptr);
-
   if (ds_available) {
     SDL_PauseAudio(1);
     SDL_CloseAudio();

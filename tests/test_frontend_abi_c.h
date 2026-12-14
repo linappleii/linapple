@@ -19,6 +19,17 @@ typedef struct FrontendAbiTitleCapture {
   char last_title[128];
 } FrontendAbiTitleCapture;
 
+typedef struct FrontendAbiLogCapture {
+  int call_count;
+  PeripheralLogLevel last_level;
+  char last_message[1024];
+} FrontendAbiLogCapture;
+
+typedef void (*FrontendAbiAudioChannels)(void* ctx, const char* peripheral_id,
+                                         int slot, const float* const* channels,
+                                         size_t num_channels,
+                                         size_t num_samples);
+
 int frontend_abi_c_runtime_version(void);
 int frontend_abi_c_header_version(void);
 
@@ -37,7 +48,12 @@ LinappleStatus frontend_abi_c_register_title_cb(
 LinappleStatus frontend_abi_c_register_video_cb(
     void* ctx,
     void (*on_video_frame)(void* ctx, const LinappleFrameView* frame));
-void frontend_abi_c_set_legacy_video_cb(LinappleVideoCallback cb);
+LinappleStatus frontend_abi_c_register_sized_title_cb(
+    uint32_t struct_size, uint32_t capabilities,
+    FrontendAbiTitleCapture* capture);
+LinappleStatus frontend_abi_c_register_log_cb(FrontendAbiLogCapture* capture);
+LinappleStatus frontend_abi_c_register_audio_cb(
+    void* ctx, FrontendAbiAudioChannels on_audio_channels);
 LinappleStatus frontend_abi_c_clear_callbacks(void);
 
 void frontend_abi_c_trigger_title(const char* title);

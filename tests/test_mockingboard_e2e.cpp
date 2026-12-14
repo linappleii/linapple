@@ -205,16 +205,7 @@ class MockingboardChain {
 
     audio_mixer_initialize(DEVICE_RATE_HZ);
     audio_mixer_set_channel_tap_callback(record_tap);
-    linapple_set_audio_channel_callback(
-        [](const char* peripheral_id, int slot, const float* const* channels,
-           size_t num_channels, size_t num_samples) -> void {
-          audio_mixer_upload_channels(peripheral_id, slot, channels,
-                                      num_channels,
-                                      static_cast<uint32_t>(num_samples));
-        });
-    linapple_set_audio_source_unregister_callback(
-        [](int slot) -> void { audio_mixer_unregister_source(slot); });
-    linapple_set_audio_source_register_callback(record_announce);
+    TestFixtures::register_audio_callbacks(&callbacks_);
   }
 
   ~MockingboardChain() {
@@ -291,6 +282,15 @@ class MockingboardChain {
 
  private:
   ScopedCore core_;
+  TestFixtures::AudioCallbacks callbacks_{
+      [](const char* peripheral_id, int slot, const float* const* channels,
+         size_t num_channels, size_t num_samples) -> void {
+        audio_mixer_upload_channels(peripheral_id, slot, channels, num_channels,
+                                    static_cast<uint32_t>(num_samples));
+      },
+      record_announce,
+      [](int slot) -> void { audio_mixer_unregister_source(slot); },
+  };
   bool registered_ = false;
   std::vector<int16_t> output_;
 };

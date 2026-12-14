@@ -30,7 +30,11 @@
 #include "core/LinAppleCore_Snapshot.h"
 #include "core/LinAppleCore_Types.h"
 
-enum { test_bad_abi_offset = 99, test_peripheral_cmd_max_data = 512 };
+enum {
+  test_bad_abi_offset = 99,
+  test_peripheral_cmd_max_data = 512,
+  test_junk_byte = 0xA5
+};
 
 typedef char storage_cmd_size_mount[sizeof(PeripheralStorageMountCmd) <=
                                             test_peripheral_cmd_max_data
@@ -84,6 +88,22 @@ static void dummy_audio_register(void* ctx, int slot, const char* peripheral_id,
   (void)slot;
   (void)peripheral_id;
   (void)info;
+}
+
+static void dummy_audio_unregister(void* ctx, int slot,
+                                   const char* peripheral_id) {
+  (void)ctx;
+  (void)slot;
+  (void)peripheral_id;
+}
+
+static void test_on_log(void* ctx, PeripheralLogLevel level,
+                        const char* message) {
+  FrontendAbiLogCapture* cap = (FrontendAbiLogCapture*)ctx;
+  cap->call_count += 1;
+  cap->last_level = level;
+  strncpy(cap->last_message, message, sizeof(cap->last_message) - 1);
+  cap->last_message[sizeof(cap->last_message) - 1] = '\0';
 }
 
 static LinappleFrontendCallbacks make_base_descriptor(void) {
@@ -185,8 +205,44 @@ LinappleStatus frontend_abi_c_register_video_cb(
   return linapple_register_frontend_callbacks(&cb);
 }
 
-void frontend_abi_c_set_legacy_video_cb(LinappleVideoCallback cb) {
-  linapple_set_video_callback(cb);
+/* A descriptor from an older header ends at struct_size. The rest of the
+   buffer is filled with a non-NULL pattern, so a core that reads past the
+   declared size sees junk pointers. */
+LinappleStatus frontend_abi_c_register_sized_title_cb(
+    uint32_t struct_size, uint32_t capabilities,
+    FrontendAbiTitleCapture* capture) {
+  union {
+    LinappleFrontendCallbacks cb[2];
+    unsigned char bytes[2 * sizeof(LinappleFrontendCallbacks)];
+  } buffer;
+  LinappleFrontendCallbacks full = make_base_descriptor();
+  const size_t copied = struct_size < sizeof(full) ? struct_size : sizeof(full);
+  full.struct_size = struct_size;
+  full.capabilities = capabilities;
+  full.ctx = capture;
+  full.on_title_changed = test_on_title;
+  memset(buffer.bytes, test_junk_byte, sizeof(buffer.bytes));
+  memcpy(buffer.bytes, &full, copied);
+  return linapple_register_frontend_callbacks(&buffer.cb[0]);
+}
+
+LinappleStatus frontend_abi_c_register_log_cb(FrontendAbiLogCapture* capture) {
+  LinappleFrontendCallbacks cb = make_base_descriptor();
+  cb.capabilities = linapple_frontend_cap_log;
+  cb.ctx = capture;
+  cb.on_log = test_on_log;
+  return linapple_register_frontend_callbacks(&cb);
+}
+
+LinappleStatus frontend_abi_c_register_audio_cb(
+    void* ctx, FrontendAbiAudioChannels on_audio_channels) {
+  LinappleFrontendCallbacks cb = make_base_descriptor();
+  cb.capabilities = linapple_frontend_cap_audio;
+  cb.ctx = ctx;
+  cb.on_audio_channels = on_audio_channels;
+  cb.on_audio_source_register = dummy_audio_register;
+  cb.on_audio_source_unregister = dummy_audio_unregister;
+  return linapple_register_frontend_callbacks(&cb);
 }
 
 LinappleStatus frontend_abi_c_clear_callbacks(void) {

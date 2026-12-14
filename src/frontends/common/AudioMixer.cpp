@@ -625,6 +625,37 @@ auto audio_mixer_set_source_gain(int slot, float gain) -> void {
   }
 }
 
+auto audio_mixer_bind_frontend_callbacks(LinappleFrontendCallbacks* callbacks)
+    -> void {
+  struct Forward {
+    static auto channels(void* ctx, const char* peripheral_id, int slot,
+                         const float* const* data, size_t num_channels,
+                         size_t num_samples) -> void {
+      (void)ctx;
+      audio_mixer_upload_channels(peripheral_id, slot, data, num_channels,
+                                  static_cast<uint32_t>(num_samples));
+    }
+    static auto source_register(void* ctx, int slot, const char* peripheral_id,
+                                const PeripheralAudioInfo* info) -> void {
+      (void)ctx;
+      audio_mixer_register_source(slot, peripheral_id, info);
+    }
+    static auto source_unregister(void* ctx, int slot,
+                                  const char* peripheral_id) -> void {
+      (void)ctx;
+      (void)peripheral_id;
+      audio_mixer_unregister_source(slot);
+    }
+  };
+  if (callbacks == nullptr) {
+    return;
+  }
+  callbacks->capabilities |= linapple_frontend_cap_audio;
+  callbacks->on_audio_channels = Forward::channels;
+  callbacks->on_audio_source_register = Forward::source_register;
+  callbacks->on_audio_source_unregister = Forward::source_unregister;
+}
+
 auto audio_mixer_set_channel_tap_callback(AudioChannelTapCallback cb) -> void {
   channel_tap_cb = cb;
 }

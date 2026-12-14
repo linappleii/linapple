@@ -9,8 +9,10 @@
 #include "Frame.h"
 #include "SdlBackend.h"
 #include "core/LinAppleCore.h"
+#include "core/LinAppleCore_Types.h"
 #include "core/Log.h"
 #include "frontends/common/AppController.h"
+#include "frontends/common/AudioMixer.h"
 #include "frontends/common/Frontend.h"
 #include "frontends/common/MouseFrontend.h"
 #include "frontends/common/sdl/JoystickFrontend.h"
@@ -52,8 +54,23 @@ auto sys_shutdown() -> void {
 #endif
 }
 
-static auto frontend_set_window_title(const char* title) -> void {
+static auto frontend_set_window_title(void* ctx, const char* title) -> void {
+  (void)ctx;
   sdl_compat_set_window_title(title);
+}
+
+static auto register_frontend_callbacks(bool with_audio) -> void {
+  LinappleFrontendCallbacks callbacks{};
+  callbacks.abi_version = linapple_frontend_abi_version;
+  callbacks.struct_size = sizeof(callbacks);
+  callbacks.capabilities = linapple_frontend_cap_title;
+  callbacks.on_title_changed = frontend_set_window_title;
+  if (with_audio) {
+    audio_mixer_bind_frontend_callbacks(&callbacks);
+  }
+  if (linapple_register_frontend_callbacks(&callbacks) != linapple_ok) {
+    error("Could not register the frontend callbacks\n");
+  }
 }
 
 auto session_init(AppConfig* config) -> int {
@@ -61,7 +78,7 @@ auto session_init(AppConfig* config) -> int {
     return 1;
   }
 
-  linapple_set_title_callback(frontend_set_window_title);
+  register_frontend_callbacks(false);
 
   if (frame_create_window() != 0) {
     return 1;
@@ -69,13 +86,14 @@ auto session_init(AppConfig* config) -> int {
 
   app_controller_load_initial_media(config);
 
-  ds_init();
+  register_frontend_callbacks(ds_init());
   joy_frontend_initialize();
   mouse_frontend_initialize();
   return 0;
 }
 
 auto session_shutdown() -> void {
+  linapple_register_frontend_callbacks(nullptr);
   ds_shutdown();
   joy_frontend_shutdown();
   app_controller_shutdown();

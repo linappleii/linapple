@@ -5,6 +5,7 @@
 #include <cstdint>
 
 #include "apple2/peripherals/Peripheral_Audio.h"
+#include "core/LinAppleCore_Types.h"
 
 enum FadeType : uint8_t { fade_out = 0, fade_in = 1 };
 
@@ -22,6 +23,11 @@ auto audio_mixer_unregister_source(int slot) -> void;
 auto audio_mixer_upload_channels(const char* peripheral_id, int slot,
                                  const float* const* channels,
                                  size_t num_channels, uint32_t num_samples)
+    -> void;
+
+// Points the descriptor's audio members at the mixer and sets its audio
+// capability, leaving every other member as it was.
+auto audio_mixer_bind_frontend_callbacks(LinappleFrontendCallbacks* callbacks)
     -> void;
 
 auto audio_mixer_set_channel_pan(int slot, size_t channel, float left,

@@ -66,14 +66,12 @@ extern bool full_speed;
 extern double current_clk_6502;
 #endif
 
-typedef void (*LinappleVideoCallback)(const uint32_t* pixels, int width,
-                                      int height, int pitch);
-typedef void (*LinappleTitleCallback)(const char* title);
-
 int linapple_abi_version(void);
 
-/* Registers a versioned frontend callback descriptor. Passing NULL clears all
-   descriptor callbacks. Returns linapple_err_abi_mismatch on abi_version
+/* Registers a versioned frontend callback descriptor in place of the previous
+   one. Passing NULL clears all descriptor callbacks. Either way it returns
+   only once no callback of the previous descriptor is running, and none
+   starts afterwards. Returns linapple_err_abi_mismatch on abi_version
    mismatch, or linapple_err_invalid_argument if struct_size is invalid or any
    capability bit disagrees with its callback pointer. */
 LinappleStatus linapple_register_frontend_callbacks(
@@ -168,8 +166,6 @@ PeripheralStatus peripheral_query_by_id(int slot, const char* peripheral_id,
                                         size_t* out_size);
 /* NOLINTEND(readability-redundant-declaration) */
 
-void linapple_set_video_callback(LinappleVideoCallback cb);
-void linapple_set_title_callback(LinappleTitleCallback cb);
 void linapple_update_title(const char* title);
 
 const char* get_title_apple_2(void);

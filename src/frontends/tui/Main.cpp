@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-2.0-only
-#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <thread>
@@ -8,7 +7,6 @@
 #include "TuiInput.h"
 #include "TuiTerminal.h"
 #include "TuiVideo.h"
-#include "apple2/peripherals/Peripheral_Audio.h"
 #include "core/LinAppleCore.h"
 #include "core/Registry.h"
 #include "frontends/common/AppArgs.h"
@@ -19,31 +17,31 @@
 
 namespace {
 
-auto video_callback(const uint32_t* pixels, int width, int height, int pitch)
-    -> void {
-  tui_video_render_frame(pixels, width, height, pitch);
+auto on_video_frame(void* ctx, const LinappleFrameView* frame) -> void {
+  (void)ctx;
+  tui_video_render_frame(frame->pixels, frame->width, frame->height,
+                         frame->pitch_bytes);
 }
 
-auto audio_source_register_callback(int slot, const char* peripheral_id,
-                                    const PeripheralAudioInfo* info) -> void {
-  audio_mixer_register_source(slot, peripheral_id, info);
-}
-
-auto audio_source_unregister_callback(int slot) -> void {
-  audio_mixer_unregister_source(slot);
-}
-
-auto audio_channel_callback(const char* peripheral_id, int slot,
-                            const float* const* channels, size_t num_channels,
-                            size_t num_samples) -> void {
-  audio_mixer_upload_channels(peripheral_id, slot, channels, num_channels,
-                              static_cast<uint32_t>(num_samples));
-}
-
-auto title_callback(const char* title) -> void {
-  if (title != nullptr && *title != '\0') {
+auto on_title_changed(void* ctx, const char* title) -> void {
+  (void)ctx;
+  if (*title != '\0') {
     std::printf("\x1b]0;%s\x07", title);
     std::fflush(stdout);
+  }
+}
+
+auto register_frontend_callbacks() -> void {
+  LinappleFrontendCallbacks callbacks{};
+  callbacks.abi_version = linapple_frontend_abi_version;
+  callbacks.struct_size = sizeof(callbacks);
+  callbacks.capabilities =
+      linapple_frontend_cap_video | linapple_frontend_cap_title;
+  callbacks.on_video_frame = on_video_frame;
+  callbacks.on_title_changed = on_title_changed;
+  audio_mixer_bind_frontend_callbacks(&callbacks);
+  if (linapple_register_frontend_callbacks(&callbacks) != linapple_ok) {
+    std::fprintf(stderr, "Could not register the frontend callbacks\n");
   }
 }
 
@@ -79,12 +77,7 @@ auto main(int argc, char** argv) -> int {
     // that knows what rate the device was actually configured at.
     tui_audio_initialize();
 
-    linapple_set_video_callback(video_callback);
-    linapple_set_audio_channel_callback(audio_channel_callback);
-    linapple_set_audio_source_register_callback(audio_source_register_callback);
-    linapple_set_audio_source_unregister_callback(
-        audio_source_unregister_callback);
-    linapple_set_title_callback(title_callback);
+    register_frontend_callbacks();
 
     app_controller_load_initial_media(&config);
 
@@ -118,11 +111,7 @@ auto main(int argc, char** argv) -> int {
       }
     }
 
-    linapple_set_video_callback(nullptr);
-    linapple_set_title_callback(nullptr);
-    linapple_set_audio_channel_callback(nullptr);
-    linapple_set_audio_source_register_callback(nullptr);
-    linapple_set_audio_source_unregister_callback(nullptr);
+    linapple_register_frontend_callbacks(nullptr);
 
     tui_audio_shutdown();
     tui_video_shutdown();

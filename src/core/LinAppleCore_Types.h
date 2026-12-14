@@ -178,7 +178,10 @@ typedef struct LinappleFrameView {
 
 /* Versioned frontend callback descriptor. Append-only; callers set abi_version
    to linapple_frontend_abi_version, struct_size to sizeof(*this), and set
-   capabilities to the exact bitmask of populated callback members. */
+   capabilities to the exact bitmask of populated callback members. A
+   descriptor from an older header is read only up to its struct_size, which
+   must end on a member, and the members past it count as NULL. on_log
+   receives every line the core logs at the configured verbosity. */
 typedef struct LinappleFrontendCallbacks {
   int abi_version;
   uint32_t struct_size;

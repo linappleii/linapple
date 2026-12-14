@@ -140,17 +140,6 @@ struct Sweep {
   }
 };
 
-size_t video_frames = 0;
-
-auto count_video_frame(const uint32_t* pixels, int width, int height, int pitch)
-    -> void {
-  (void)pixels;
-  (void)width;
-  (void)height;
-  (void)pitch;
-  ++video_frames;
-}
-
 const std::initializer_list<TestConfig::MachineType> both_models = {
     TestConfig::machine_apple2e_enhanced,
     TestConfig::machine_apple2_plus,
@@ -181,18 +170,17 @@ TEST_CASE(
     const uint8_t cv = *mem_get_main_ptr(addr_cv);
     const size_t audio_before = harness.get_audio_sample_count();
     video_set_rendering_enabled(true);
-    video_frames = 0;
-    linapple_set_video_callback(count_video_frame);
+    harness.count_video_frames(true);
     harness.run_frames(idle_frames - 1);
     const uint32_t last_frame_cycles = linapple_run_frame(scanner_positions);
-    linapple_set_video_callback(nullptr);
+    harness.count_video_frames(false);
     video_set_rendering_enabled(false);
     CHECK(screen(harness) == prompt_screen);
     CHECK(*mem_get_main_ptr(addr_ch) == ch);
     CHECK(*mem_get_main_ptr(addr_cv) == cv);
     CHECK_FALSE(drive_spinning());
     CHECK(harness.get_audio_sample_count() == audio_before);
-    CHECK(video_frames == idle_frames);
+    CHECK(harness.get_video_frame_count() == idle_frames);
 
     // No phantom key: the //e's any-key-down is down, the II Plus's $C010 is
     // the undriven bus the cassette input also shows, PB0 and PB1 rest low and
