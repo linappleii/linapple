@@ -175,6 +175,20 @@ LinappleStatus frontend_abi_c_register_title_cb(
   return linapple_register_frontend_callbacks(&cb);
 }
 
+LinappleStatus frontend_abi_c_register_video_cb(
+    void* ctx,
+    void (*on_video_frame)(void* ctx, const LinappleFrameView* frame)) {
+  LinappleFrontendCallbacks cb = make_base_descriptor();
+  cb.capabilities = linapple_frontend_cap_video;
+  cb.ctx = ctx;
+  cb.on_video_frame = on_video_frame;
+  return linapple_register_frontend_callbacks(&cb);
+}
+
+void frontend_abi_c_set_legacy_video_cb(LinappleVideoCallback cb) {
+  linapple_set_video_callback(cb);
+}
+
 LinappleStatus frontend_abi_c_clear_callbacks(void) {
   return linapple_register_frontend_callbacks(NULL);
 }

@@ -14,6 +14,7 @@
 #include <cstring>
 #include <initializer_list>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <thread>
 
@@ -96,7 +97,6 @@ LinappleVideoCallback video_cb = nullptr;
 LinappleTitleCallback title_cb = nullptr;
 LinappleFrontendCallbacks frontend_callbacks{};
 bool frontend_callbacks_registered = false;
-std::atomic<uint64_t> frame_sequence{0};
 // video_draw_mutex is recursive, so the holder is tracked here to refuse a
 // nested acquire and a release from a thread that holds nothing.
 std::atomic<std::thread::id> video_frame_holder{};
@@ -540,29 +540,29 @@ auto linapple_run_frame(uint32_t cycles) -> uint32_t {
       frontend_callbacks_registered &&
       (frontend_callbacks.capabilities & linapple_frontend_cap_video) != 0U &&
       frontend_callbacks.on_video_frame != nullptr;
-  if (video_is_frame_ready()) {
-    const uint64_t seq =
-        frame_sequence.fetch_add(1, std::memory_order_relaxed) + 1;
-    if (video_cb != nullptr || has_descriptor_video) {
-      const uint32_t* output = video_get_output_buffer();
-      if (video_cb != nullptr) {
-        video_cb(output, video_width, video_height,
-                 video_width * bytes_per_pixel);
-      }
-      if (has_descriptor_video) {
-        const LinappleFrameView view = {
-            output,
-            seq,
-            static_cast<int32_t>(video_width),
-            static_cast<int32_t>(video_height),
-            static_cast<int32_t>(video_width * bytes_per_pixel),
-            0,
-        };
-        frontend_callbacks.on_video_frame(frontend_callbacks.ctx, &view);
-      }
-      video_clear_frame_ready();
-    }
+  if (video_cb == nullptr && !has_descriptor_video) {
+    return executed;
   }
+  const std::lock_guard<std::recursive_mutex> frame_lock(video_draw_mutex);
+  if (!video_is_frame_ready()) {
+    return executed;
+  }
+  const uint32_t* output = video_get_output_buffer();
+  if (video_cb != nullptr) {
+    video_cb(output, video_width, video_height, video_width * bytes_per_pixel);
+  }
+  if (has_descriptor_video) {
+    const LinappleFrameView view = {
+        output,
+        video_frame_generation(),
+        static_cast<int32_t>(video_width),
+        static_cast<int32_t>(video_height),
+        static_cast<int32_t>(video_width * bytes_per_pixel),
+        0,
+    };
+    frontend_callbacks.on_video_frame(frontend_callbacks.ctx, &view);
+  }
+  video_clear_frame_ready();
   return executed;
 }
 
@@ -851,7 +851,7 @@ auto linapple_video_acquire_frame(LinappleFrameView* out) -> LinappleStatus {
   }
   video_frame_holder.store(std::this_thread::get_id());
   out->pixels = pixels;
-  out->frame_seq = frame_sequence.load(std::memory_order_relaxed);
+  out->frame_seq = video_frame_generation();
   out->width = static_cast<int32_t>(video_width);
   out->height = static_cast<int32_t>(video_height);
   out->pitch_bytes = static_cast<int32_t>(video_width * bytes_per_pixel);

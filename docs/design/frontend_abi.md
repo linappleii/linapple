@@ -29,6 +29,9 @@ Debugger).
      (`linapple_debug_acquire_frame` / `linapple_debug_release_frame`) is a
      private copy under a lock of its own, so holding it never blocks the video
      frame.
+   - `on_video_frame` and the legacy `linapple_set_video_callback` callback
+     run with the video frame lock held. `frame_seq` advances by one for each
+     refresh that writes new pixels, and only then.
    - All inputs are validated at ABI entry points before entering core
      internals.
 4. **Multi-Slot & Slot 0 Addressing:** Expansion slots (`1..7`) may hold

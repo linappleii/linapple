@@ -34,6 +34,10 @@ LinappleStatus frontend_abi_c_register_audio_cb_without_cap(void);
 LinappleStatus frontend_abi_c_register_empty_descriptor(void);
 LinappleStatus frontend_abi_c_register_title_cb(
     FrontendAbiTitleCapture* capture);
+LinappleStatus frontend_abi_c_register_video_cb(
+    void* ctx,
+    void (*on_video_frame)(void* ctx, const LinappleFrameView* frame));
+void frontend_abi_c_set_legacy_video_cb(LinappleVideoCallback cb);
 LinappleStatus frontend_abi_c_clear_callbacks(void);
 
 void frontend_abi_c_trigger_title(const char* title);

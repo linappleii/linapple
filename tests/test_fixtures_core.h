@@ -14,6 +14,7 @@
 #include "apple2/peripherals/Peripheral.h"
 #include "apple2/peripherals/Peripheral_Internal.h"
 #include "core/LinAppleCore.h"
+#include "core/LinAppleCore_Video.h"
 #include "core/Log.h"
 #include "test_fixtures.h"
 
@@ -409,6 +410,26 @@ class OrderLog {
 
 constexpr auto contender_deadline = std::chrono::seconds(5);
 constexpr auto settle_window = std::chrono::milliseconds(50);
+
+/**
+ * @brief Runs the core one cycle at a time until a refresh produces a frame,
+ * at most two frames' worth; returns the cycles spent.
+ *
+ * The vblank phase carries over from whatever ran before, linapple_init
+ * included, so a case that counts frames first brings the core to just past a
+ * frame boundary. The caller checks linapple_video_is_frame_ready()
+ * afterwards: the cap is what ends a core that never refreshes.
+ */
+inline auto run_until_frame_ready() -> uint32_t {
+  const uint32_t cap = 2 * linapple_get_frame_cycles();
+  linapple_video_set_frame_ready(false);
+  uint32_t cycles = 0;
+  for (uint32_t calls = 0; calls < cap && !linapple_video_is_frame_ready();
+       ++calls) {
+    cycles += linapple_run_frame(1);
+  }
+  return cycles;
+}
 
 inline auto step_until_pc(uint16_t sentinel, uint32_t cap) -> uint32_t {
   const CpuRegisters* regs = cpu_get_registers();

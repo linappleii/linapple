@@ -163,8 +163,10 @@ typedef enum {
 } LinappleFrontendCap;
 
 /* Read-only view of a 32-bit XRGB8888 frame produced by the core. Valid only
-   for the duration of the callback or until the matching release call.
-   frame_seq increments monotonically whenever new pixels are produced. */
+   for the duration of the callback or until the matching release call. The
+   video callbacks run with the frame lock held, so another thread's
+   linapple_video_acquire_frame() waits until they return. frame_seq advances
+   by one each time new pixels are produced and never otherwise. */
 typedef struct LinappleFrameView {
   const uint32_t* pixels;
   uint64_t frame_seq;

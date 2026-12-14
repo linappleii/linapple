@@ -212,6 +212,7 @@ static uint32_t vidmode_latched = VF_TEXT;
 uint32_t videotype = VT_COLOR_STANDARD;
 bool singlethreaded = true;
 std::atomic<bool> frame_ready(false);
+std::atomic<uint64_t> frame_generation(0);
 
 static inline auto sw_80col() -> bool { return (video_mode & VF_80COL) != 0; }
 static inline auto sw_dhires() -> bool {
@@ -1941,6 +1942,7 @@ auto video_perform_refresh() -> void {
   // Update final output buffer
   video_update_output_buffer(dirty_y_min, dirty_y_max);
 
+  frame_generation.fetch_add(1);
   frame_ready = true;
 
   set_last_drawn_image();

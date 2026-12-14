@@ -11,6 +11,7 @@
 #include <memory>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "apple2/peripherals/Peripheral_Types.h"
@@ -730,6 +731,187 @@ TEST_CASE("S2: the debug frame is the 560x384 debugger surface") {
   CHECK(frontend_abi_c_debug_release_frame() == linapple_ok);
 }
 #endif
+
+namespace {
+struct SequenceRecorder {
+  std::vector<uint64_t> seqs;
+};
+
+auto record_frame_seq(void* ctx, const LinappleFrameView* frame) -> void {
+  static_cast<SequenceRecorder*>(ctx)->seqs.push_back(frame->frame_seq);
+}
+
+struct DeliveryRace {
+  TestFixtures::OrderLog log;
+  std::promise<void> go;
+  std::promise<void> started;
+  int callback_return_stamp = 0;
+};
+
+struct RaceContender {
+  LinappleStatus acquire_status;
+  int acquired_stamp;
+};
+
+// The contender waits for the callback to be running, so its acquire can only
+// land before callback_return_stamp if delivery does not hold the frame lock.
+auto contend_during_delivery(DeliveryRace& race) -> std::future<RaceContender> {
+  std::future<void> go = race.go.get_future();
+  return std::async(
+      std::launch::async,
+      [&race](std::future<void> go_signal) {
+        go_signal.wait();
+        race.started.set_value();
+        LinappleFrameView view{};
+        const LinappleStatus acquire_status =
+            frontend_abi_c_video_acquire_frame(&view);
+        const int acquired_stamp = race.log.stamp();
+        frontend_abi_c_video_release_frame();
+        return RaceContender{acquire_status, acquired_stamp};
+      },
+      std::move(go));
+}
+
+auto hold_delivery_until_contender_waits(DeliveryRace& race) -> void {
+  race.go.set_value();
+  race.started.get_future().wait_for(TestFixtures::contender_deadline);
+  std::this_thread::sleep_for(TestFixtures::settle_window);
+  race.callback_return_stamp = race.log.stamp();
+}
+
+auto race_descriptor_frame(void* ctx, const LinappleFrameView* frame) -> void {
+  (void)frame;
+  hold_delivery_until_contender_waits(*static_cast<DeliveryRace*>(ctx));
+}
+
+// The legacy callback carries no context pointer.
+DeliveryRace* legacy_race = nullptr;
+
+auto race_legacy_frame(const uint32_t* pixels, int width, int height, int pitch)
+    -> void {
+  (void)pixels;
+  (void)width;
+  (void)height;
+  (void)pitch;
+  hold_delivery_until_contender_waits(*legacy_race);
+}
+
+struct ScopedLegacyVideoCallback {
+  explicit ScopedLegacyVideoCallback(LinappleVideoCallback cb) {
+    frontend_abi_c_set_legacy_video_cb(cb);
+  }
+  ~ScopedLegacyVideoCallback() { frontend_abi_c_set_legacy_video_cb(nullptr); }
+
+  ScopedLegacyVideoCallback(const ScopedLegacyVideoCallback&) = delete;
+  auto operator=(const ScopedLegacyVideoCallback&)
+      -> ScopedLegacyVideoCallback& = delete;
+  ScopedLegacyVideoCallback(ScopedLegacyVideoCallback&&) = delete;
+  auto operator=(ScopedLegacyVideoCallback&&)
+      -> ScopedLegacyVideoCallback& = delete;
+};
+
+auto read_frame_seq() -> uint64_t {
+  LinappleFrameView view{};
+  REQUIRE(frontend_abi_c_video_acquire_frame(&view) == linapple_ok);
+  REQUIRE(frontend_abi_c_video_release_frame() == linapple_ok);
+  return view.frame_seq;
+}
+}  // namespace
+
+TEST_CASE("S2: frame_seq holds while no new pixels are produced") {
+  const FrontendAbiStateGuard guard;
+  const TestFixtures::ScopedTestConfig cfg(
+      TestFixtures::ScopedTestConfig::enhanced_2e_only());
+  const TestFixtures::ScopedCore core(cfg);
+  REQUIRE(frontend_abi_c_set_mode(app_mode_running) == linapple_ok);
+  TestFixtures::run_until_frame_ready();
+  REQUIRE(frontend_abi_c_video_is_frame_ready());
+
+  const uint64_t s0 = read_frame_seq();
+  linapple_run_frame(1);
+  linapple_run_frame(1);
+  linapple_run_frame(1);
+  CHECK(read_frame_seq() == s0);
+}
+
+TEST_CASE("S2: frame_seq advances by one for one new frame") {
+  const FrontendAbiStateGuard guard;
+  const TestFixtures::ScopedTestConfig cfg(
+      TestFixtures::ScopedTestConfig::enhanced_2e_only());
+  const TestFixtures::ScopedCore core(cfg);
+  REQUIRE(frontend_abi_c_set_mode(app_mode_running) == linapple_ok);
+  TestFixtures::run_until_frame_ready();
+  REQUIRE(frontend_abi_c_video_is_frame_ready());
+
+  const uint64_t s0 = read_frame_seq();
+  linapple_run_frame(linapple_get_frame_cycles());
+  CHECK(read_frame_seq() == s0 + 1);
+}
+
+TEST_CASE("S2: delivered frames carry consecutive sequences") {
+  const FrontendAbiStateGuard guard;
+  const TestFixtures::ScopedTestConfig cfg(
+      TestFixtures::ScopedTestConfig::enhanced_2e_only());
+  const TestFixtures::ScopedCore core(cfg);
+  REQUIRE(frontend_abi_c_set_mode(app_mode_running) == linapple_ok);
+  TestFixtures::run_until_frame_ready();
+  REQUIRE(frontend_abi_c_video_is_frame_ready());
+
+  SequenceRecorder recorder;
+  REQUIRE(frontend_abi_c_register_video_cb(&recorder, record_frame_seq) ==
+          linapple_ok);
+  constexpr size_t delivered_frames = 5;
+  for (size_t frame = 0; frame < delivered_frames; ++frame) {
+    linapple_run_frame(linapple_get_frame_cycles());
+  }
+  REQUIRE(recorder.seqs.size() == delivered_frames);
+  const uint64_t r0 = recorder.seqs[0];
+  const std::vector<uint64_t> expected = {r0, r0 + 1, r0 + 2, r0 + 3, r0 + 4};
+  CHECK(recorder.seqs == expected);
+  CHECK(read_frame_seq() == r0 + 4);
+}
+
+TEST_CASE("S2: on_video_frame runs with the frame locked") {
+  const FrontendAbiStateGuard guard;
+  const TestFixtures::ScopedTestConfig cfg(
+      TestFixtures::ScopedTestConfig::enhanced_2e_only());
+  const TestFixtures::ScopedCore core(cfg);
+  REQUIRE(frontend_abi_c_set_mode(app_mode_running) == linapple_ok);
+  TestFixtures::run_until_frame_ready();
+  REQUIRE(frontend_abi_c_video_is_frame_ready());
+
+  DeliveryRace race;
+  std::future<RaceContender> b = contend_during_delivery(race);
+  REQUIRE(frontend_abi_c_register_video_cb(&race, race_descriptor_frame) ==
+          linapple_ok);
+  linapple_run_frame(linapple_get_frame_cycles());
+  REQUIRE(b.wait_for(TestFixtures::contender_deadline) ==
+          std::future_status::ready);
+  const RaceContender contender = b.get();
+  CHECK(contender.acquire_status == linapple_ok);
+  CHECK(contender.acquired_stamp > race.callback_return_stamp);
+}
+
+TEST_CASE("S2: the legacy video callback runs with the frame locked") {
+  const FrontendAbiStateGuard guard;
+  const TestFixtures::ScopedTestConfig cfg(
+      TestFixtures::ScopedTestConfig::enhanced_2e_only());
+  const TestFixtures::ScopedCore core(cfg);
+  REQUIRE(frontend_abi_c_set_mode(app_mode_running) == linapple_ok);
+  TestFixtures::run_until_frame_ready();
+  REQUIRE(frontend_abi_c_video_is_frame_ready());
+
+  DeliveryRace race;
+  legacy_race = &race;
+  std::future<RaceContender> b = contend_during_delivery(race);
+  const ScopedLegacyVideoCallback legacy(race_legacy_frame);
+  linapple_run_frame(linapple_get_frame_cycles());
+  REQUIRE(b.wait_for(TestFixtures::contender_deadline) ==
+          std::future_status::ready);
+  const RaceContender contender = b.get();
+  CHECK(contender.acquire_status == linapple_ok);
+  CHECK(contender.acquired_stamp > race.callback_return_stamp);
+}
 
 TEST_CASE("Frontend C99 ABI debugger availability, enable, and null safety") {
   const FrontendAbiStateGuard guard;

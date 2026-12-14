@@ -160,6 +160,7 @@ extern uint32_t video_mode;
 extern bool singlethreaded;
 extern std::recursive_mutex video_draw_mutex;
 extern std::atomic<bool> frame_ready;
+extern std::atomic<uint64_t> frame_generation;
 
 extern VideoSurface* logo_bitmap;
 extern VideoSurface* status_surface;
@@ -177,6 +178,10 @@ inline auto video_clear_frame_ready() noexcept -> void {
 }
 inline auto video_set_frame_ready(bool ready = true) noexcept -> void {
   frame_ready.store(ready);
+}
+// Counts the refreshes that wrote new pixels to the output buffer.
+inline auto video_frame_generation() noexcept -> uint64_t {
+  return frame_generation.load();
 }
 
 auto video_create_color_mix_map() -> void;
