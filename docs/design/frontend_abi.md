@@ -44,6 +44,9 @@ Debugger).
      outside it, which an enum parameter would make undefined behaviour. Each
      ABI enum that restates an internal one is checked against it at compile
      time.
+   - `linapple_set_mode` refuses `app_mode_debug` and `app_mode_stepping`, so
+     the core never sits in a debugger mode with no debugger entered. Only
+     `linapple_debug_enter` reaches them.
    - All inputs are validated at ABI entry points before entering core
      internals.
 4. **Multi-Slot & Slot 0 Addressing:** Expansion slots (`1..7`) may hold

@@ -793,6 +793,20 @@ TEST_CASE("Frontend C99 ABI custom ROM and app mode validation") {
   CHECK(frontend_abi_c_get_mode() == app_mode_exit);
 }
 
+// S2: debug and stepping need the debugger entered, so only
+// linapple_debug_enter reaches them.
+TEST_CASE("S2: set_mode refuses the debugger's modes") {
+  const FrontendAbiStateGuard guard;
+
+  CHECK(frontend_abi_c_set_mode(app_mode_running) == linapple_ok);
+  CHECK(frontend_abi_c_set_mode(app_mode_debug) ==
+        linapple_err_invalid_argument);
+  CHECK(frontend_abi_c_get_mode() == app_mode_running);
+  CHECK(frontend_abi_c_set_mode(app_mode_stepping) ==
+        linapple_err_invalid_argument);
+  CHECK(frontend_abi_c_get_mode() == app_mode_running);
+}
+
 TEST_CASE("Frontend C99 ABI video controls, frame acquire, and text screen") {
   const FrontendAbiStateGuard guard;
   const TestFixtures::ScopedTestConfig cfg(

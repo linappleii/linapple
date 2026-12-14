@@ -734,13 +734,13 @@ auto linapple_set_custom_rom(const uint8_t* data, size_t size)
 
 auto linapple_get_mode() -> AppMode { return system_state.mode; }
 
+// Debug and stepping are refused: setting them here would leave the core in a
+// debugger mode with no debugger entered. linapple_debug_enter reaches them.
 auto linapple_set_mode(int32_t mode) -> LinappleStatus {
   switch (mode) {
     case app_mode_logo:
     case app_mode_paused:
     case app_mode_running:
-    case app_mode_debug:
-    case app_mode_stepping:
     case app_mode_disk_choose:
     case app_mode_exit:
       system_state.mode = static_cast<AppMode>(mode);

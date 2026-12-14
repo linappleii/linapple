@@ -106,7 +106,9 @@ LinappleStatus linapple_set_custom_rom(const uint8_t* data, size_t size);
 AppMode linapple_get_mode(void);
 /* Takes an AppMode value. This and the other setters below take int32_t, not
    the enum, so a value outside the enum is refused instead of being undefined
-   behaviour once the core loads it. */
+   behaviour once the core loads it. app_mode_debug and app_mode_stepping are
+   refused with linapple_err_invalid_argument: linapple_debug_enter reaches
+   them. */
 LinappleStatus linapple_set_mode(int32_t mode);
 
 uint32_t linapple_get_speed(void);
