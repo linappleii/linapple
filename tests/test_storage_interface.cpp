@@ -87,7 +87,8 @@ TEST_CASE("Generic Media/Storage interface discovers Disk II and Harddisk") {
   CHECK(hd.unit_count == 2U);
   CHECK(hd.controller_label == "Harddisk");
   CHECK_FALSE(hd.supported_extensions.empty());
-  CHECK(hd.capabilities == static_cast<uint32_t>(storage_cap_write_protect));
+  CHECK(hd.capabilities == static_cast<uint32_t>(storage_cap_removable |
+                                                 storage_cap_write_protect));
 
   CHECK(find_controller("linapple.speaker").peripheral_id.empty());
   PeripheralStorageInfo spk_info{};
@@ -159,12 +160,18 @@ TEST_CASE("Mounting reports the card's own result") {
 }
 
 TEST_CASE(
-    "Harddisk supports mount, protect, eject, and ignores unsupported swap") {
+    "Harddisk supports mount, protect, eject, and refuses swap and create") {
+  const ScopedTempDir tmp("linapple_storage_test_");
   const ScopedTestConfig cfg(disk_and_harddisk());
   const ScopedCore core(cfg);
 
   CHECK(storage_frontend_creatable_formats(harddisk_slot, "linapple.harddisk")
             .empty());
+  const std::string new_volume = tmp.path() + "/new.po";
+  CHECK(storage_frontend_create_image(harddisk_slot, "linapple.harddisk",
+                                      "ProDOS Order", new_volume.c_str()) ==
+        storage_err_unsupported);
+  CHECK(access(new_volume.c_str(), F_OK) != 0);
 
   const auto volume =
       TestFixtures::create_ephemeral_blank("volume.po", prodos_140k_size);
@@ -185,8 +192,8 @@ TEST_CASE(
                                     &unit0));
   CHECK(unit0.write_protected == 1);
 
-  // Swap is unsupported on Harddisk: state must remain intact after flush.
-  storage_frontend_swap_units(harddisk_slot, "linapple.harddisk", 0, 1);
+  CHECK(storage_frontend_swap_units(harddisk_slot, "linapple.harddisk", 0, 1) ==
+        storage_err_unsupported);
   PeripheralStorageUnitStatus unit1{};
   CHECK(storage_frontend_query_unit(harddisk_slot, "linapple.harddisk", 0,
                                     &unit0));
@@ -195,6 +202,7 @@ TEST_CASE(
   CHECK(unit0.loaded == 1);
   CHECK(std::string(unit0.full_path) == volume.path());
   CHECK(unit1.loaded == 0);
+  CHECK(std::string(unit1.full_path).empty());
 
   CHECK(storage_frontend_eject(harddisk_slot, "linapple.harddisk", 0) ==
         storage_err_none);

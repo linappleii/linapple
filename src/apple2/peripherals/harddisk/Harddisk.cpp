@@ -846,6 +846,10 @@ auto harddisk_abi_command(void* instance, uint32_t cmd_id, const void* payload,
     notify_status_changed(card);
     return as_storage_status(storage_err_none);
   }
+  if (cmd_id == PERIPHERAL_CMD_STORAGE_SWAP_UNITS ||
+      cmd_id == PERIPHERAL_CMD_STORAGE_CREATE_IMAGE) {
+    return as_storage_status(storage_err_unsupported);
+  }
 
   switch (static_cast<HarddiskCmd>(cmd_id)) {
     case harddisk_cmd_insert: {
@@ -932,7 +936,7 @@ auto harddisk_abi_query(void* instance, uint32_t cmd_id, void* data,
     std::memset(info, 0, required_size);
     info->abi_version = peripheral_storage_abi_version;
     info->unit_count = harddisk_drive_count;
-    info->capabilities = storage_cap_write_protect;
+    info->capabilities = storage_cap_removable | storage_cap_write_protect;
     util_safe_strcpy(info->controller_label, "Harddisk",
                      sizeof(info->controller_label));
     harddisk_loader_get_supported_extensions(
