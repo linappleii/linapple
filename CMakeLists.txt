@@ -925,6 +925,7 @@ if(BUILD_TESTING)
 
     add_linapple_test(app-env tests/test_app_env.cpp)
     add_linapple_test(app-controller tests/test_app_controller.cpp)
+    set_tests_properties(test-app-controller PROPERTIES TIMEOUT 60)
     add_linapple_test(integration tests/test_main.cpp)
     add_linapple_test(cpu-context tests/test_cpu_context.cpp)
     add_linapple_test(memory-context tests/test_memory_context.cpp)

@@ -528,8 +528,11 @@ auto app_controller_load_initial_media(const AppConfig* config) -> void {
 
   load_initial_harddisks(*config);
 
+  // Not linapple_reset_hard: that clears the RAM a --load program sits in.
   if (config->is_boot) {
     linapple_reset_soft();
+    peripheral_manager_reset();
+    linapple_video_redraw();
   }
 }
 

@@ -3,14 +3,18 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <array>
 #include <cstddef>
+#include <cstdint>
 #include <string>
 
 #include "apple2/Apple2Types.h"
+#include "apple2/CPU.h"
 #include "apple2/Video.h"
 #include "apple2/peripherals/Peripheral_Types.h"
 #include "apple2/peripherals/disk/DiskCommands.h"
 #include "core/LinAppleCore.h"
+#include "core/LinAppleCore_Video.h"
 #include "core/Registry.h"
 #include "core/Util_Path.h"
 #include "core/Util_Text.h"
@@ -19,8 +23,9 @@
 #include "frontends/common/AppController.h"
 #include "frontends/common/AppEnvironment.h"
 #include "test_fixtures.h"
-#ifndef ENABLE_PERIPHERAL_HARDDISK
 #include "test_fixtures_core.h"
+#ifdef ENABLE_PERIPHERAL_KEYBOARD
+#include "apple2/peripherals/keyboard/KeyboardCommands.h"
 #endif
 
 namespace {
@@ -138,6 +143,77 @@ TEST_CASE("AppController: Media Loading") {
 
   CHECK(res == peripheral_ok);
   CHECK(status.drive0_loaded == 1);
+}
+#endif
+
+TEST_CASE("AppController: --autoboot redraws the screen") {
+  const ScopedAppController controller_guard;
+  const TestConfig machine(TestConfig::enhanced_2e_only());
+  AppConfig config = {};
+  app_config_default(&config);
+  declare(machine, &config);
+  config.is_boot = true;
+  REQUIRE(app_controller_initialize(&config) == 0);
+
+  linapple_video_set_frame_ready(false);
+  app_controller_load_initial_media(&config);
+
+  CHECK(linapple_video_is_frame_ready());
+}
+
+TEST_CASE("AppController: no --autoboot leaves the screen alone") {
+  const ScopedAppController controller_guard;
+  const TestConfig machine(TestConfig::enhanced_2e_only());
+  AppConfig config = {};
+  app_config_default(&config);
+  declare(machine, &config);
+  config.is_boot = false;
+  REQUIRE(app_controller_initialize(&config) == 0);
+
+  linapple_video_set_frame_ready(false);
+  app_controller_load_initial_media(&config);
+
+  CHECK_FALSE(linapple_video_is_frame_ready());
+}
+
+#ifdef ENABLE_PERIPHERAL_KEYBOARD
+namespace {
+
+constexpr uint16_t read_keyboard_at = 0x0300;
+constexpr uint16_t read_keyboard_done = 0x0303;
+constexpr uint32_t read_keyboard_cap = 100;
+constexpr uint8_t keyboard_strobe = 0x80;
+
+// LDA $C000
+constexpr std::array<uint8_t, 3> read_keyboard = {0xAD, 0x00, 0xC0};
+
+auto keyboard_latch() -> uint8_t {
+  TestFixtures::ScopedCore::poke(read_keyboard_at, read_keyboard);
+  TestFixtures::enter_at({read_keyboard_at, 0, 0, 0});
+  TestFixtures::step_until_pc(read_keyboard_done, read_keyboard_cap);
+  return cpu_get_registers()->a;
+}
+
+}  // namespace
+
+TEST_CASE("AppController: --autoboot resets the cards") {
+  const ScopedAppController controller_guard;
+  const TestConfig machine(TestConfig::enhanced_2e_only());
+  AppConfig config = {};
+  app_config_default(&config);
+  declare(machine, &config);
+  config.is_boot = true;
+  REQUIRE(app_controller_initialize(&config) == 0);
+
+  const KeyboardKeyEvent press = {'A', 'A', 1, {0, 0, 0, 0, 0, 0}};
+  REQUIRE(peripheral_command(0, keyboard_cmd_key, &press, sizeof(press)) ==
+          peripheral_ok);
+  peripheral_manager_think(0);
+  REQUIRE((keyboard_latch() & keyboard_strobe) == keyboard_strobe);
+
+  app_controller_load_initial_media(&config);
+
+  CHECK((keyboard_latch() & keyboard_strobe) == 0);
 }
 #endif
 
