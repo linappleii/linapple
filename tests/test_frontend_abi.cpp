@@ -12,6 +12,7 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -142,6 +143,24 @@ auto contend_for_video_frame(TestFixtures::OrderLog& log) -> FrameContention {
 }
 
 }  // namespace
+
+// S2: an enum parameter lets a C caller pass a value outside the enum, which
+// is undefined behaviour once the core loads it, so these take int32_t.
+static_assert(std::is_same<decltype(&linapple_set_mode),
+                           LinappleStatus (*)(int32_t)>::value,
+              "linapple_set_mode takes int32_t");
+static_assert(std::is_same<decltype(&linapple_video_set_mode),
+                           LinappleStatus (*)(int32_t)>::value,
+              "linapple_video_set_mode takes int32_t");
+static_assert(std::is_same<decltype(&linapple_video_set_standard),
+                           LinappleStatus (*)(int32_t)>::value,
+              "linapple_video_set_standard takes int32_t");
+static_assert(std::is_same<decltype(&linapple_set_machine_type),
+                           LinappleStatus (*)(int32_t)>::value,
+              "linapple_set_machine_type takes int32_t");
+static_assert(std::is_same<decltype(&linapple_set_keyboard_language),
+                           LinappleStatus (*)(int32_t)>::value,
+              "linapple_set_keyboard_language takes int32_t");
 
 TEST_CASE("Frontend C99 ABI version matches header constant") {
   CHECK(frontend_abi_c_runtime_version() == frontend_abi_c_header_version());

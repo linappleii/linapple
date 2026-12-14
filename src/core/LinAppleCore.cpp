@@ -189,7 +189,44 @@ auto validate_frontend_callbacks(const LinappleFrontendCallbacks& callbacks)
   return linapple_ok;
 }
 
-auto is_valid_machine_type(LinappleMachineType type) noexcept -> bool {
+// The ABI enums restate internal enums by value so the public headers need no
+// apple2/ include. A renumbered internal value fails the build here.
+constexpr auto mirrors(int abi_value, int internal_value) -> bool {
+  return abi_value == internal_value;
+}
+static_assert(
+    mirrors(linapple_machine_apple2, A2TYPE_APPLE2) &&
+        mirrors(linapple_machine_apple2_plus, A2TYPE_APPLE2PLUS) &&
+        mirrors(linapple_machine_apple2_jplus, A2TYPE_APPLE2JPLUS) &&
+        mirrors(linapple_machine_clone_pravets82, A2TYPE_CLONE_PRAVETS82) &&
+        mirrors(linapple_machine_clone_pravets8m, A2TYPE_CLONE_PRAVETS8M) &&
+        mirrors(linapple_machine_clone_base64a, A2TYPE_CLONE_BASE64A) &&
+        mirrors(linapple_machine_apple2e, A2TYPE_APPLE2E) &&
+        mirrors(linapple_machine_apple2e_enhanced, A2TYPE_APPLE2EENHANCED) &&
+        mirrors(linapple_machine_clone_pravets8c, A2TYPE_CLONE_PRAVETS8C) &&
+        mirrors(linapple_machine_clone_tk3000e, A2TYPE_CLONE_TK3000E),
+    "LinappleMachineType must mirror Apple2Type");
+static_assert(mirrors(linapple_lang_us, A2LANG_US) &&
+                  mirrors(linapple_lang_uk, A2LANG_UK) &&
+                  mirrors(linapple_lang_fr, A2LANG_FR) &&
+                  mirrors(linapple_lang_de, A2LANG_DE) &&
+                  mirrors(linapple_lang_jp_roman, A2LANG_JP_ROMAN) &&
+                  mirrors(linapple_lang_jp_kana, A2LANG_JP_KANA),
+              "LinappleLanguage must mirror Apple2Language");
+static_assert(mirrors(linapple_video_mono_custom, VT_MONO_CUSTOM) &&
+                  mirrors(linapple_video_color_standard, VT_COLOR_STANDARD) &&
+                  mirrors(linapple_video_color_text_optimized,
+                          VT_COLOR_TEXT_OPTIMIZED) &&
+                  mirrors(linapple_video_color_tvemu, VT_COLOR_TVEMU) &&
+                  mirrors(linapple_video_color_half_shift_dim,
+                          VT_COLOR_HALF_SHIFT_DIM) &&
+                  mirrors(linapple_video_mono_amber, VT_MONO_AMBER) &&
+                  mirrors(linapple_video_mono_green, VT_MONO_GREEN) &&
+                  mirrors(linapple_video_mono_white, VT_MONO_WHITE) &&
+                  mirrors(linapple_video_num_modes, VT_NUM_MODES),
+              "LinappleVideoMode must mirror VideoType");
+
+auto is_valid_machine_type(int32_t type) noexcept -> bool {
   switch (type) {
     case linapple_machine_apple2:
     case linapple_machine_apple2_plus:
@@ -207,7 +244,7 @@ auto is_valid_machine_type(LinappleMachineType type) noexcept -> bool {
   }
 }
 
-auto is_valid_language(LinappleLanguage lang) noexcept -> bool {
+auto is_valid_language(int32_t lang) noexcept -> bool {
   switch (lang) {
     case linapple_lang_us:
     case linapple_lang_uk:
@@ -695,7 +732,7 @@ auto linapple_set_custom_rom(const uint8_t* data, size_t size)
 
 auto linapple_get_mode() -> AppMode { return system_state.mode; }
 
-auto linapple_set_mode(AppMode mode) -> LinappleStatus {
+auto linapple_set_mode(int32_t mode) -> LinappleStatus {
   switch (mode) {
     case app_mode_logo:
     case app_mode_paused:
@@ -704,7 +741,7 @@ auto linapple_set_mode(AppMode mode) -> LinappleStatus {
     case app_mode_stepping:
     case app_mode_disk_choose:
     case app_mode_exit:
-      system_state.mode = mode;
+      system_state.mode = static_cast<AppMode>(mode);
       return linapple_ok;
     default:
       return linapple_err_invalid_argument;
@@ -823,7 +860,7 @@ auto linapple_video_get_mode() -> LinappleVideoMode {
   return static_cast<LinappleVideoMode>(videotype);
 }
 
-auto linapple_video_set_mode(LinappleVideoMode mode) -> LinappleStatus {
+auto linapple_video_set_mode(int32_t mode) -> LinappleStatus {
   if (mode < linapple_video_mono_custom || mode >= linapple_video_num_modes) {
     return linapple_err_invalid_argument;
   }
@@ -843,8 +880,7 @@ auto linapple_video_get_standard() -> LinappleVideoStandard {
                                          : linapple_video_standard_pal;
 }
 
-auto linapple_video_set_standard(LinappleVideoStandard standard)
-    -> LinappleStatus {
+auto linapple_video_set_standard(int32_t standard) -> LinappleStatus {
   if (standard != linapple_video_standard_ntsc &&
       standard != linapple_video_standard_pal) {
     return linapple_err_invalid_argument;
@@ -1163,7 +1199,7 @@ auto linapple_get_machine_type() -> LinappleMachineType {
   return static_cast<LinappleMachineType>(current_apple2_type);
 }
 
-auto linapple_set_machine_type(LinappleMachineType type) -> LinappleStatus {
+auto linapple_set_machine_type(int32_t type) -> LinappleStatus {
   if (!is_valid_machine_type(type)) {
     return linapple_err_invalid_argument;
   }
@@ -1175,7 +1211,7 @@ auto linapple_get_keyboard_language() -> LinappleLanguage {
   return static_cast<LinappleLanguage>(current_language);
 }
 
-auto linapple_set_keyboard_language(LinappleLanguage lang) -> LinappleStatus {
+auto linapple_set_keyboard_language(int32_t lang) -> LinappleStatus {
   if (!is_valid_language(lang)) {
     return linapple_err_invalid_argument;
   }

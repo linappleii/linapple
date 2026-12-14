@@ -104,7 +104,10 @@ void linapple_reset_soft(void);
 LinappleStatus linapple_set_custom_rom(const uint8_t* data, size_t size);
 
 AppMode linapple_get_mode(void);
-LinappleStatus linapple_set_mode(AppMode mode);
+/* Takes an AppMode value. This and the other setters below take int32_t, not
+   the enum, so a value outside the enum is refused instead of being undefined
+   behaviour once the core loads it. */
+LinappleStatus linapple_set_mode(int32_t mode);
 
 uint32_t linapple_get_speed(void);
 void linapple_set_speed(uint32_t speed);
@@ -126,9 +129,11 @@ const char* linapple_get_app_title(void);
 double linapple_get_clock_hz(void);
 
 LinappleMachineType linapple_get_machine_type(void);
-LinappleStatus linapple_set_machine_type(LinappleMachineType type);
+/* Takes a LinappleMachineType value. */
+LinappleStatus linapple_set_machine_type(int32_t type);
 LinappleLanguage linapple_get_keyboard_language(void);
-LinappleStatus linapple_set_keyboard_language(LinappleLanguage lang);
+/* Takes a LinappleLanguage value. */
+LinappleStatus linapple_set_keyboard_language(int32_t lang);
 
 #ifdef __cplusplus
 Apple2Type linapple_get_apple2_type(void);

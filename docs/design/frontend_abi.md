@@ -37,6 +37,11 @@ Debugger).
      frame.
    - `on_video_frame` runs with the video frame lock held. `frame_seq`
      advances by one for each refresh that writes new pixels, and only then.
+   - No entry point takes an enum by value. Setters such as
+     `linapple_set_mode` take the enum's value as `int32_t` and refuse one
+     outside it, which an enum parameter would make undefined behaviour. Each
+     ABI enum that restates an internal one is checked against it at compile
+     time.
    - All inputs are validated at ABI entry points before entering core
      internals.
 4. **Multi-Slot & Slot 0 Addressing:** Expansion slots (`1..7`) may hold

@@ -286,7 +286,7 @@ auto set_video_mode(uint32_t mode) -> void {
   if (mode >= static_cast<uint32_t>(linapple_video_num_modes)) {
     return;
   }
-  linapple_video_set_mode(static_cast<LinappleVideoMode>(mode));
+  linapple_video_set_mode(static_cast<int32_t>(mode));
   if (system_state.mode != app_mode_logo) {
     linapple_video_redraw();
   }

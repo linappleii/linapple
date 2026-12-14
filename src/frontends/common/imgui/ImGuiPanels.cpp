@@ -672,7 +672,7 @@ auto imgui_draw_settings_panel(bool* open) -> void {
              m < static_cast<uint32_t>(linapple_video_num_modes); ++m) {
           const bool selected = (cur_mode == m);
           if (ImGui::Selectable(settings_video_modes.at(m), selected)) {
-            linapple_video_set_mode(static_cast<LinappleVideoMode>(m));
+            linapple_video_set_mode(static_cast<int32_t>(m));
             if (system_state.mode != app_mode_logo) {
               linapple_video_redraw();
             }

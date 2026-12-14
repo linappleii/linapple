@@ -258,7 +258,7 @@ LinappleMachineType frontend_abi_c_get_machine(void) {
 }
 
 LinappleStatus frontend_abi_c_set_machine(int raw_type) {
-  return linapple_set_machine_type((LinappleMachineType)raw_type);
+  return linapple_set_machine_type(raw_type);
 }
 
 LinappleLanguage frontend_abi_c_get_language(void) {
@@ -266,7 +266,7 @@ LinappleLanguage frontend_abi_c_get_language(void) {
 }
 
 LinappleStatus frontend_abi_c_set_language(int raw_lang) {
-  return linapple_set_keyboard_language((LinappleLanguage)raw_lang);
+  return linapple_set_keyboard_language(raw_lang);
 }
 
 uint32_t frontend_abi_c_disk_cap_write(void) {
@@ -375,7 +375,7 @@ LinappleStatus frontend_abi_c_set_custom_rom(const uint8_t* data, size_t size) {
 AppMode frontend_abi_c_get_mode(void) { return linapple_get_mode(); }
 
 LinappleStatus frontend_abi_c_set_mode(int raw_mode) {
-  return linapple_set_mode((AppMode)raw_mode);
+  return linapple_set_mode(raw_mode);
 }
 
 LinappleVideoMode frontend_abi_c_video_get_mode(void) {
@@ -383,7 +383,7 @@ LinappleVideoMode frontend_abi_c_video_get_mode(void) {
 }
 
 LinappleStatus frontend_abi_c_video_set_mode(int raw_mode) {
-  return linapple_video_set_mode((LinappleVideoMode)raw_mode);
+  return linapple_video_set_mode(raw_mode);
 }
 
 LinappleVideoMode frontend_abi_c_video_cycle_mode(void) {
@@ -395,7 +395,7 @@ LinappleVideoStandard frontend_abi_c_video_get_standard(void) {
 }
 
 LinappleStatus frontend_abi_c_video_set_standard(int raw_standard) {
-  return linapple_video_set_standard((LinappleVideoStandard)raw_standard);
+  return linapple_video_set_standard(raw_standard);
 }
 
 uint32_t frontend_abi_c_video_get_monochrome_rgb(void) {

@@ -397,7 +397,7 @@ auto imgui_draw_launcher() -> void {
          ++m) {
       const bool sel = (m == cur_vmode);
       if (ImGui::Selectable(launcher_video_modes.at(m), sel)) {
-        linapple_video_set_mode(static_cast<LinappleVideoMode>(m));
+        linapple_video_set_mode(static_cast<int32_t>(m));
       }
       if (sel) {
         ImGui::SetItemDefaultFocus();

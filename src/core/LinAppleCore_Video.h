@@ -56,11 +56,14 @@ typedef struct LinappleTextScreen {
 } LinappleTextScreen;
 
 LinappleVideoMode linapple_video_get_mode(void);
-LinappleStatus linapple_video_set_mode(LinappleVideoMode mode);
+/* Takes a LinappleVideoMode value, as int32_t so a value outside the enum is
+   refused rather than undefined. */
+LinappleStatus linapple_video_set_mode(int32_t mode);
 LinappleVideoMode linapple_video_cycle_mode(void);
 
 LinappleVideoStandard linapple_video_get_standard(void);
-LinappleStatus linapple_video_set_standard(LinappleVideoStandard standard);
+/* Takes a LinappleVideoStandard value. */
+LinappleStatus linapple_video_set_standard(int32_t standard);
 
 uint32_t linapple_video_get_monochrome_rgb(void);
 void linapple_video_set_monochrome_rgb(uint32_t rgb);
