@@ -12,7 +12,9 @@
 extern "C" {
 #endif
 
-/* Atomically saves the full emulator state to path (via temp file + rename). */
+/* Atomically saves the full emulator state to path: a uniquely named file
+   beside it is written, flushed to disk and renamed over it. On failure path
+   and its directory are left as they were. */
 LinappleStatus linapple_snapshot_save_file(const char* path);
 
 /* Validates and loads emulator state from path. Accepts both current snapshots

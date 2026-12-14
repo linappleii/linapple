@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #include "core/LinAppleCore.h"
 
+#include <stdio.h>
+#include <stdlib.h>
 #include <strings.h>
 #include <unistd.h>
 
@@ -18,6 +20,7 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <vector>
 
 #include "Debugger/Debug.h"
 #include "apple2/Apple2Types.h"
@@ -802,28 +805,42 @@ auto linapple_snapshot_save_file(const char* path) -> LinappleStatus {
   auto snapshot = std::unique_ptr<Snapshot>(new Snapshot());
   snapshot_serialize(snapshot.get());
 
-  const std::string temp_filename = std::string(path) + ".tmp";
-  FilePtr file{fopen(temp_filename.c_str(), "wb"), fclose};
+  // A unique sibling keeps a file of the user's own named <path>.tmp safe and
+  // keeps the rename on one filesystem, so a crash leaves the old save whole.
+  const std::string temp_pattern = std::string(path) + ".XXXXXX";
+  std::vector<char> temp_name(temp_pattern.begin(), temp_pattern.end());
+  temp_name.push_back('\0');
+  const int fd = mkstemp(temp_name.data());
+  if (fd < 0) {
+    Logger::error("Failed to create save state file beside: %s\n", path);
+    return linapple_err_io;
+  }
+  FilePtr file{fdopen(fd, "wb"), fclose};
   if (!file) {
+    close(fd);
+    unlink(temp_name.data());
     Logger::error("Failed to open save state file for writing: %s\n",
-                  temp_filename.c_str());
+                  temp_name.data());
     return linapple_err_io;
   }
   const size_t written =
       fwrite(snapshot.get(), 1, sizeof(Snapshot), file.get());
-  const bool flush_ok = (fflush(file.get()) == 0);
-  file.reset();
+  // Without the fsync the rename can reach the disk before the data does, and
+  // a power cut then leaves an empty save in place of the old one.
+  const bool synced =
+      written == sizeof(Snapshot) && fflush(file.get()) == 0 && fsync(fd) == 0;
+  const bool closed = fclose(file.release()) == 0;
 
-  if (written != sizeof(Snapshot) || !flush_ok) {
-    unlink(temp_filename.c_str());
+  if (!synced || !closed) {
+    unlink(temp_name.data());
     Logger::error(
         "Failed to write complete save state data to %s (wrote %zu of %zu "
         "bytes)\n",
         path, written, sizeof(Snapshot));
     return linapple_err_io;
   }
-  if (std::rename(temp_filename.c_str(), path) != 0) {
-    unlink(temp_filename.c_str());
+  if (std::rename(temp_name.data(), path) != 0) {
+    unlink(temp_name.data());
     Logger::error("Failed to commit save state file to: %s\n", path);
     return linapple_err_io;
   }

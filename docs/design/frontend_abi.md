@@ -54,6 +54,9 @@ Debugger).
      `linapple_time_set_source` refuses a fixed time or an offset whose local
      time falls outside years 0 to 65535 or outside the host's `time_t`, and
      keeps the previous source.
+   - `linapple_snapshot_save_file` writes a uniquely named file beside the
+     target, `fsync`s it and renames it over the target, so a crash leaves the
+     old save or the new one and never touches a file of the caller's own.
    - All inputs are validated at ABI entry points before entering core
      internals.
 4. **Multi-Slot & Slot 0 Addressing:** Expansion slots (`1..7`) may hold

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
+#include <sys/stat.h>
+
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -8,7 +10,10 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
 #include <future>
+#include <ios>
+#include <iterator>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -847,6 +852,50 @@ TEST_CASE("Frontend C99 ABI host time source is safe to set while read") {
   for (const int64_t seen : currents) {
     CHECK((seen == config_a.fixed_unix_seconds ||
            seen == config_b.fixed_unix_seconds));
+  }
+}
+
+static auto read_whole_file(const std::string& path) -> std::string {
+  std::ifstream in(path, std::ios::binary);
+  return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+}
+
+TEST_CASE("S2: snapshot save to a file replaces the target atomically") {
+  const FrontendAbiStateGuard guard;
+  const TestFixtures::ScopedTestConfig cfg(
+      TestFixtures::ScopedTestConfig::enhanced_2e_only());
+  const TestFixtures::ScopedCore core(cfg);
+  const TestFixtures::ScopedTempDir dir;
+  const std::string state = dir.path() + "/state.aws";
+
+  SUBCASE("a foreign .tmp file beside the target is left alone") {
+    const std::string foreign = state + ".tmp";
+    const std::string sentinel = "not a save state";
+    std::ofstream(foreign, std::ios::binary) << sentinel;
+    CHECK(frontend_abi_c_snapshot_save_file(state.c_str()) == linapple_ok);
+    CHECK(read_whole_file(foreign) == sentinel);
+    CHECK(TestFixtures::list_dir(dir.path()) ==
+          std::vector<std::string>{"state.aws", "state.aws.tmp"});
+    CHECK(frontend_abi_c_snapshot_load_file(state.c_str()) == linapple_ok);
+  }
+
+  SUBCASE("a failed commit leaves no temp file") {
+    REQUIRE(mkdir(state.c_str(), S_IRWXU) == 0);
+    CHECK(frontend_abi_c_snapshot_save_file(state.c_str()) == linapple_err_io);
+    CHECK(TestFixtures::list_dir(dir.path()) ==
+          std::vector<std::string>{"state.aws"});
+    struct stat target{};
+    REQUIRE(stat(state.c_str(), &target) == 0);
+    CHECK(S_ISDIR(target.st_mode));
+  }
+
+  SUBCASE("an overwrite replaces the whole file") {
+    std::ofstream(state, std::ios::binary) << std::string(16, '\x5A');
+    CHECK(frontend_abi_c_snapshot_save_file(state.c_str()) == linapple_ok);
+    struct stat saved{};
+    REQUIRE(stat(state.c_str(), &saved) == 0);
+    CHECK(saved.st_size == 134200);
+    CHECK(frontend_abi_c_snapshot_load_file(state.c_str()) == linapple_ok);
   }
 }
 

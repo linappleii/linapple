@@ -5,10 +5,12 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <array>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -189,6 +191,27 @@ struct EphemeralDiskFixture {
     return fixture;
   }
 };
+
+struct DirCloser {
+  auto operator()(DIR* dir) const -> void { closedir(dir); }
+};
+
+inline auto list_dir(const std::string& path) -> std::vector<std::string> {
+  std::vector<std::string> names;
+  const std::unique_ptr<DIR, DirCloser> dir(opendir(path.c_str()));
+  if (!dir) {
+    return names;
+  }
+  for (const dirent* entry = readdir(dir.get()); entry != nullptr;
+       entry = readdir(dir.get())) {
+    const std::string name = entry->d_name;
+    if (name != "." && name != "..") {
+      names.push_back(name);
+    }
+  }
+  std::sort(names.begin(), names.end());
+  return names;
+}
 
 inline auto create_ephemeral(const std::string& fixture_name)
     -> EphemeralDiskFixture {
