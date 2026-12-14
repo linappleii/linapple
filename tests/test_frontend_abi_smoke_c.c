@@ -58,6 +58,10 @@ int main(void) {
     return fail("linapple_set_machine_type failed");
   }
 
+  /* Requested so the storage count below holds whatever the default slots
+     are. */
+  linapple_request_card_for_run("linapple.disk_II");
+
   if (linapple_init() != 0) {
     return fail("linapple_init failed");
   }
@@ -119,7 +123,16 @@ int main(void) {
       storage_controllers += 1;
     }
   }
-  (void)storage_controllers;
+#ifdef ENABLE_PERIPHERAL_DISK
+  const size_t expected_storage_controllers = 1;
+#else
+  const size_t expected_storage_controllers = 0;
+#endif
+  if (storage_controllers != expected_storage_controllers) {
+    fprintf(stderr, "storage controllers: %zu\n", storage_controllers);
+    linapple_shutdown();
+    return fail("unexpected number of storage controllers");
+  }
 
   linapple_register_frontend_callbacks(NULL);
   linapple_shutdown();

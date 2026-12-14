@@ -12,6 +12,7 @@
 #include <cstring>
 #include <fstream>
 #include <future>
+#include <initializer_list>
 #include <ios>
 #include <iterator>
 #include <memory>
@@ -22,6 +23,7 @@
 #include <utility>
 #include <vector>
 
+#include "apple2/CPU.h"
 #include "apple2/Memory.h"
 #include "apple2/peripherals/Peripheral_Types.h"
 #include "core/LinAppleCore.h"
@@ -37,31 +39,6 @@
 #include "test_frontend_abi_c.h"
 
 namespace {
-
-struct FrontendAbiTempDir {
-  std::string path;
-
-  FrontendAbiTempDir() {
-    std::string tmpl = "/tmp/linapple_fabi_XXXXXX";
-    const char* created = mkdtemp(&tmpl[0]);
-    if (created != nullptr) {
-      path = created;
-    }
-  }
-
-  FrontendAbiTempDir(const FrontendAbiTempDir&) = delete;
-  auto operator=(const FrontendAbiTempDir&) -> FrontendAbiTempDir& = delete;
-  FrontendAbiTempDir(FrontendAbiTempDir&&) = delete;
-  auto operator=(FrontendAbiTempDir&&) -> FrontendAbiTempDir& = delete;
-
-  ~FrontendAbiTempDir() {
-    if (!path.empty()) {
-      const std::string cmd = "rm -rf '" + path + "'";
-      const int rc = std::system(cmd.c_str());
-      (void)rc;
-    }
-  }
-};
 
 struct FrontendAbiStateGuard {
   LinappleMachineType saved_machine;
@@ -938,6 +915,47 @@ TEST_CASE("Frontend C99 ABI host time source is safe to set while read") {
   }
 }
 
+namespace {
+constexpr uint16_t program_at = 0x0300;
+constexpr uint32_t program_cycle_cap = 1000;
+constexpr uint16_t col80_on = 0xC00D;
+constexpr uint16_t store80_on = 0xC001;
+constexpr uint16_t page2_off = 0xC054;
+constexpr uint16_t page2_on = 0xC055;
+constexpr uint8_t op_lda_imm = 0xA9;
+constexpr uint8_t op_sta_abs = 0x8D;
+
+auto lda_imm(uint8_t value) -> std::vector<uint8_t> {
+  return {op_lda_imm, value};
+}
+
+auto sta_abs(uint16_t addr) -> std::vector<uint8_t> {
+  return {op_sta_abs, static_cast<uint8_t>(addr & 0xFFU),
+          static_cast<uint8_t>(addr >> 8U)};
+}
+
+// Written by a running 6502 rather than poked, so the soft switches bank the
+// writes as the machine does.
+auto run_6502(std::initializer_list<std::vector<uint8_t>> instructions)
+    -> void {
+  std::vector<uint8_t> program;
+  for (const std::vector<uint8_t>& instruction : instructions) {
+    program.insert(program.end(), instruction.begin(), instruction.end());
+  }
+  TestFixtures::ScopedCore::poke(program_at, program.data(), program.size());
+  TestFixtures::enter_at({program_at, 0, 0, 0});
+  const auto done = static_cast<uint16_t>(program_at + program.size());
+  TestFixtures::step_until_pc(done, program_cycle_cap);
+  REQUIRE(cpu_get_registers()->pc == done);
+}
+
+auto read_text_screen() -> LinappleTextScreen {
+  LinappleTextScreen text{};
+  REQUIRE(frontend_abi_c_video_read_text_screen(&text));
+  return text;
+}
+}  // namespace
+
 static auto read_whole_file(const std::string& path) -> std::string {
   std::ifstream in(path, std::ios::binary);
   return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
@@ -984,13 +1002,10 @@ TEST_CASE("S2: snapshot save to a file replaces the target atomically") {
 
 TEST_CASE("Frontend C99 ABI snapshot save/load memory and file contracts") {
   const FrontendAbiStateGuard guard;
-  const FrontendAbiTempDir tmp;
-  REQUIRE_FALSE(tmp.path.empty());
-
-  linapple_init();
-  struct ShutdownGuard {
-    ~ShutdownGuard() { linapple_shutdown(); }
-  } shutdown_guard;
+  const TestFixtures::ScopedTestConfig cfg(
+      TestFixtures::ScopedTestConfig::enhanced_2e_only());
+  const TestFixtures::ScopedCore core(cfg);
+  const TestFixtures::ScopedTempDir tmp;
 
   uint8_t dummy = 0;
   CHECK(frontend_abi_c_snapshot_save_mem(nullptr, nullptr) ==
@@ -1000,7 +1015,7 @@ TEST_CASE("Frontend C99 ABI snapshot save/load memory and file contracts") {
 
   size_t required = 0;
   CHECK(frontend_abi_c_snapshot_save_mem(nullptr, &required) == linapple_ok);
-  CHECK(required > 0U);
+  CHECK(required == 134200U);
 
   std::vector<uint8_t> small_buf(required - 1, 0);
   size_t small_size = small_buf.size();
@@ -1041,26 +1056,94 @@ TEST_CASE("Frontend C99 ABI snapshot save/load memory and file contracts") {
         linapple_err_invalid_argument);
   CHECK(frontend_abi_c_snapshot_load_file("") == linapple_err_invalid_argument);
 
-  const std::string missing_file = tmp.path + "/does_not_exist.aws";
+  const std::string missing_file = tmp.path() + "/does_not_exist.aws";
   CHECK(frontend_abi_c_snapshot_load_file(missing_file.c_str()) ==
         linapple_err_not_found);
 
-  const std::string bad_parent = tmp.path + "/no_such_dir/state.aws";
+  const std::string bad_parent = tmp.path() + "/no_such_dir/state.aws";
   CHECK(frontend_abi_c_snapshot_save_file(bad_parent.c_str()) ==
         linapple_err_io);
 
-  const std::string truncated_file = tmp.path + "/truncated.aws";
-  FILE* tf = std::fopen(truncated_file.c_str(), "wb");
-  REQUIRE(tf != nullptr);
-  const std::array<uint8_t, 8> junk = {1, 2, 3, 4, 5, 6, 7, 8};
-  CHECK(std::fwrite(junk.data(), 1, junk.size(), tf) == junk.size());
-  std::fclose(tf);
+  const std::string truncated_file = tmp.path() + "/truncated.aws";
+  std::ofstream(truncated_file, std::ios::binary) << std::string(8, '\x5A');
   CHECK(frontend_abi_c_snapshot_load_file(truncated_file.c_str()) ==
         linapple_err_invalid_argument);
 
-  const std::string good_file = tmp.path + "/state.aws";
+  const std::string good_file = tmp.path() + "/state.aws";
   CHECK(frontend_abi_c_snapshot_save_file(good_file.c_str()) == linapple_ok);
   CHECK(frontend_abi_c_snapshot_load_file(good_file.c_str()) == linapple_ok);
+}
+
+// minimal.aws names a Parallel Printer, an SSC and a Mockingboard, and a save
+// state is refused unless the machine holds the cards it names.
+#if defined(ENABLE_PERIPHERAL_PRINTER) &&      \
+    defined(ENABLE_PERIPHERAL_SUPER_SERIAL) && \
+    defined(ENABLE_PERIPHERAL_MOCKINGBOARD)
+TEST_CASE("S2: a save state from before the slot trailer loads") {
+  const FrontendAbiStateGuard guard;
+  TestFixtures::ScopedTestConfig::Description description;
+  description.slots.at(0) = "Parallel Printer";
+  description.slots.at(1) = "Super Serial Card";
+  description.slots.at(3) = "Mockingboard";
+  const TestFixtures::ScopedTestConfig cfg(description);
+  const TestFixtures::ScopedCore core(cfg);
+  const std::string legacy = TestFixtures::get_fixture_path("minimal.aws");
+
+  SUBCASE("from a file") {
+    CHECK(frontend_abi_c_snapshot_load_file(legacy.c_str()) == linapple_ok);
+  }
+
+  SUBCASE("from a buffer") {
+    const std::string bytes = read_whole_file(legacy);
+    REQUIRE(bytes.size() == 132344U);
+    CHECK(frontend_abi_c_snapshot_load_mem(bytes.data(), bytes.size()) ==
+          linapple_ok);
+  }
+}
+#endif
+
+TEST_CASE("S2: a save state of another version is refused") {
+  const FrontendAbiStateGuard guard;
+  const TestFixtures::ScopedTestConfig cfg(
+      TestFixtures::ScopedTestConfig::enhanced_2e_only());
+  const TestFixtures::ScopedCore core(cfg);
+  constexpr size_t version_offset = 4;
+
+  std::vector<uint8_t> state(134200);
+  size_t size = state.size();
+  REQUIRE(frontend_abi_c_snapshot_save_mem(state.data(), &size) == linapple_ok);
+  ++state[version_offset];
+  CHECK(frontend_abi_c_snapshot_load_mem(state.data(), size) ==
+        linapple_err_invalid_argument);
+}
+
+TEST_CASE("S2: machine state survives a save state round trip") {
+  const FrontendAbiStateGuard guard;
+  const TestFixtures::ScopedTestConfig cfg(
+      TestFixtures::ScopedTestConfig::enhanced_2e_only());
+  const TestFixtures::ScopedCore core(cfg);
+  const TestFixtures::ScopedTempDir tmp;
+
+  SUBCASE("through memory") {
+    run_6502({lda_imm(0xC1), sta_abs(0x0400)});
+    std::vector<uint8_t> state(134200);
+    size_t size = state.size();
+    REQUIRE(frontend_abi_c_snapshot_save_mem(state.data(), &size) ==
+            linapple_ok);
+    run_6502({lda_imm(0xA0), sta_abs(0x0400)});
+    REQUIRE(frontend_abi_c_snapshot_load_mem(state.data(), size) ==
+            linapple_ok);
+    CHECK(read_text_screen().cells[0][0] == 0xC1);
+  }
+
+  SUBCASE("through a file") {
+    const std::string path = tmp.path() + "/state.aws";
+    run_6502({lda_imm(0xC1), sta_abs(0x0400)});
+    REQUIRE(frontend_abi_c_snapshot_save_file(path.c_str()) == linapple_ok);
+    run_6502({lda_imm(0xA0), sta_abs(0x0400)});
+    REQUIRE(frontend_abi_c_snapshot_load_file(path.c_str()) == linapple_ok);
+    CHECK(read_text_screen().cells[0][0] == 0xC1);
+  }
 }
 
 TEST_CASE("Frontend C99 ABI custom ROM and app mode validation") {
@@ -1199,6 +1282,51 @@ TEST_CASE("Frontend C99 ABI video controls, frame acquire, and text screen") {
   CHECK_FALSE(frontend_abi_c_video_read_text_screen(nullptr));
   LinappleTextScreen text{};
   CHECK(frontend_abi_c_video_read_text_screen(&text));
+}
+
+TEST_CASE("S2: the text screen shows what the 6502 wrote") {
+  const FrontendAbiStateGuard guard;
+  const TestFixtures::ScopedTestConfig cfg(
+      TestFixtures::ScopedTestConfig::enhanced_2e_only());
+  const TestFixtures::ScopedCore core(cfg);
+
+  SUBCASE("40 columns on page 1, rows interleaved") {
+    run_6502({lda_imm(0xC1), sta_abs(0x0400), lda_imm(0xC2), sta_abs(0x0480),
+              lda_imm(0xC5), sta_abs(0x0428)});
+    const LinappleTextScreen text = read_text_screen();
+    CHECK(text.cells[0][0] == 0xC1);
+    CHECK(text.cells[1][0] == 0xC2);
+    CHECK(text.cells[8][0] == 0xC5);
+    CHECK(text.is_80col == 0);
+  }
+
+  SUBCASE("PAGE2 with 80STORE off shows page 2") {
+    run_6502({sta_abs(page2_on), lda_imm(0xC3), sta_abs(0x0800)});
+    CHECK(read_text_screen().cells[0][0] == 0xC3);
+  }
+
+  SUBCASE("PAGE2 with 80STORE on still shows page 1") {
+    run_6502({lda_imm(0xC4), sta_abs(0x0400), lda_imm(0xC8), sta_abs(0x0800),
+              sta_abs(store80_on), sta_abs(page2_on)});
+    CHECK(read_text_screen().cells[0][0] == 0xC4);
+  }
+
+  SUBCASE("80 columns take even columns from aux and odd from main") {
+    run_6502({sta_abs(col80_on), sta_abs(store80_on), sta_abs(page2_on),
+              lda_imm(0xC6), sta_abs(0x0400), sta_abs(page2_off), lda_imm(0xC7),
+              sta_abs(0x0400)});
+    const LinappleTextScreen text = read_text_screen();
+    CHECK(text.cells[0][0] == 0xC6);
+    CHECK(text.cells[0][1] == 0xC7);
+    CHECK(text.is_80col == 1);
+  }
+
+  SUBCASE("the cursor is the Monitor's CH and CV") {
+    run_6502({lda_imm(5), sta_abs(0x0024), lda_imm(7), sta_abs(0x0025)});
+    const LinappleTextScreen text = read_text_screen();
+    CHECK(text.cursor_x == 5);
+    CHECK(text.cursor_y == 7);
+  }
 }
 
 TEST_CASE("S2: a nested frame acquire is refused") {
@@ -1537,44 +1665,49 @@ TEST_CASE("S2: on_video_frame runs with the frame locked") {
   CHECK(contender.acquired_stamp > race.callback_return_stamp);
 }
 
-TEST_CASE("Frontend C99 ABI debugger availability, enable, and null safety") {
+TEST_CASE("S2: the debugger is available only in a debugger build") {
   const FrontendAbiStateGuard guard;
-
-  frontend_abi_c_debug_set_enabled(false);
-  CHECK_FALSE(frontend_abi_c_debug_is_enabled());
-  frontend_abi_c_debug_set_enabled(true);
-  CHECK(frontend_abi_c_debug_is_enabled() ==
-        frontend_abi_c_debug_is_available());
-
   CHECK(frontend_abi_c_debug_acquire_frame(nullptr) ==
         linapple_err_invalid_argument);
   CHECK_FALSE(frontend_abi_c_debug_read_text_screen(nullptr));
+  frontend_abi_c_debug_set_enabled(false);
+  CHECK_FALSE(frontend_abi_c_debug_is_enabled());
 
-  if (frontend_abi_c_debug_is_available()) {
-    LinappleFrameView dbg_view{};
-    const LinappleStatus st = frontend_abi_c_debug_acquire_frame(&dbg_view);
-    if (st == linapple_ok) {
-      CHECK(dbg_view.pixels != nullptr);
-      CHECK(dbg_view.width > 0);
-      CHECK(dbg_view.height > 0);
-      frontend_abi_c_debug_release_frame();
-    }
-    LinappleDebugTextScreen dbg_text{};
-    CHECK(frontend_abi_c_debug_read_text_screen(&dbg_text));
-  }
+#if ENABLE_DEBUGGER
+  CHECK(frontend_abi_c_debug_is_available());
+  frontend_abi_c_debug_set_enabled(true);
+  CHECK(frontend_abi_c_debug_is_enabled());
+
+  const DebuggerSession debugger;
+  LinappleFrameView view{};
+  REQUIRE(frontend_abi_c_debug_acquire_frame(&view) == linapple_ok);
+  CHECK(view.width == 560);
+  CHECK(view.height == 384);
+  CHECK(view.pitch_bytes == 2240);
+  CHECK(frontend_abi_c_debug_release_frame() == linapple_ok);
+  LinappleDebugTextScreen text{};
+  CHECK(frontend_abi_c_debug_read_text_screen(&text));
+#else
+  CHECK_FALSE(frontend_abi_c_debug_is_available());
+  frontend_abi_c_debug_set_enabled(true);
+  CHECK_FALSE(frontend_abi_c_debug_is_enabled());
+
+  LinappleFrameView view{};
+  CHECK(frontend_abi_c_debug_acquire_frame(&view) == linapple_err_unsupported);
+  CHECK(frontend_abi_c_debug_release_frame() == linapple_err_unsupported);
+  LinappleDebugTextScreen text{};
+  CHECK_FALSE(frontend_abi_c_debug_read_text_screen(&text));
+#endif
 }
 
 TEST_CASE("Frontend C99 ABI config load, round-trip, and buffer sizing") {
-  const FrontendAbiTempDir tmp;
-  REQUIRE_FALSE(tmp.path.empty());
+  const TestFixtures::ScopedTempDir tmp;
 
-  const std::string conf_path = tmp.path + "/test_core.conf";
+  const std::string conf_path = tmp.path() + "/test_core.conf";
   CHECK(frontend_abi_c_config_load(nullptr) == linapple_err_invalid_argument);
   CHECK(frontend_abi_c_config_load(conf_path.c_str()) == linapple_err_io);
 
-  FILE* cf = std::fopen(conf_path.c_str(), "wb");
-  REQUIRE(cf != nullptr);
-  std::fclose(cf);
+  std::ofstream(conf_path, std::ios::binary).close();
   CHECK(frontend_abi_c_config_load(conf_path.c_str()) == linapple_ok);
 
   // Invalid argument and missing key checks.
