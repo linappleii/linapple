@@ -978,8 +978,9 @@ TEST_CASE(
   TestConfig::Description description = machine_with_card(slot);
   description.machine_type = TestConfig::machine_apple2;
   // The bridge takes the model from the controller, not from the file.
-  const Apple2Type previous = linapple_get_apple2_type();
-  linapple_set_apple2_type(A2TYPE_APPLE2);
+  const Apple2Type previous =
+      static_cast<Apple2Type>(linapple_get_machine_type());
+  REQUIRE(linapple_set_machine_type(A2TYPE_APPLE2) == linapple_ok);
   {
     Machine machine(description);
     require_card_in(slot);
@@ -993,7 +994,7 @@ TEST_CASE(
     CHECK(visited(trace, static_cast<uint16_t>(slot_page(slot) + fail_offset)));
     CHECK_FALSE(visited(trace, monitor_sloop));
   }
-  linapple_set_apple2_type(previous);
+  CHECK(linapple_set_machine_type(previous) == linapple_ok);
 }
 
 TEST_CASE(

@@ -49,9 +49,6 @@ struct SystemState {
 
 extern SystemState system_state;
 
-constexpr const char* title_apple_2 = "Apple ][ Emulator";
-constexpr const char* title_apple_2_plus = "Apple ][+ Emulator";
-constexpr const char* title_apple_2e = "Apple //e Emulator";
 constexpr const char* title_apple_2e_enhanced = "Enhanced Apple //e Emulator";
 #endif
 
@@ -138,13 +135,6 @@ LinappleLanguage linapple_get_keyboard_language(void);
 LinappleStatus linapple_set_keyboard_language(int32_t lang);
 
 #ifdef __cplusplus
-Apple2Type linapple_get_apple2_type(void);
-void linapple_set_apple2_type(Apple2Type type);
-Apple2Language linapple_get_language(void);
-void linapple_set_language(Apple2Language lang);
-#endif
-
-#ifdef __cplusplus
 void peripheral_manager_init(void);
 void peripheral_manager_reset(void);
 void peripheral_manager_shutdown(void);
@@ -174,11 +164,6 @@ PeripheralStatus peripheral_query_by_id(int slot, const char* peripheral_id,
 /* NOLINTEND(readability-redundant-declaration) */
 
 void linapple_update_title(const char* title);
-
-const char* get_title_apple_2(void);
-const char* get_title_apple_2_plus(void);
-const char* get_title_apple_2e(void);
-const char* get_title_apple_2e_enhanced(void);
 
 #ifdef __cplusplus
 }

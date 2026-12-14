@@ -839,10 +839,12 @@ constexpr const char* harddisk_id = "linapple.harddisk";
 class ScopedMachineType {
  public:
   explicit ScopedMachineType(Apple2Type type)
-      : previous_(linapple_get_apple2_type()) {
-    linapple_set_apple2_type(type);
+      : previous_(static_cast<Apple2Type>(linapple_get_machine_type())) {
+    (void)linapple_set_machine_type(static_cast<int32_t>(type));
   }
-  ~ScopedMachineType() { linapple_set_apple2_type(previous_); }
+  ~ScopedMachineType() {
+    (void)linapple_set_machine_type(static_cast<int32_t>(previous_));
+  }
   ScopedMachineType(const ScopedMachineType&) = delete;
   auto operator=(const ScopedMachineType&) -> ScopedMachineType& = delete;
   ScopedMachineType(ScopedMachineType&&) = delete;

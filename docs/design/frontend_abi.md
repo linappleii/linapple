@@ -90,7 +90,9 @@ Debugger).
 Enable `BUILD_SHARED_CORE=ON` in CMake to produce `liblinapple_core.so` using
 `src/core/linapple_core.map`, exporting only C99 ABI entry points (`linapple_*`,
 `peripheral_command*`, `peripheral_query*`, `peripheral_announce_audio_sources`)
-with all internal C++ symbols hidden.
+with all internal C++ symbols hidden. The `test-core-exports` CTest
+(`tests/check_core_exports.sh`) fails on any exported symbol that the
+Header Map's headers, read as C99, do not declare.
 
 ### Minimal Python (`ctypes`) Example
 

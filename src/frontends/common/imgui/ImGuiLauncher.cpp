@@ -350,7 +350,8 @@ auto imgui_draw_launcher() -> void {
 
   size_t model_count = 0;
   const ImGuiModelOption* models = imgui_app_model_options(&model_count);
-  const Apple2Type cur_model = linapple_get_apple2_type();
+  const Apple2Type cur_model =
+      static_cast<Apple2Type>(linapple_get_machine_type());
   const char* cur_model_label = "Enhanced Apple //e";
   for (size_t i = 0; i < model_count; ++i) {
     if (models[i].type == cur_model) {

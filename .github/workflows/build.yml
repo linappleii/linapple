@@ -427,6 +427,7 @@ jobs:
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             -DFRONTEND=headless \
             -DBUILD_SHARED_PERIPHERALS=ON \
+            -DBUILD_SHARED_CORE=ON \
             -DENABLE_NATIVE=OFF \
             -DBUILD_TESTING=ON \
             -DCMAKE_POLICY_VERSION_MINIMUM=3.5

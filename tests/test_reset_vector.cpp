@@ -60,10 +60,14 @@ constexpr std::array<Model, 2> both_models = {{enhanced_2e, ii_plus}};
 // linapple_init, not from the config file, so the guard sets it the same way
 // and puts the previous model back for the next case.
 struct ScopedModel {
-  Apple2Type previous{linapple_get_apple2_type()};
+  Apple2Type previous{static_cast<Apple2Type>(linapple_get_machine_type())};
 
-  explicit ScopedModel(Apple2Type type) { linapple_set_apple2_type(type); }
-  ~ScopedModel() { linapple_set_apple2_type(previous); }
+  explicit ScopedModel(Apple2Type type) {
+    (void)linapple_set_machine_type(static_cast<int32_t>(type));
+  }
+  ~ScopedModel() {
+    (void)linapple_set_machine_type(static_cast<int32_t>(previous));
+  }
 
   ScopedModel(const ScopedModel&) = delete;
   auto operator=(const ScopedModel&) -> ScopedModel& = delete;
@@ -117,7 +121,8 @@ auto bank_ram_in_and_overwrite_vector() -> void {
 // (Sather, Understanding the Apple IIe, 4-14 to 4-15, 5-23 and 5-29).
 TEST_CASE("Soft reset: the Enhanced //e fetches the vector from ROM") {
   Machine machine(enhanced_2e);
-  REQUIRE(linapple_get_apple2_type() == enhanced_2e.type);
+  REQUIRE(static_cast<Apple2Type>(linapple_get_machine_type()) ==
+          enhanced_2e.type);
   REQUIRE(vector_in_image() == monitor_reset);
 
   bank_ram_in_and_overwrite_vector();
@@ -136,7 +141,7 @@ TEST_CASE("Soft reset: the Enhanced //e fetches the vector from ROM") {
 // Understanding the Apple II, 5-28 and 5-30).
 TEST_CASE("Soft reset: the II Plus fetches the vector from the RAM card") {
   Machine machine(ii_plus);
-  REQUIRE(linapple_get_apple2_type() == ii_plus.type);
+  REQUIRE(static_cast<Apple2Type>(linapple_get_machine_type()) == ii_plus.type);
   REQUIRE(vector_in_image() == monitor_reset);
 
   bank_ram_in_and_overwrite_vector();

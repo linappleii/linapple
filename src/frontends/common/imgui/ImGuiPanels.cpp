@@ -342,7 +342,8 @@ auto imgui_panels_invalidate_caches() -> void {
   panel_caches.formats_loaded = false;
   panel_caches.slots_loaded = false;
   panel_caches.settings_was_open = false;
-  panel_caches.last_synced_model = linapple_get_apple2_type();
+  panel_caches.last_synced_model =
+      static_cast<Apple2Type>(linapple_get_machine_type());
   panel_caches.pending_model = panel_caches.last_synced_model;
 }
 
@@ -564,7 +565,8 @@ auto imgui_draw_settings_panel(bool* open) -> void {
     return;
   }
 
-  const Apple2Type active_model = linapple_get_apple2_type();
+  const Apple2Type active_model =
+      static_cast<Apple2Type>(linapple_get_machine_type());
   if (!panel_caches.settings_was_open ||
       active_model != panel_caches.last_synced_model) {
     panel_caches.pending_model = active_model;
@@ -941,7 +943,8 @@ auto imgui_draw_settings_panel(bool* open) -> void {
             cfg_sec_configuration, cfg_mouse_in_slot4, mouse_slot4 ? 1 : 0);
       }
 
-      const Apple2Language cur_lang = linapple_get_language();
+      const Apple2Language cur_lang =
+          static_cast<Apple2Language>(linapple_get_keyboard_language());
       const char* lang_label = "US (Standard)";
       for (const LanguageOption& opt : language_options) {
         if (opt.lang == cur_lang) {
@@ -954,7 +957,8 @@ auto imgui_draw_settings_panel(bool* open) -> void {
         for (const LanguageOption& opt : language_options) {
           const bool sel = (opt.lang == cur_lang);
           if (ImGui::Selectable(opt.label, sel)) {
-            linapple_set_language(opt.lang);
+            (void)linapple_set_keyboard_language(
+                static_cast<int32_t>(opt.lang));
           }
           if (sel) {
             ImGui::SetItemDefaultFocus();

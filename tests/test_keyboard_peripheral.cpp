@@ -1573,9 +1573,10 @@ namespace {
 // The national character ROM is chosen when the core comes up, so the
 // language is set before the machine.
 struct GermanCharacterRom {
-  Apple2Language saved = linapple_get_language();
-  GermanCharacterRom() { linapple_set_language(A2LANG_DE); }
-  ~GermanCharacterRom() { linapple_set_language(saved); }
+  Apple2Language saved =
+      static_cast<Apple2Language>(linapple_get_keyboard_language());
+  GermanCharacterRom() { (void)linapple_set_keyboard_language(A2LANG_DE); }
+  ~GermanCharacterRom() { (void)linapple_set_keyboard_language(saved); }
   GermanCharacterRom(const GermanCharacterRom&) = delete;
   auto operator=(const GermanCharacterRom&) -> GermanCharacterRom& = delete;
   GermanCharacterRom(GermanCharacterRom&&) = delete;

@@ -85,13 +85,6 @@ SystemState system_state = {
 
 double current_clk_6502 = clock_6502;
 
-auto get_title_apple_2() -> const char* { return title_apple_2; }
-auto get_title_apple_2_plus() -> const char* { return title_apple_2_plus; }
-auto get_title_apple_2e() -> const char* { return title_apple_2e; }
-auto get_title_apple_2e_enhanced() -> const char* {
-  return title_apple_2e_enhanced;
-}
-
 namespace {
 
 constexpr uint64_t cpu_test_max_cycles = 100000000;
@@ -1251,18 +1244,6 @@ auto linapple_set_keyboard_language(int32_t lang) -> LinappleStatus {
   }
   current_language = static_cast<Apple2Language>(lang);
   return linapple_ok;
-}
-
-auto linapple_get_apple2_type() -> Apple2Type { return current_apple2_type; }
-
-auto linapple_set_apple2_type(Apple2Type type) -> void {
-  current_apple2_type = type;
-}
-
-auto linapple_get_language() -> Apple2Language { return current_language; }
-
-auto linapple_set_language(Apple2Language lang) -> void {
-  current_language = lang;
 }
 
 auto linapple_set_key(uint32_t host_key, uint8_t apple_code, bool down)

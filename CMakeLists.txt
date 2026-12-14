@@ -1159,6 +1159,16 @@ fi
     endif()
     add_test(NAME test-frontend-abi-smoke COMMAND test-frontend-abi-smoke)
     linapple_test_home(test-frontend-abi-smoke frontend-abi-smoke)
+    if(BUILD_SHARED_CORE)
+        add_test(NAME test-core-exports COMMAND sh
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/check_core_exports.sh
+            ${CMAKE_NM} $<TARGET_FILE:linapple_core> ${CMAKE_C_COMPILER}
+            ${CMAKE_CURRENT_SOURCE_DIR}/src
+            core/LinAppleCore.h
+            apple2/peripherals/Peripheral_Storage.h
+            apple2/peripherals/Peripheral_Controls.h)
+        set_tests_properties(test-core-exports PROPERTIES TIMEOUT 30)
+    endif()
 
     if(ENABLE_PERIPHERAL_DISK AND ENABLE_PERIPHERAL_HARDDISK)
         add_linapple_test(storage-interface "tests/test_storage_interface.cpp")

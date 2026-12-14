@@ -484,7 +484,8 @@ auto draw_menu_bar() -> void {
 
     ImGui::Separator();
     if (ImGui::BeginMenu("Apple II Model (Restarts)")) {
-      const Apple2Type cur = linapple_get_apple2_type();
+      const Apple2Type cur =
+          static_cast<Apple2Type>(linapple_get_machine_type());
       for (const ImGuiModelOption& opt : model_options) {
         if (ImGui::MenuItem(opt.label, nullptr, cur == opt.type) &&
             opt.type != cur) {
@@ -717,12 +718,14 @@ auto draw_status_bar() -> void {
     constexpr float compact_telemetry_width = 740.0F;
     if (ImGui::GetWindowWidth() < compact_telemetry_width) {
       std::snprintf(right_info.data(), right_info.size(), "%s | %.0f FPS",
-                    apple2_short_name(linapple_get_apple2_type()),
+                    apple2_short_name(
+                        static_cast<Apple2Type>(linapple_get_machine_type())),
                     static_cast<double>(fps));
     } else {
       std::snprintf(right_info.data(), right_info.size(),
                     "%s  |  %s  |  %.2f MHz  |  %.0f FPS",
-                    apple2_short_name(linapple_get_apple2_type()),
+                    apple2_short_name(
+                        static_cast<Apple2Type>(linapple_get_machine_type())),
                     system_state.video_scanner_ntsc ? "NTSC" : "PAL", mhz,
                     static_cast<double>(fps));
     }
@@ -1080,7 +1083,7 @@ auto imgui_app_request_model_change(Apple2Type type) -> void {
   Configuration::instance().set_int(cfg_sec_configuration, cfg_apple2_type,
                                     static_cast<int>(type));
   (void)Configuration::instance().save();
-  linapple_set_apple2_type(type);
+  (void)linapple_set_machine_type(static_cast<int32_t>(type));
   imgui_app_request_restart();
 }
 
@@ -1278,7 +1281,7 @@ auto imgui_app_boot_rom_basic() -> void {
   // On autostart ROMs, step frames until the ROM finishes power-on init, then
   // issue a faithful hardware soft reset so the user can enter BASIC without
   // patching guest RAM behind the 6502's back.
-  if (linapple_get_apple2_type() != A2TYPE_APPLE2) {
+  if (static_cast<Apple2Type>(linapple_get_machine_type()) != A2TYPE_APPLE2) {
     const bool prev_disk_turbo = linapple_set_disk_turbo(false);
     constexpr int max_init_frames = 30;
     const uint32_t frame_cycles = linapple_get_frame_cycles();
@@ -1301,7 +1304,7 @@ auto imgui_app_boot_rom_basic() -> void {
   }
   system_state.reset_timing = true;
 
-  if (linapple_get_apple2_type() == A2TYPE_APPLE2) {
+  if (static_cast<Apple2Type>(linapple_get_machine_type()) == A2TYPE_APPLE2) {
     imgui_app_notify("Booted into Apple ][ Monitor");
   } else {
     imgui_app_notify("Booted without disk (Ctrl+F10 for Soft Reset)");
