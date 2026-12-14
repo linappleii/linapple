@@ -114,7 +114,6 @@ inline auto to_video_rect(const SDL_Rect& r) noexcept -> VideoRect {
   return vr;
 }
 
-#if ENABLE_DEBUGGER
 auto draw_debugger_tui(VideoSurfaceView vs_screen, const SDL_Rect& r) -> void {
   const ScopedDebugFrame dbg;
   if (!dbg.valid()) {
@@ -131,7 +130,6 @@ auto draw_debugger_tui(VideoSurfaceView vs_screen, const SDL_Rect& r) -> void {
     video_soft_stretch(vs_dbg, &vor, vs_screen, &vnr);
   }
 }
-#endif
 
 auto reset_machine_state() -> void {
   full_speed = false;

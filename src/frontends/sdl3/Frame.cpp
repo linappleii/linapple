@@ -166,7 +166,6 @@ inline auto to_video_rect(const SDL_Rect& r) noexcept -> VideoRect {
   return vr;
 }
 
-#if ENABLE_DEBUGGER
 auto draw_debugger_tui(VideoSurfaceView vs_screen, const SDL_Rect& r) -> void {
   const ScopedDebugFrame dbg;
   if (!dbg.valid()) {
@@ -183,7 +182,6 @@ auto draw_debugger_tui(VideoSurfaceView vs_screen, const SDL_Rect& r) -> void {
     video_soft_stretch(vs_dbg, &vor, vs_screen, &vnr);
   }
 }
-#endif
 
 // On accelerated renderers, upload the native 560x384 framebuffer directly to
 // the GPU and let SDL_RenderTexture scale it instead of CPU-stretching to
