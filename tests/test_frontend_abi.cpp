@@ -432,6 +432,66 @@ TEST_CASE("S2: replacing the callbacks waits for an audio callback in flight") {
 }
 #endif
 
+#if defined(ENABLE_PERIPHERAL_SPEAKER) || \
+    defined(ENABLE_PERIPHERAL_MOCKINGBOARD)
+namespace {
+using AudioSourceEvent = std::pair<int, std::string>;
+
+auto unregistered_sources(const FrontendAbiAudioSources& sources)
+    -> std::vector<AudioSourceEvent> {
+  const FrontendAbiAudioEventLog& log = sources.unregistered;
+  const int kept = std::min<int>(log.count, frontend_abi_audio_event_capacity);
+  std::vector<AudioSourceEvent> events;
+  for (int i = 0; i < kept; ++i) {
+    const FrontendAbiAudioEvent& event = log.events[i];
+    events.emplace_back(event.slot,
+                        event.has_id ? std::string(event.id) : "<null>");
+  }
+  std::sort(events.begin(), events.end());
+  return events;
+}
+
+// The core stays up only inside, so the shutdown's unregistrations land in
+// `sources` while it is still registered.
+auto run_core_lifecycle(const TestFixtures::ScopedTestConfig& cfg,
+                        FrontendAbiAudioSources& sources) -> void {
+  REQUIRE(frontend_abi_c_register_audio_sources(&sources) == linapple_ok);
+  const TestFixtures::ScopedCore core(cfg);
+}
+}  // namespace
+#endif
+
+#ifdef ENABLE_PERIPHERAL_SPEAKER
+TEST_CASE("S2: shutdown unregisters the speaker by its id and nothing else") {
+  const FrontendAbiStateGuard guard;
+  const TestFixtures::ScopedTestConfig cfg(
+      TestFixtures::ScopedTestConfig::enhanced_2e_only());
+  FrontendAbiAudioSources sources{};
+
+  run_core_lifecycle(cfg, sources);
+
+  const std::vector<AudioSourceEvent> expected = {{0, "linapple.speaker"}};
+  CHECK(unregistered_sources(sources) == expected);
+}
+#endif
+
+#ifdef ENABLE_PERIPHERAL_MOCKINGBOARD
+TEST_CASE("S2: shutdown unregisters each audio card by its slot and id") {
+  const FrontendAbiStateGuard guard;
+  constexpr size_t slot_4 = 3;
+  TestFixtures::ScopedTestConfig::Description description;
+  description.slots[slot_4] = "Mockingboard";
+  const TestFixtures::ScopedTestConfig cfg(description);
+  FrontendAbiAudioSources sources{};
+
+  run_core_lifecycle(cfg, sources);
+
+  const std::vector<AudioSourceEvent> expected = {{0, "linapple.speaker"},
+                                                  {4, "linapple.mockingboard"}};
+  CHECK(unregistered_sources(sources) == expected);
+}
+#endif
+
 TEST_CASE("Frontend C99 ABI validates machine type and rejects gaps") {
   const FrontendAbiStateGuard guard;
 

@@ -25,6 +25,24 @@ typedef struct FrontendAbiLogCapture {
   char last_message[1024];
 } FrontendAbiLogCapture;
 
+enum { frontend_abi_audio_event_capacity = 32 };
+
+typedef struct FrontendAbiAudioEvent {
+  int slot;
+  bool has_id;
+  char id[64];
+} FrontendAbiAudioEvent;
+
+typedef struct FrontendAbiAudioEventLog {
+  int count;
+  FrontendAbiAudioEvent events[frontend_abi_audio_event_capacity];
+} FrontendAbiAudioEventLog;
+
+typedef struct FrontendAbiAudioSources {
+  FrontendAbiAudioEventLog registered;
+  FrontendAbiAudioEventLog unregistered;
+} FrontendAbiAudioSources;
+
 typedef void (*FrontendAbiAudioChannels)(void* ctx, const char* peripheral_id,
                                          int slot, const float* const* channels,
                                          size_t num_channels,
@@ -54,6 +72,8 @@ LinappleStatus frontend_abi_c_register_sized_title_cb(
 LinappleStatus frontend_abi_c_register_log_cb(FrontendAbiLogCapture* capture);
 LinappleStatus frontend_abi_c_register_audio_cb(
     void* ctx, FrontendAbiAudioChannels on_audio_channels);
+LinappleStatus frontend_abi_c_register_audio_sources(
+    FrontendAbiAudioSources* sources);
 LinappleStatus frontend_abi_c_clear_callbacks(void);
 
 void frontend_abi_c_trigger_title(const char* title);

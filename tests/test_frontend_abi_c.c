@@ -106,6 +106,35 @@ static void test_on_log(void* ctx, PeripheralLogLevel level,
   cap->last_message[sizeof(cap->last_message) - 1] = '\0';
 }
 
+static void log_audio_event(FrontendAbiAudioEventLog* log, int slot,
+                            const char* peripheral_id) {
+  if (log->count < frontend_abi_audio_event_capacity) {
+    FrontendAbiAudioEvent* event = &log->events[log->count];
+    event->slot = slot;
+    event->has_id = peripheral_id != NULL;
+    event->id[0] = '\0';
+    if (peripheral_id != NULL) {
+      strncpy(event->id, peripheral_id, sizeof(event->id) - 1);
+      event->id[sizeof(event->id) - 1] = '\0';
+    }
+  }
+  log->count += 1;
+}
+
+static void record_audio_register(void* ctx, int slot,
+                                  const char* peripheral_id,
+                                  const PeripheralAudioInfo* info) {
+  (void)info;
+  log_audio_event(&((FrontendAbiAudioSources*)ctx)->registered, slot,
+                  peripheral_id);
+}
+
+static void record_audio_unregister(void* ctx, int slot,
+                                    const char* peripheral_id) {
+  log_audio_event(&((FrontendAbiAudioSources*)ctx)->unregistered, slot,
+                  peripheral_id);
+}
+
 static LinappleFrontendCallbacks make_base_descriptor(void) {
   LinappleFrontendCallbacks cb;
   memset(&cb, 0, sizeof(cb));
@@ -242,6 +271,17 @@ LinappleStatus frontend_abi_c_register_audio_cb(
   cb.on_audio_channels = on_audio_channels;
   cb.on_audio_source_register = dummy_audio_register;
   cb.on_audio_source_unregister = dummy_audio_unregister;
+  return linapple_register_frontend_callbacks(&cb);
+}
+
+LinappleStatus frontend_abi_c_register_audio_sources(
+    FrontendAbiAudioSources* sources) {
+  LinappleFrontendCallbacks cb = make_base_descriptor();
+  cb.capabilities = linapple_frontend_cap_audio;
+  cb.ctx = sources;
+  cb.on_audio_channels = dummy_audio_channels;
+  cb.on_audio_source_register = record_audio_register;
+  cb.on_audio_source_unregister = record_audio_unregister;
   return linapple_register_frontend_callbacks(&cb);
 }
 

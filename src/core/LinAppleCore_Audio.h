@@ -22,7 +22,8 @@ void frontend_forward_audio_channels(const char* peripheral_id, int slot,
                                      size_t num_channels, size_t num_samples);
 void frontend_forward_audio_source_register(int slot, const char* peripheral_id,
                                             const PeripheralAudioInfo* info);
-void frontend_forward_audio_source_unregister(int slot);
+void frontend_forward_audio_source_unregister(int slot,
+                                              const char* peripheral_id);
 #endif
 
 #ifdef __cplusplus

@@ -281,7 +281,7 @@ class MockingboardChain {
   }
 
  private:
-  ScopedCore core_;
+  // Declared before the core, so it outlives the shutdown that reaches it.
   TestFixtures::AudioCallbacks callbacks_{
       [](const char* peripheral_id, int slot, const float* const* channels,
          size_t num_channels, size_t num_samples) -> void {
@@ -291,6 +291,7 @@ class MockingboardChain {
       record_announce,
       [](int slot) -> void { audio_mixer_unregister_source(slot); },
   };
+  ScopedCore core_;
   bool registered_ = false;
   std::vector<int16_t> output_;
 };

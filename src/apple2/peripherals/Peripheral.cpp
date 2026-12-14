@@ -439,16 +439,33 @@ static auto host_set_config(const char* section, const char* key,
   config_save_string(section, key, value);
 }
 
+static auto query_audio_info(const Peripheral* api, void* instance,
+                             PeripheralAudioInfo* info) -> bool {
+  if (api == nullptr || api->query == nullptr) {
+    return false;
+  }
+  size_t out_size = sizeof(*info);
+  return api->query(instance, PERIPHERAL_QUERY_AUDIO_INFO, info, &out_size) ==
+         peripheral_ok;
+}
+
 static auto announce_audio_source(int slot, Peripheral* api, void* instance)
     -> void {
-  if (api == nullptr || api->query == nullptr) {
-    return;
-  }
   PeripheralAudioInfo info{};
-  size_t out_size = sizeof(info);
-  if (api->query(instance, PERIPHERAL_QUERY_AUDIO_INFO, &info, &out_size) ==
-      peripheral_ok) {
+  if (query_audio_info(api, instance, &info)) {
     frontend_forward_audio_source_register(slot, api->id, &info);
+  }
+}
+
+// Only what announce_audio_source announced is withdrawn, so a slot with no
+// audio source tells the frontend nothing.
+static auto withdraw_audio_sources(size_t slot) -> void {
+  for (const auto& ap : active_peripherals.at(slot)) {
+    PeripheralAudioInfo info{};
+    if (query_audio_info(ap.api, ap.instance, &info)) {
+      frontend_forward_audio_source_unregister(static_cast<int>(slot),
+                                               ap.api->id);
+    }
   }
 }
 
@@ -1027,7 +1044,7 @@ static auto clear_all_peripherals() -> void {
   direct_io_handlers.fill({});
 
   for (size_t i = 0; i < num_slots; ++i) {
-    frontend_forward_audio_source_unregister(static_cast<int>(i));
+    withdraw_audio_sources(i);
     peripheral_activity_state.at(i) = false;
     peripheral_activity_seen.at(i) = false;
     for (auto& ap : active_peripherals.at(i)) {
@@ -1188,7 +1205,7 @@ auto peripheral_unregister(int slot) -> int {
   if (slot < 0 || slot >= static_cast<int>(num_slots)) {
     return -1;
   }
-  frontend_forward_audio_source_unregister(slot);
+  withdraw_audio_sources(static_cast<size_t>(slot));
   auto& slot_peripherals = active_peripherals.at(static_cast<size_t>(slot));
   for (const auto& ap : slot_peripherals) {
     remove_direct_io_handlers_for_instance(ap.instance);

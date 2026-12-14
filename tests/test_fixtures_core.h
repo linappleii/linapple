@@ -385,9 +385,10 @@ struct ScopedCpuContext {
  * @brief RAII emulator core built from a declared machine.
  *
  * The CPU context is a member so that it is installed before linapple_init
- * runs and restored after linapple_shutdown, and every frontend callback the
- * core holds is cleared on the way out: they are process globals, and a
- * dangling one would fire during the next case's shutdown.
+ * runs and restored after linapple_shutdown. Every frontend callback the core
+ * holds is cleared after the shutdown, so a registered frontend hears the
+ * shutdown's unregistrations and nothing after: the callbacks are process
+ * globals, and a dangling one would fire during the next case.
  */
 class ScopedCore {
  public:
@@ -397,8 +398,8 @@ class ScopedCore {
   }
 
   ~ScopedCore() {
-    linapple_register_frontend_callbacks(nullptr);
     linapple_shutdown();
+    linapple_register_frontend_callbacks(nullptr);
   }
 
   ScopedCore(const ScopedCore&) = delete;

@@ -351,14 +351,16 @@ auto frontend_forward_audio_source_register(int slot, const char* peripheral_id,
   }
 }
 
-auto frontend_forward_audio_source_unregister(int slot) -> void {
+auto frontend_forward_audio_source_unregister(int slot,
+                                              const char* peripheral_id)
+    -> void {
   if (!frontend_listens(linapple_frontend_cap_audio)) {
     return;
   }
   const std::lock_guard<std::recursive_mutex> lock(frontend_callbacks_mutex);
   if (frontend_has(linapple_frontend_cap_audio)) {
     frontend_callbacks.on_audio_source_unregister(frontend_callbacks.ctx, slot,
-                                                  nullptr);
+                                                  peripheral_id);
   }
 }
 

@@ -20,7 +20,9 @@ Debugger).
    `linapple_register_frontend_callbacks` is the only way to receive video,
    audio, title and log callbacks. Registering replaces the previous
    descriptor, and registering or clearing returns only once none of the
-   previous descriptor's callbacks is running.
+   previous descriptor's callbacks is running. `on_audio_source_unregister`
+   is called once for each source `on_audio_source_register` announced, with
+   that source's slot and `peripheral_id`, never with NULL.
 3. **Memory Safety & Immutability ("Parse at the Perimeter"):**
    - All string outputs take a caller-owned
      `LinappleStringBuf { char* data; size_t capacity; }`, always NUL-terminate
