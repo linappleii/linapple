@@ -29,7 +29,6 @@ typedef enum {
   peripheral_sink_none = 0,
   peripheral_sink_printer = 1,
   peripheral_sink_serial = 2,
-  peripheral_sink_midi = 3,
 } PeripheralSinkKind;
 
 typedef enum {

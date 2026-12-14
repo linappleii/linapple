@@ -831,8 +831,7 @@ static auto sink_attach(SinkRecord& record) -> bool {
 }
 
 static auto sink_kind_is_known(PeripheralSinkKind kind) -> bool {
-  return kind == peripheral_sink_printer || kind == peripheral_sink_serial ||
-         kind == peripheral_sink_midi;
+  return kind == peripheral_sink_printer || kind == peripheral_sink_serial;
 }
 
 auto linapple_sink_slot_kind(int slot) -> PeripheralSinkKind {
