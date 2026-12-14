@@ -26,6 +26,7 @@
 
 #include "core/LinAppleCore.h"
 #include "frontends/common/Frontend.h"
+#include "frontends/common/FrontendState.h"
 #include "frontends/common/KeyboardTranslator.h"
 #include "frontends/common/SaveStateManager.h"
 #include "frontends/common/imgui/ImGuiApp.h"
@@ -180,7 +181,7 @@ auto host_save_screenshot() -> bool { return frame_save_bmp(); }
 
 auto host_toggle_fullscreen() -> void { process_button_click(btn_fullscr, 0); }
 
-auto host_is_fullscreen() -> bool { return system_state.fullscreen; }
+auto host_is_fullscreen() -> bool { return frontend_state.fullscreen; }
 
 auto host_toggle_debugger() -> void { process_button_click(btn_debug, 0); }
 
@@ -194,7 +195,7 @@ auto host_boot_or_reset() -> void {
 }
 
 auto host_request_restart() -> void {
-  system_state.restart = true;
+  frontend_state.restart = true;
   SDL_Event qe{};
   qe.type = SDL_EVENT_QUIT;
   SDL_PushEvent(&qe);
@@ -203,8 +204,8 @@ auto host_request_restart() -> void {
 auto format_quick_slot_path(int slot, char* out, size_t out_size) -> void {
   std::snprintf(
       out, out_size, "%.*s/SaveState%d.aws",
-      static_cast<int>(std::strlen(system_state.save_state_dir.data())),
-      system_state.save_state_dir.data(), slot);
+      static_cast<int>(std::strlen(frontend_state.save_state_dir.data())),
+      frontend_state.save_state_dir.data(), slot);
 }
 
 auto host_quick_save_slot(int slot) -> bool {

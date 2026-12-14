@@ -166,7 +166,6 @@ static bool multi_language_charset = false;
 VideoSurface* status_surface = nullptr;
 int status_cycle = 0;
 
-VideoSurface* origscreen = nullptr;
 VideoSurface* source_bitmap = nullptr;
 
 static uint8_t* source_pixels;
@@ -370,22 +369,13 @@ static auto video_init_buffers() -> void {
   }
   device_bitmap = video_create_surface(video_width, video_height, 1);
 
-  if (origscreen) {
-    video_destroy_surface(origscreen);
-  }
-  origscreen =
-      video_create_surface(static_cast<int>(system_state.screen_width),
-                           static_cast<int>(system_state.screen_height), 1);
-
-  if (device_bitmap == nullptr || origscreen == nullptr) {
-    fprintf(stderr, "device_bitmap or origscreen was not created\n");
+  if (device_bitmap == nullptr) {
+    fprintf(stderr, "device_bitmap was not created\n");
     return;
   }
 
   framebufferbits = device_bitmap->pixels;
   memcpy(device_bitmap->palette.data(), source_header,
-         max_palette_size * sizeof(VideoColor));
-  memcpy(origscreen->palette.data(), source_header,
          max_palette_size * sizeof(VideoColor));
 
   if (status_surface) {
@@ -1609,11 +1599,6 @@ auto video_destroy() -> void {
     video_destroy_surface(device_bitmap);
   }
   device_bitmap = nullptr;
-
-  if (origscreen) {
-    video_destroy_surface(origscreen);
-  }
-  origscreen = nullptr;
 
   if (status_surface) {
     video_destroy_surface(status_surface);

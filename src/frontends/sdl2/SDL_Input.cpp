@@ -13,6 +13,7 @@
 #include "core/LinAppleCore.h"
 #include "frontends/common/AudioMixer.h"
 #include "frontends/common/Frontend.h"
+#include "frontends/common/FrontendState.h"
 #include "frontends/common/KeyboardTranslator.h"
 #include "frontends/common/sdl/JoystickFrontend.h"
 #include "frontends/common/sdl/MouseInput.h"
@@ -161,7 +162,7 @@ auto sdl_handle_event(SDL_Event* event) -> void {
             system_state.mode != app_mode_debug) {
           linapple_video_redraw();
         }
-        system_state.reset_timing = true;
+        frontend_state.reset_timing = true;
       } else if (key_sym == SDLK_SCROLLLOCK) {
         const bool turbo = linapple_toggle_turbo();
         std::printf("Turbo mode: %s\n", turbo ? "ON" : "OFF");

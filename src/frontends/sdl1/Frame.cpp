@@ -31,6 +31,7 @@
 #include "frontends/common/AudioMixer.h"
 #include "frontends/common/ChangedRows.h"
 #include "frontends/common/Frontend.h"
+#include "frontends/common/FrontendState.h"
 #include "frontends/common/HarddiskFrontend.h"
 #include "frontends/common/HelpText.h"
 #include "frontends/common/MouseFrontend.h"
@@ -121,9 +122,9 @@ auto handle_btn_run(int mod) -> void {
     system_state.mode = app_mode_running;
     draw_status_area(draw_title);
     linapple_video_redraw();
-    system_state.reset_timing = true;
+    frontend_state.reset_timing = true;
   } else if ((mod & KMOD_SHIFT) != 0) {
-    system_state.restart = true;
+    frontend_state.restart = true;
     SDL_Event qe{};
     qe.type = SDL_QUIT;
     SDL_PushEvent(&qe);
@@ -175,8 +176,8 @@ auto handle_btn_fullscreen(int mod) -> void {
     return;
   }
 
-  system_state.fullscreen = !system_state.fullscreen;
-  if (system_state.fullscreen) {
+  frontend_state.fullscreen = !frontend_state.fullscreen;
+  if (frontend_state.fullscreen) {
     set_fullscreen_mode();
     return;
   }
@@ -191,7 +192,7 @@ auto handle_btn_setup(int mod) -> void {
     Configuration::instance().set_int("Configuration", "Emulation Speed",
                                       static_cast<int>(system_state.speed));
     Configuration::instance().set_int("Configuration", "Fullscreen",
-                                      system_state.fullscreen ? 1 : 0);
+                                      frontend_state.fullscreen ? 1 : 0);
     Configuration::instance().save();
   } else {
     frame_save_bmp();
@@ -517,9 +518,9 @@ auto frame_show_help_screen(int sx, int sy) -> void {
     SDL_BlitSurface(dim_surface.get(), nullptr, screen, nullptr);
   }
 
-  const float facx_f = static_cast<float>(system_state.screen_width) /
+  const float facx_f = static_cast<float>(frontend_state.screen_width) /
                        static_cast<float>(linapple_video_width);
-  const float facy_f = static_cast<float>(system_state.screen_height) /
+  const float facy_f = static_cast<float>(frontend_state.screen_height) /
                        static_cast<float>(linapple_video_height);
   const float scale_x = facx_f;
   const float scale_y = facy_f;
@@ -536,7 +537,7 @@ auto frame_show_help_screen(int sx, int sy) -> void {
                                     : 0xFFFFFFU;
     ScopedSurfaceLock lock_screen(screen);
     rectangle(lock_screen.view(), static_cast<int>(4.0f * facx_f), hdr_top,
-              static_cast<int>(system_state.screen_width - (8.0f * facx_f)),
+              static_cast<int>(frontend_state.screen_width - (8.0f * facx_f)),
               hdr_height, hdr_color);
 
     font_print_centered(sx / 2, hdr_top + static_cast<int>(4.0f * facy_f),
@@ -550,10 +551,10 @@ auto frame_show_help_screen(int sx, int sy) -> void {
                         scale_y);
 
     const int body_top = hdr_top + hdr_height + static_cast<int>(4.0f * facy_f);
-    const int body_height = static_cast<int>(system_state.screen_height -
+    const int body_height = static_cast<int>(frontend_state.screen_height -
                                              body_top - (4.0f * facy_f));
     rectangle(lock_screen.view(), static_cast<int>(4.0f * facx_f), body_top,
-              static_cast<int>(system_state.screen_width - (8.0f * facx_f)),
+              static_cast<int>(frontend_state.screen_width - (8.0f * facx_f)),
               body_height, body_color);
 
     const float line_spacing = 13.0f * facy_f;
@@ -619,8 +620,8 @@ auto frame_show_help_screen(int sx, int sy) -> void {
 auto frame_quick_state(int num, int mod) -> void {
   std::array<char, path_max_len> fpath{};
   snprintf(fpath.data(), fpath.size(), "%.*s/SaveState%d.aws",
-           static_cast<int>(strlen(system_state.save_state_dir.data())),
-           system_state.save_state_dir.data(), num);
+           static_cast<int>(strlen(frontend_state.save_state_dir.data())),
+           frontend_state.save_state_dir.data(), num);
   save_state_set_filename(fpath.data());
   if ((mod & KMOD_SHIFT) != 0) {
     save_state_save();
@@ -642,8 +643,8 @@ auto frame_on_resize(int width, int height) -> void {
     return;
   }
 
-  system_state.screen_width = static_cast<uint32_t>(width);
-  system_state.screen_height = static_cast<uint32_t>(height);
+  frontend_state.screen_width = static_cast<uint32_t>(width);
+  frontend_state.screen_height = static_cast<uint32_t>(height);
 
   if (!is_fullscreen) {
     windowed_width = static_cast<uint32_t>(width);
@@ -651,7 +652,7 @@ auto frame_on_resize(int width, int height) -> void {
   }
 
   Uint32 flags = SDL_SWSURFACE;
-  if (system_state.fullscreen) {
+  if (frontend_state.fullscreen) {
     flags |= SDL_FULLSCREEN;
   }
 
@@ -663,12 +664,12 @@ auto frame_on_resize(int width, int height) -> void {
     return;
   }
 
-  texture.reset(SDL_CreateRGBSurface(0, system_state.screen_width,
-                                       system_state.screen_height, 32,
-                                       0x00FF0000, 0x0000FF00, 0x000000FF, 0));
+  texture.reset(SDL_CreateRGBSurface(0, frontend_state.screen_width,
+                                     frontend_state.screen_height, 32,
+                                     0x00FF0000, 0x0000FF00, 0x000000FF, 0));
 
-  window_resized = (system_state.screen_width != linapple_video_width) ||
-                     (system_state.screen_height != linapple_video_height);
+  window_resized = (frontend_state.screen_width != linapple_video_width) ||
+                   (frontend_state.screen_height != linapple_video_height);
   if (!window_resized) {
     draw_apple_content();
     return;
@@ -678,8 +679,8 @@ auto frame_on_resize(int width, int height) -> void {
   new_rect =
       is_fullscreen
           ? compute_aspect_fit_rect(width, height)
-          : SDL_Rect{0, 0, static_cast<uint16_t>(system_state.screen_width),
-                     static_cast<uint16_t>(system_state.screen_height)};
+          : SDL_Rect{0, 0, static_cast<uint16_t>(frontend_state.screen_width),
+                     static_cast<uint16_t>(frontend_state.screen_height)};
 
   draw_apple_content();
 }
@@ -716,7 +717,7 @@ auto psp_save_state_select_image(bool saveit) -> bool {
   std::string filename;
   bool isdir = false;
   const int slot = saveit ? 1 : 0;
-  std::string dir = system_state.save_state_dir.data();
+  std::string dir = frontend_state.save_state_dir.data();
 
   const bool result = choose_an_image(backdx, dirdx, dir, slot, filename,
                                       isdir, file_index);
@@ -847,8 +848,8 @@ auto set_fullscreen_mode() -> void {
 
   is_fullscreen = true;
   if (windowed_width == 0 || windowed_height == 0) {
-    windowed_width = system_state.screen_width;
-    windowed_height = system_state.screen_height;
+    windowed_width = frontend_state.screen_width;
+    windowed_height = frontend_state.screen_height;
   }
   SDL_WM_ToggleFullScreen(screen);
   screen_holds_frame = false;
@@ -900,26 +901,26 @@ auto frame_picture_rect() -> MousePictureRect {
   if (window_resized) {
     return {new_rect.x, new_rect.y, new_rect.w, new_rect.h};
   }
-  return {0, 0, static_cast<int>(system_state.screen_width),
-          static_cast<int>(system_state.screen_height)};
+  return {0, 0, static_cast<int>(frontend_state.screen_width),
+          static_cast<int>(frontend_state.screen_height)};
 }
 
 auto frame_create_window() -> int {
   sdl_asset_load_icon();
   is_fullscreen = false;
-  if (!system_state.fullscreen) {
-    windowed_width = system_state.screen_width;
-    windowed_height = system_state.screen_height;
+  if (!frontend_state.fullscreen) {
+    windowed_width = frontend_state.screen_width;
+    windowed_height = frontend_state.screen_height;
   }
 
   Uint32 flags = SDL_SWSURFACE;
-  if (system_state.fullscreen) {
+  if (frontend_state.fullscreen) {
     flags |= SDL_FULLSCREEN;
   }
 
   screen = set_video_mode_with_fallback(
-      static_cast<int>(system_state.screen_width),
-      static_cast<int>(system_state.screen_height), flags);
+      static_cast<int>(frontend_state.screen_width),
+      static_cast<int>(frontend_state.screen_height), flags);
   screen_holds_frame = false;
   changed_rows_forget(&frame_rows);
   if (screen == nullptr) {
@@ -927,9 +928,9 @@ auto frame_create_window() -> int {
     return 1;
   }
 
-  texture.reset(SDL_CreateRGBSurface(0, system_state.screen_width,
-                                       system_state.screen_height, 32,
-                                       0x00FF0000, 0x0000FF00, 0x000000FF, 0));
+  texture.reset(SDL_CreateRGBSurface(0, frontend_state.screen_width,
+                                     frontend_state.screen_height, 32,
+                                     0x00FF0000, 0x0000FF00, 0x000000FF, 0));
   if (texture == nullptr) {
     fprintf(stderr, "Could not create frame texture: %s\n", SDL_GetError());
     return 1;
@@ -938,15 +939,15 @@ auto frame_create_window() -> int {
   SDL_WM_SetCaption(app_title, app_title);
   set_icon();
 
-  window_resized = (system_state.screen_width != linapple_video_width) ||
-                     (system_state.screen_height != linapple_video_height);
-  printf("Screen size is %ux%u\n", system_state.screen_width,
-         system_state.screen_height);
+  window_resized = (frontend_state.screen_width != linapple_video_width) ||
+                   (frontend_state.screen_height != linapple_video_height);
+  printf("Screen size is %ux%u\n", frontend_state.screen_width,
+         frontend_state.screen_height);
   if (window_resized) {
     orig_rect = SDL_Rect{0, 0, linapple_video_width, linapple_video_height};
     new_rect =
-        SDL_Rect{0, 0, static_cast<uint16_t>(system_state.screen_width),
-                 static_cast<uint16_t>(system_state.screen_height)};
+        SDL_Rect{0, 0, static_cast<uint16_t>(frontend_state.screen_width),
+                 static_cast<uint16_t>(frontend_state.screen_height)};
   }
   return 0;
 }

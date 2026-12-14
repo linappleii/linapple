@@ -21,6 +21,7 @@
 #include "frontends/common/AppController.h"
 #include "frontends/common/AudioMixer.h"
 #include "frontends/common/Frontend.h"
+#include "frontends/common/FrontendState.h"
 #include "frontends/common/HarddiskFrontend.h"
 #include "frontends/common/KeyboardTranslator.h"
 #include "frontends/common/SaveStateManager.h"
@@ -279,7 +280,7 @@ auto toggle_pause() -> void {
       system_state.mode != app_mode_debug) {
     linapple_video_redraw();
   }
-  system_state.reset_timing = true;
+  frontend_state.reset_timing = true;
 }
 
 auto set_video_mode(uint32_t mode) -> void {
@@ -898,11 +899,11 @@ auto imgui_app_handle_dialog_result(ImGuiDialogAction action, const char* path,
       imgui_app_mount_disk(1, path, false);
       break;
     case imgui_dialog_choose_disk_dir:
-      util_safe_strcpy(system_state.current_dir.data(), path,
-                       system_state.current_dir.size());
+      util_safe_strcpy(frontend_state.current_dir.data(), path,
+                       frontend_state.current_dir.size());
       Configuration::instance().set_string(cfg_sec_preferences,
                                            cfg_pref_start_dir,
-                                           system_state.current_dir.data());
+                                           frontend_state.current_dir.data());
       (void)Configuration::instance().save();
       imgui_launcher_mark_dirty();
       imgui_app_notify("Updated disk library folder");
@@ -1061,12 +1062,12 @@ auto imgui_app_open_dialog(ImGuiDialogAction action, const char* extra_param)
       action == imgui_dialog_none) {
     return;
   }
-  const char* default_dir = system_state.current_dir.data();
+  const char* default_dir = frontend_state.current_dir.data();
   if (action == imgui_dialog_open_hdd1 || action == imgui_dialog_open_hdd2) {
-    default_dir = system_state.hdd_dir.data();
+    default_dir = frontend_state.hdd_dir.data();
   } else if (action == imgui_dialog_load_state ||
              action == imgui_dialog_save_state) {
-    default_dir = system_state.save_state_dir.data();
+    default_dir = frontend_state.save_state_dir.data();
   }
   app_state.host.open_file_dialog(action, default_dir, extra_param);
 }
@@ -1135,7 +1136,7 @@ auto imgui_app_save_configuration() -> bool {
   Configuration::instance().set_int(cfg_sec_configuration, "Emulation Speed",
                                     static_cast<int>(system_state.speed));
   Configuration::instance().set_int(cfg_sec_configuration, "Fullscreen",
-                                    system_state.fullscreen ? 1 : 0);
+                                    frontend_state.fullscreen ? 1 : 0);
   Configuration::instance().set_int(cfg_sec_configuration, cfg_show_leds,
                                     linapple_video_get_show_leds() ? 1 : 0);
   Configuration::instance().set_int(cfg_sec_configuration,
@@ -1302,7 +1303,7 @@ auto imgui_app_boot_rom_basic() -> void {
   if (app_state.host.refresh_status_leds != nullptr) {
     app_state.host.refresh_status_leds();
   }
-  system_state.reset_timing = true;
+  frontend_state.reset_timing = true;
 
   if (static_cast<Apple2Type>(linapple_get_machine_type()) == A2TYPE_APPLE2) {
     imgui_app_notify("Booted into Apple ][ Monitor");

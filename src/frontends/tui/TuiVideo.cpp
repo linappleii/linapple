@@ -22,6 +22,7 @@
 #include "core/Registry.h"
 #include "core/Util_Path.h"
 #include "frontends/common/FileBrowser.h"
+#include "frontends/common/FrontendState.h"
 #include "frontends/common/HelpText.h"
 #include "frontends/common/MouseFrontend.h"
 
@@ -94,7 +95,7 @@ auto tui_video_close_help() -> void { show_help = false; }
 
 auto tui_video_toggle_fullscreen() -> void {
   fullscreen = !fullscreen;
-  system_state.fullscreen = fullscreen;
+  frontend_state.fullscreen = fullscreen;
 }
 
 auto tui_video_is_fullscreen() -> bool { return fullscreen; }
@@ -614,7 +615,7 @@ auto tui_video_shutdown() -> void {
   show_help = false;
   fullscreen = false;
   picture_box_drawn = false;
-  system_state.fullscreen = false;
+  frontend_state.fullscreen = false;
   printf("\x1b[?7h");
   fflush(stdout);
 }

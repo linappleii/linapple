@@ -11,6 +11,7 @@
 #include "core/Util_Path.h"
 #include "core/Util_Text.h"
 #include "frontends/common/AppController.h"
+#include "frontends/common/FrontendState.h"
 #include "frontends/common/sdl/DiskChoose_Decl.h"
 
 #if ENABLE_FTP
@@ -29,15 +30,15 @@ auto disk_select(int drive) -> void {
   static size_t dir_idx = 0;
 
   std::string filename;
-  std::string full_path = system_state.current_dir.data();
+  std::string full_path = frontend_state.current_dir.data();
   bool is_dir = true;
 
   file_index = back_idx;
 
   while (is_dir) {
-    if (!choose_an_image(system_state.screen_width, system_state.screen_height,
-                         full_path, disk_default_slot, filename, is_dir,
-                         file_index)) {
+    if (!choose_an_image(frontend_state.screen_width,
+                         frontend_state.screen_height, full_path,
+                         disk_default_slot, filename, is_dir, file_index)) {
       draw_frame_window();
       return;
     }
@@ -64,10 +65,10 @@ auto disk_select(int drive) -> void {
     file_index = 0;
   }
 
-  util_safe_strcpy(system_state.current_dir.data(), full_path.c_str(),
-                   system_state.current_dir.size());
+  util_safe_strcpy(frontend_state.current_dir.data(), full_path.c_str(),
+                   frontend_state.current_dir.size());
   Configuration::instance().set_string("Preferences", cfg_pref_start_dir,
-                                       system_state.current_dir.data());
+                                       frontend_state.current_dir.data());
   Configuration::instance().save();
 
   const std::string file_path =
@@ -98,7 +99,7 @@ auto disk_ftp_select_image(int drive) -> void {
   static size_t dir_idx = 0;
 
   std::string filename;
-  std::string full_path = system_state.ftp_server.data();
+  std::string full_path = frontend_state.ftp_server.data();
   bool is_directory = true;
 
   file_index = back_idx;
@@ -108,8 +109,8 @@ auto disk_ftp_select_image(int drive) -> void {
 
   while (is_directory) {
     if (!choose_an_image_ftp(
-            system_state.screen_width, system_state.screen_height, full_path,
-            disk_default_slot, filename, is_directory, file_index)) {
+            frontend_state.screen_width, frontend_state.screen_height,
+            full_path, disk_default_slot, filename, is_directory, file_index)) {
       draw_frame_window();
       return;
     }
@@ -140,10 +141,10 @@ auto disk_ftp_select_image(int drive) -> void {
     file_index = 0;
   }
 
-  util_safe_strcpy(system_state.ftp_server.data(), full_path.c_str(),
-                   system_state.ftp_server.size());
+  util_safe_strcpy(frontend_state.ftp_server.data(), full_path.c_str(),
+                   frontend_state.ftp_server.size());
   Configuration::instance().set_string("Preferences", cfg_ftp_dir,
-                                       system_state.ftp_server.data());
+                                       frontend_state.ftp_server.data());
   Configuration::instance().save();
 
   std::string safe_filename = Path::sanitize_filename(filename);
@@ -162,8 +163,8 @@ auto disk_ftp_select_image(int drive) -> void {
 
   FtpClient client;
   const FtpStatus status =
-      client.download_file(full_path, system_state.ftp_local_dir.data(),
-                           safe_filename, system_state.ftp_user_pass.data());
+      client.download_file(full_path, frontend_state.ftp_local_dir.data(),
+                           safe_filename, frontend_state.ftp_user_pass.data());
 
   if (status != FtpStatus::ok) {
     Logger::error("FTP: Failed downloading floppy image from %s (status %u)\n",
@@ -174,7 +175,7 @@ auto disk_ftp_select_image(int drive) -> void {
   }
 
   const std::string local_path =
-      std::string(system_state.ftp_local_dir.data()) + "/" + safe_filename;
+      std::string(frontend_state.ftp_local_dir.data()) + "/" + safe_filename;
   DiskInsertCmd cmd{};
   cmd.drive = static_cast<uint8_t>(drive);
   util_safe_strcpy(cmd.path, local_path.c_str(), sizeof(cmd.path));

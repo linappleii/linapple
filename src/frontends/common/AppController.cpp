@@ -24,6 +24,7 @@
 #include "core/Util_Text.h"
 #include "frontends/common/AppArgs.h"
 #include "frontends/common/AppEnvironment.h"
+#include "frontends/common/FrontendState.h"
 #include "frontends/common/HarddiskFrontend.h"
 #include "frontends/common/HostSink.h"
 #include "frontends/common/JoystickConfig.h"
@@ -88,7 +89,7 @@ static auto configure_printer_sink() -> void {
   config_load_int("Configuration", cfg_printer_eight_bit, &eight_bit);
   settings.append = append != 0;
   settings.eight_bit = eight_bit != 0;
-  settings.base_dir = system_state.save_state_dir.data();
+  settings.base_dir = frontend_state.save_state_dir.data();
   settings.primary_slot = lowest_configured_printer_slot();
   printer_frontend_install(settings);
 }
@@ -102,7 +103,7 @@ static auto configure_serial_port() -> void {
                      &settings.switches_1);
   config_load_string(cfg_sec_configuration, cfg_serial_switches_2,
                      &settings.switches_2);
-  settings.base_dir = system_state.save_state_dir.data();
+  settings.base_dir = frontend_state.save_state_dir.data();
   super_serial_frontend_configure(settings);
 }
 
@@ -194,9 +195,9 @@ static auto apply_screen_factor() -> void {
   try {
     float factor = std::stof(factor_str);
     if (factor >= min_screen_factor && factor <= max_screen_factor) {
-      system_state.screen_width =
+      frontend_state.screen_width =
           static_cast<int>(static_cast<float>(linapple_video_width) * factor);
-      system_state.screen_height =
+      frontend_state.screen_height =
           static_cast<int>(static_cast<float>(linapple_video_height) * factor);
     }
   } catch (const std::exception&) {
@@ -307,15 +308,15 @@ auto app_controller_initialize(AppConfig* config) -> int {
   }
   save_state_startup();
 
-  initialize_directory(cfg_pref_start_dir, system_state.current_dir.data(),
-                       sizeof(system_state.current_dir));
-  initialize_directory(cfg_pref_hdd_start_dir, system_state.hdd_dir.data(),
-                       sizeof(system_state.hdd_dir));
+  initialize_directory(cfg_pref_start_dir, frontend_state.current_dir.data(),
+                       sizeof(frontend_state.current_dir));
+  initialize_directory(cfg_pref_hdd_start_dir, frontend_state.hdd_dir.data(),
+                       sizeof(frontend_state.hdd_dir));
   initialize_directory(cfg_pref_savestate_dir,
-                       system_state.save_state_dir.data(),
-                       sizeof(system_state.save_state_dir));
-  initialize_directory(cfg_ftp_local_dir, system_state.ftp_local_dir.data(),
-                       sizeof(system_state.ftp_local_dir));
+                       frontend_state.save_state_dir.data(),
+                       sizeof(frontend_state.save_state_dir));
+  initialize_directory(cfg_ftp_local_dir, frontend_state.ftp_local_dir.data(),
+                       sizeof(frontend_state.ftp_local_dir));
 
   install_host_sink();
 
@@ -325,8 +326,8 @@ auto app_controller_initialize(AppConfig* config) -> int {
   if (ftp_server.empty()) {
     ftp_server = "ftp://ftp.apple.asimov.net/pub/apple_II/images/games/";
   }
-  util_safe_strcpy(system_state.ftp_server.data(), ftp_server.c_str(),
-                   system_state.ftp_server.size());
+  util_safe_strcpy(frontend_state.ftp_server.data(), ftp_server.c_str(),
+                   frontend_state.ftp_server.size());
 
   std::string ftp_server_hdd = Configuration::instance().get_string(
       "Preferences", cfg_ftp_hdd_dir,
@@ -334,30 +335,25 @@ auto app_controller_initialize(AppConfig* config) -> int {
   if (ftp_server_hdd.empty()) {
     ftp_server_hdd = "ftp://ftp.apple.asimov.net/pub/apple_II/images/";
   }
-  util_safe_strcpy(system_state.ftp_server_hdd.data(), ftp_server_hdd.c_str(),
-                   system_state.ftp_server_hdd.size());
+  util_safe_strcpy(frontend_state.ftp_server_hdd.data(), ftp_server_hdd.c_str(),
+                   frontend_state.ftp_server_hdd.size());
 
   std::string ftp_userpass = Configuration::instance().get_string(
       "Preferences", cfg_ftp_userpass, "anonymous:my-mail@mail.com");
   if (ftp_userpass.empty()) {
     ftp_userpass = "anonymous:my-mail@mail.com";
   }
-  util_safe_strcpy(system_state.ftp_user_pass.data(), ftp_userpass.c_str(),
-                   system_state.ftp_user_pass.size());
+  util_safe_strcpy(frontend_state.ftp_user_pass.data(), ftp_userpass.c_str(),
+                   frontend_state.ftp_user_pass.size());
 
   frontend_update_keyboard_mapping();
   if (config->caps_lock_mode >= 0) {
     keyboard_set_caps_mode(config->caps_lock_mode);
   }
 
-  if (config->debugger_script.at(0) != '\0') {
-    util_safe_strcpy(system_state.debugger_script.data(),
-                     config->debugger_script.data(), path_max_len);
-  }
-
   system_state.mode = app_mode_running;
-  system_state.restart = false;
-  system_state.fullscreen = config->is_fullscreen;
+  frontend_state.restart = false;
+  frontend_state.fullscreen = config->is_fullscreen;
   system_state.disable_debugger = config->disable_debugger;
 
   harddisk_frontend_initialize();
@@ -596,8 +592,8 @@ auto app_controller_save_harddisk_config(int drive) -> void {
                                   : status.drive1_full_path);
 }
 
-auto app_controller_should_restart() -> bool { return system_state.restart; }
+auto app_controller_should_restart() -> bool { return frontend_state.restart; }
 
 auto app_controller_set_restart(bool restart) -> void {
-  system_state.restart = restart;
+  frontend_state.restart = restart;
 }

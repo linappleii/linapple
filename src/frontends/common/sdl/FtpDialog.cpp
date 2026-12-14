@@ -11,6 +11,7 @@
 #include "core/LinAppleCore.h"
 #include "core/Util_Path.h"
 #include "core/Util_Text.h"
+#include "frontends/common/FrontendState.h"
 #include "frontends/common/ftp/FtpClient.h"
 #include "frontends/common/ftp/FtpTypes.h"
 #include "frontends/common/sdl/DiskChoose_Decl.h"
@@ -41,7 +42,7 @@ auto ftp_gen_generate(FileListGenerator* self) -> FileList* {
   FtpClient client;
   std::vector<FtpFileEntry> entries;
   const FtpStatus status = client.fetch_directory_listing(
-      ctx->directory, entries, system_state.ftp_user_pass.data());
+      ctx->directory, entries, frontend_state.ftp_user_pass.data());
 
   if (status != FtpStatus::ok) {
     if (status == FtpStatus::connect_error) {

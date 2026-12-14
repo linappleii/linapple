@@ -166,7 +166,6 @@ extern VideoSurface* logo_bitmap;
 extern VideoSurface* status_surface;
 extern VideoSurface* source_bitmap;
 extern VideoSurface* device_bitmap;
-extern VideoSurface* origscreen;
 
 auto video_get_output_buffer() -> uint32_t*;
 // The screen as video_get_output_buffer has it, without the status panel.

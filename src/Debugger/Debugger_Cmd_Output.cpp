@@ -51,7 +51,7 @@ auto DebuggerRunScript(const char* pFileName) -> void {
   if (*pFileName == '/') {
     sFileName = pFileName;
   } else {
-    sFileName = system_state.current_dir.data();
+    sFileName = system_state.program_dir.data();
     sFileName += '/';
     sFileName += pFileName;
   }

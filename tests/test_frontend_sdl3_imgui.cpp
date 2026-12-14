@@ -7,6 +7,7 @@
 #include "apple2/Video.h"
 #include "core/LinAppleCore.h"
 #include "frontends/common/Frontend.h"
+#include "frontends/common/FrontendState.h"
 #include "frontends/common/KeyboardTranslator.h"
 #include "frontends/common/imgui/ImGuiApp.h"
 #include "frontends/sdl3-imgui/Frame.h"
@@ -83,8 +84,8 @@ TEST_CASE("SDL3 ImGui: HiDPI viewport rect scales logical coordinates") {
 
 TEST_CASE("SDL3 ImGui: Super+M toggles chrome while Alt+M passes through") {
   REQUIRE(init_sdl() == 0);
-  system_state.screen_width = 560;
-  system_state.screen_height = 384;
+  frontend_state.screen_width = 560;
+  frontend_state.screen_height = 384;
   REQUIRE(frame_create_window() == 0);
 
   const bool initial = imgui_app_is_visible();

@@ -23,28 +23,15 @@
 #include "apple2/Apple2Types.h" /* IWYU pragma: export */
 
 constexpr size_t path_max_len = 260;
-constexpr size_t ftp_user_pass_max_len = 512;
+constexpr uint32_t default_cycles_per_frame = 17030;
 
 struct SystemState {
-  AppMode mode;
-  bool restart;
-  bool fullscreen;
-  uint32_t speed;
-  uint32_t screen_width;
-  uint32_t screen_height;
-  bool reset_timing;
-  std::array<char, path_max_len> program_dir;
-  std::array<char, path_max_len> current_dir;
-  std::array<char, path_max_len> hdd_dir;
-  std::array<char, path_max_len> save_state_dir;
-  std::array<char, path_max_len> ftp_local_dir;
-  std::array<char, path_max_len> ftp_server;
-  std::array<char, path_max_len> ftp_server_hdd;
-  std::array<char, ftp_user_pass_max_len> ftp_user_pass;
-  std::array<char, path_max_len> debugger_script;
-  bool video_scanner_ntsc;
-  uint32_t clks_per_frame;
-  bool disable_debugger;
+  AppMode mode = app_mode_logo;
+  uint32_t speed = emulation_speed_normal;
+  std::array<char, path_max_len> program_dir{};
+  bool video_scanner_ntsc = true;
+  uint32_t clks_per_frame = default_cycles_per_frame;
+  bool disable_debugger = false;
 };
 
 extern SystemState system_state;

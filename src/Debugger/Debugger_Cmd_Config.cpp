@@ -158,7 +158,7 @@ auto ConfigSave_BufferToDisk(const char* pFileName, ConfigSave eConfigSave)
     pMode = sModeAppend;
   }
 
-  std::string sFileName = system_state.current_dir.data();
+  std::string sFileName = system_state.program_dir.data();
   sFileName += pFileName;  // TODO: debug_dir
 
   FilePtr file{fopen(pFileName, pMode), fclose};

@@ -18,6 +18,7 @@
 #include "frontends/common/AudioMixer.h"
 #include "frontends/common/FramePacer.h"
 #include "frontends/common/Frontend.h"
+#include "frontends/common/FrontendState.h"
 #include "frontends/common/sdl/JoystickFrontend.h"
 #include "frontends/sdl3-imgui/Frame.h"
 #include "frontends/sdl3-imgui/Sdl3Gui.h"
@@ -136,9 +137,9 @@ auto enter_message_loop() -> void {
     }
     joy_frontend_update();
 
-    if (system_state.reset_timing) {
+    if (frontend_state.reset_timing) {
       pacer.resync();
-      system_state.reset_timing = false;
+      frontend_state.reset_timing = false;
     }
 
     uint32_t cycles = linapple_get_frame_cycles();

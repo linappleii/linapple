@@ -238,7 +238,7 @@ auto CmdTraceFile(int nArgs) -> UpdateResult {
     trace_file_with_video_scanner = (nArgs >= 2);
 
     const std::string sFilePath =
-        std::string(system_state.current_dir.data()) + sFileName;
+        std::string(system_state.program_dir.data()) + sFileName;
 
     trace_file.reset(fopen(sFilePath.c_str(), "wt"));
 

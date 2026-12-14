@@ -20,6 +20,7 @@
 
 #include "core/LinAppleCore.h"
 #include "frontends/common/FileBrowser.h"
+#include "frontends/common/FrontendState.h"
 #include "frontends/common/ScopedVideoFrame.h"
 #include "frontends/common/VideoStretch.h"
 #include "frontends/common/VideoSurface.h"
@@ -249,12 +250,12 @@ auto disk_choose_draw() -> void {
     return;
   }
 
-  const float facx_f = static_cast<float>(system_state.screen_width) /
+  const float facx_f = static_cast<float>(frontend_state.screen_width) /
                        static_cast<float>(linapple_video_width);
-  const float facy_f = static_cast<float>(system_state.screen_height) /
+  const float facy_f = static_cast<float>(frontend_state.screen_height) /
                        static_cast<float>(linapple_video_height);
   const double facy = static_cast<double>(facy_f);
-  const int screen_w = static_cast<int>(system_state.screen_width);
+  const int screen_w = static_cast<int>(frontend_state.screen_width);
 
   {
     ScopedSurfaceLock lock_bg(disk_choose_state.bg_screen.get());
@@ -343,9 +344,9 @@ auto choose_image_dialog(int screen_w, int screen_h, const std::string& dir,
     return false;
   }
 
-  const double facx = static_cast<double>(system_state.screen_width) /
+  const double facx = static_cast<double>(frontend_state.screen_width) /
                       static_cast<double>(linapple_video_width);
-  const double facy = static_cast<double>(system_state.screen_height) /
+  const double facy = static_cast<double>(frontend_state.screen_height) /
                       static_cast<double>(linapple_video_height);
 
   if (font_sfc == nullptr && !fonts_initialization()) {

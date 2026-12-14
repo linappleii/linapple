@@ -422,6 +422,7 @@ set(SOURCES_CORE
     src/frontends/common/AppEnvironment.cpp
     src/frontends/common/AppController.cpp
     src/frontends/common/FileBrowser.cpp
+    src/frontends/common/FrontendState.cpp
     src/frontends/common/Util_Hash.cpp
     src/frontends/common/JoystickConfig.cpp
     src/frontends/common/KeyboardMaps.c

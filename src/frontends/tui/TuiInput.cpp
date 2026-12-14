@@ -26,6 +26,7 @@
 #include "core/Registry.h"
 #include "frontends/common/AppController.h"
 #include "frontends/common/AudioMixer.h"
+#include "frontends/common/FrontendState.h"
 #include "frontends/common/HarddiskFrontend.h"
 #include "frontends/common/JoystickConfig.h"
 #include "frontends/common/KeyboardTranslator.h"
@@ -170,13 +171,13 @@ auto reset_machine() -> void {
   full_speed = false;
   linapple_reset_hard();
   system_state.mode = app_mode_running;
-  system_state.reset_timing = true;
+  frontend_state.reset_timing = true;
 }
 
 auto soft_reset_machine() -> void {
   linapple_reset_soft();
   system_state.mode = app_mode_running;
-  system_state.reset_timing = true;
+  frontend_state.reset_timing = true;
 }
 
 auto restart_machine() -> void { app_controller_set_restart(true); }
@@ -216,7 +217,7 @@ auto save_configuration() -> void {
   Configuration::instance().set_int("Configuration", "Emulation Speed",
                                     system_state.speed);
   Configuration::instance().set_int("Configuration", "Fullscreen",
-                                    system_state.fullscreen ? 1 : 0);
+                                    frontend_state.fullscreen ? 1 : 0);
   Configuration::instance().save();
 }
 
@@ -246,7 +247,7 @@ auto toggle_pause() -> void {
     default:
       break;
   }
-  system_state.reset_timing = true;
+  frontend_state.reset_timing = true;
 }
 
 auto toggle_scroll_lock() -> void { linapple_toggle_turbo(); }

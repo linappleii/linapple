@@ -196,7 +196,7 @@ auto CmdBookmarkLoad(int nArgs) -> UpdateResult {
     //    strcpy( sMiniFileName, pFileName );
     //  strcat( sMiniFileName, ".aws" ); // HACK: MAGIC STRING
 
-    //    strcpy(sFileName, system_state.current_dir); //
+    //    strcpy(sFileName, system_state.program_dir); //
     //    strcat(sFileName, sMiniFileName);
   }
 

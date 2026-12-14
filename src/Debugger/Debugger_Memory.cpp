@@ -325,7 +325,7 @@ auto CmdConfigGetDebugDir(int nArgs) -> UpdateResult {
 
   char sPath[path_max_len + 8];
   // TODO: debugger dir has no ` CONSOLE_COLOR_ESCAPE_CHAR ?!?!
-  ConsoleBufferPushFormat(sPath, "Path: %s", system_state.current_dir.data());
+  ConsoleBufferPushFormat(sPath, "Path: %s", system_state.program_dir.data());
 
   return ConsoleUpdate();
 }
@@ -488,7 +488,7 @@ auto CmdMemoryLoad(int nArgs) -> UpdateResult {
     memory_load_save_file_name = pFileName;
   }
   const std::string sLoadSaveFilePath =
-      std::string(system_state.current_dir.data()) +
+      std::string(system_state.program_dir.data()) +
       memory_load_save_file_name;  // TODO: debug_dir
 
   uint8_t* const pMemBankBase = bBankSpecified ? mem_get_bank_ptr(bank) : mem;
@@ -678,8 +678,7 @@ auto CmdMemorySave(int nArgs) -> UpdateResult {
     //      (args[ iArgComma2 ].eToken != TOKEN_COLON))
     //      return Help_Arg_1( CMD_MEMORY_SAVE );
 
-    std::string sLoadSaveFilePath =
-        system_state.current_dir.data();  // system_state.program_dir
+    std::string sLoadSaveFilePath = system_state.program_dir.data();
 
     RangeType eRange = Range_Get(nAddressStart, nAddress2, iArgAddress);
 
@@ -906,8 +905,7 @@ auto CmdTextSave(int nArgs) -> int {
   char* text = nullptr;
   size_t nSize = Util_GetTextScreen(text);
 
-  std::string sLoadSaveFilePath =
-      system_state.current_dir.data();  // system_state.program_dir
+  std::string sLoadSaveFilePath = system_state.program_dir.data();
 
   if (bHaveFileName) {
     memory_load_save_file_name = args[1].sArg;

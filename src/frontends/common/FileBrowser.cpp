@@ -22,6 +22,7 @@
 #include "core/Util_Path.h"
 #include "core/Util_Text.h"
 #include "frontends/common/AppController.h"
+#include "frontends/common/FrontendState.h"
 #include "frontends/common/HarddiskFrontend.h"
 
 static constexpr uint64_t size_k = 1000U;
@@ -389,11 +390,11 @@ auto disk_browser_open(DiskBrowser* b, int slot, int drive,
   if (start_dir != nullptr && start_dir[0] != '\0') {
     util_safe_strcpy(b->current_dir, start_dir, sizeof(b->current_dir));
   } else if (linapple_peripheral_present(b->slot, "linapple.harddisk") &&
-             system_state.hdd_dir.at(0) != '\0') {
-    util_safe_strcpy(b->current_dir, system_state.hdd_dir.data(),
+             frontend_state.hdd_dir.at(0) != '\0') {
+    util_safe_strcpy(b->current_dir, frontend_state.hdd_dir.data(),
                      sizeof(b->current_dir));
-  } else if (system_state.current_dir.at(0) != '\0') {
-    util_safe_strcpy(b->current_dir, system_state.current_dir.data(),
+  } else if (frontend_state.current_dir.at(0) != '\0') {
+    util_safe_strcpy(b->current_dir, frontend_state.current_dir.data(),
                      sizeof(b->current_dir));
   } else {
     util_safe_strcpy(b->current_dir, ".", sizeof(b->current_dir));
@@ -601,10 +602,10 @@ auto disk_browser_confirm(DiskBrowser* b) -> bool {
           : ("/" + std::string(entry->name));
 
   if (linapple_peripheral_present(b->slot, "linapple.harddisk")) {
-    util_safe_strcpy(system_state.hdd_dir.data(), b->current_dir,
-                     system_state.hdd_dir.size());
+    util_safe_strcpy(frontend_state.hdd_dir.data(), b->current_dir,
+                     frontend_state.hdd_dir.size());
     Configuration::instance().set_string("Preferences", cfg_pref_hdd_start_dir,
-                                         system_state.hdd_dir.data());
+                                         frontend_state.hdd_dir.data());
     Configuration::instance().save();
 
     harddisk_frontend_insert(b->drive, full_path.c_str(), false);
@@ -613,10 +614,10 @@ auto disk_browser_confirm(DiskBrowser* b) -> bool {
     return true;
   }
 
-  util_safe_strcpy(system_state.current_dir.data(), b->current_dir,
-                   system_state.current_dir.size());
+  util_safe_strcpy(frontend_state.current_dir.data(), b->current_dir,
+                   frontend_state.current_dir.size());
   Configuration::instance().set_string("Preferences", cfg_pref_start_dir,
-                                       system_state.current_dir.data());
+                                       frontend_state.current_dir.data());
   Configuration::instance().save();
 
   DiskInsertCmd cmd{};

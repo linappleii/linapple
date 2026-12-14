@@ -30,6 +30,7 @@
 #include "doctest.h"
 #include "frontends/common/AppConfig.h"
 #include "frontends/common/Frontend.h"
+#include "frontends/common/FrontendState.h"
 #include "frontends/common/HarddiskFrontend.h"
 #include "frontends/common/KeyboardMaps.h"
 #include "frontends/common/KeyboardTranslator.h"
@@ -71,8 +72,8 @@ TEST_CASE("SDL1 Frontend Initialization and Screen Scaling") {
   REQUIRE(asset_init());
 
   // Set scaled screen resolution (e.g. Screen Factor = 2 => 1120x768)
-  system_state.screen_width = 1120;
-  system_state.screen_height = 768;
+  frontend_state.screen_width = 1120;
+  frontend_state.screen_height = 768;
 
   int win_result = frame_create_window();
   REQUIRE(win_result == 0);
@@ -118,8 +119,8 @@ struct Assets1 {
 // A 2x window, destroyed however the case ends.
 struct Window1 {
   Window1() {
-    system_state.screen_width = 1120;
-    system_state.screen_height = 768;
+    frontend_state.screen_width = 1120;
+    frontend_state.screen_height = 768;
     system_state.mode = app_mode_logo;
     REQUIRE(frame_create_window() == 0);
   }
@@ -175,8 +176,8 @@ TEST_CASE("SDL1 Frontend Draws Only Changed Rows") {
   SDL_putenv(const_cast<char*>("SDL_VIDEODRIVER=dummy"));
   REQUIRE(SDL_Init(SDL_INIT_VIDEO) == 0);
   REQUIRE(asset_init());
-  system_state.screen_width = 1120;
-  system_state.screen_height = 768;
+  frontend_state.screen_width = 1120;
+  frontend_state.screen_height = 768;
   system_state.mode = app_mode_logo;
   REQUIRE(frame_create_window() == 0);
   SDL_Surface* shown = screen;
@@ -236,8 +237,8 @@ TEST_CASE("SDL1 Frontend Draws Only Changed Rows Into a 16-bit Screen") {
   REQUIRE(asset_init());
   constexpr int width = 1120;
   constexpr int height = 768;
-  system_state.screen_width = width;
-  system_state.screen_height = height;
+  frontend_state.screen_width = width;
+  frontend_state.screen_height = height;
   system_state.mode = app_mode_logo;
   REQUIRE(frame_create_window() == 0);
   // As on embedded fbdev targets.
@@ -298,8 +299,8 @@ TEST_CASE("SDL1 Frontend Fullscreen Toggle Preserves Scaled Dimensions") {
   REQUIRE(asset_init());
 
   // 1. Configure scaled resolution (Screen Factor = 2 => 1120x768)
-  system_state.screen_width = 1120;
-  system_state.screen_height = 768;
+  frontend_state.screen_width = 1120;
+  frontend_state.screen_height = 768;
 
   int win_result = frame_create_window();
   REQUIRE(win_result == 0);
@@ -325,8 +326,8 @@ TEST_CASE("SDL1 Frontend Fullscreen Toggle Preserves Scaled Dimensions") {
   set_normal_mode();
 
   // Windowed mode must restore original configured dimensions and full rect
-  CHECK(system_state.screen_width == 1120);
-  CHECK(system_state.screen_height == 768);
+  CHECK(frontend_state.screen_width == 1120);
+  CHECK(frontend_state.screen_height == 768);
   CHECK(screen->w == 1120);
   CHECK(screen->h == 768);
   CHECK(new_rect.w == 1120);
@@ -359,8 +360,8 @@ TEST_CASE("SDL1 Frontend Help Screen Quit Event Handling") {
   REQUIRE(push_result == 0);
 
   // frame_show_help_screen should not hang or discard the quit event
-  frame_show_help_screen(static_cast<int>(system_state.screen_width),
-                         static_cast<int>(system_state.screen_height));
+  frame_show_help_screen(static_cast<int>(frontend_state.screen_width),
+                         static_cast<int>(frontend_state.screen_height));
 
   // Verify that SDL_QUIT was re-pushed and is available in the event queue
   SDL_Event polled_event{};
@@ -395,8 +396,8 @@ TEST_CASE("SDL1 Frontend Help Screen Key Down Dismissal") {
   REQUIRE(push_result == 0);
 
   // frame_show_help_screen should immediately consume the key event and dismiss
-  frame_show_help_screen(static_cast<int>(system_state.screen_width),
-                         static_cast<int>(system_state.screen_height));
+  frame_show_help_screen(static_cast<int>(frontend_state.screen_width),
+                         static_cast<int>(frontend_state.screen_height));
 
   // Verify that the event queue is drained
   SDL_Event polled_event{};
@@ -415,8 +416,8 @@ TEST_CASE("SDL1 Frontend Help Screen Scaling at High Screen Factors") {
   REQUIRE(asset_init());
 
   // Screen Factor = 3 => 1680x1152
-  system_state.screen_width = 1680;
-  system_state.screen_height = 1152;
+  frontend_state.screen_width = 1680;
+  frontend_state.screen_height = 1152;
 
   int win_result = frame_create_window();
   REQUIRE(win_result == 0);
@@ -434,8 +435,8 @@ TEST_CASE("SDL1 Frontend Help Screen Scaling at High Screen Factors") {
   key_event.key.keysym.sym = SDLK_ESCAPE;
   REQUIRE(SDL_PushEvent(&key_event) == 0);
 
-  frame_show_help_screen(static_cast<int>(system_state.screen_width),
-                         static_cast<int>(system_state.screen_height));
+  frame_show_help_screen(static_cast<int>(frontend_state.screen_width),
+                         static_cast<int>(frontend_state.screen_height));
 
   // Verify that after dismissal, screen is properly restored with the
   // emulator frame
@@ -455,8 +456,8 @@ TEST_CASE(
   REQUIRE(init_result == 0);
   REQUIRE(asset_init());
 
-  system_state.screen_width = 1120;
-  system_state.screen_height = 768;
+  frontend_state.screen_width = 1120;
+  frontend_state.screen_height = 768;
 
   int win_result = frame_create_window();
   REQUIRE(win_result == 0);
@@ -477,8 +478,8 @@ TEST_CASE(
   key_event.key.keysym.sym = SDLK_SPACE;
   REQUIRE(SDL_PushEvent(&key_event) == 0);
 
-  frame_show_help_screen(static_cast<int>(system_state.screen_width),
-                         static_cast<int>(system_state.screen_height));
+  frame_show_help_screen(static_cast<int>(frontend_state.screen_width),
+                         static_cast<int>(frontend_state.screen_height));
 
   const auto* screen_pixels =
       reinterpret_cast<const uint32_t*>(screen->pixels);
@@ -521,8 +522,8 @@ TEST_CASE("SDL1 Frontend Disk Chooser Modal Outline Borders Rendered") {
   REQUIRE(init_result == 0);
   REQUIRE(asset_init());
 
-  system_state.screen_width = 560;
-  system_state.screen_height = 384;
+  frontend_state.screen_width = 560;
+  frontend_state.screen_height = 384;
 
   int win_result = frame_create_window();
   REQUIRE(win_result == 0);
@@ -594,8 +595,8 @@ TEST_CASE("SDL1 Frontend Help Screen F12 Event Handling") {
   int push_result = SDL_PushEvent(&key_event);
   REQUIRE(push_result == 0);
 
-  frame_show_help_screen(static_cast<int>(system_state.screen_width),
-                         static_cast<int>(system_state.screen_height));
+  frame_show_help_screen(static_cast<int>(frontend_state.screen_width),
+                         static_cast<int>(frontend_state.screen_height));
 
   CHECK(system_state.mode == app_mode_exit);
 
@@ -634,8 +635,8 @@ TEST_CASE("SDL1 Frontend Disk Choose Quit Event Handling") {
   std::string filename;
   bool isdir = false;
   size_t index_file = 0;
-  bool chosen = choose_an_image(static_cast<int>(system_state.screen_width),
-                                static_cast<int>(system_state.screen_height),
+  bool chosen = choose_an_image(static_cast<int>(frontend_state.screen_width),
+                                static_cast<int>(frontend_state.screen_height),
                                 ".", 6, filename, isdir, index_file);
   CHECK(!chosen);
   CHECK(system_state.mode == app_mode_exit);
@@ -678,8 +679,8 @@ TEST_CASE("SDL1 Frontend Disk Choose Key Down Dismissal") {
   std::string filename;
   bool isdir = false;
   size_t index_file = 0;
-  bool chosen = choose_an_image(static_cast<int>(system_state.screen_width),
-                                static_cast<int>(system_state.screen_height),
+  bool chosen = choose_an_image(static_cast<int>(frontend_state.screen_width),
+                                static_cast<int>(frontend_state.screen_height),
                                 ".", 6, filename, isdir, index_file);
   CHECK(!chosen);
   CHECK(system_state.mode == app_mode_running);
@@ -720,8 +721,8 @@ TEST_CASE("SDL1 Frontend Disk Choose F12 Event Handling") {
   std::string filename;
   bool isdir = false;
   size_t index_file = 0;
-  bool chosen = choose_an_image(static_cast<int>(system_state.screen_width),
-                                static_cast<int>(system_state.screen_height),
+  bool chosen = choose_an_image(static_cast<int>(frontend_state.screen_width),
+                                static_cast<int>(frontend_state.screen_height),
                                 ".", 6, filename, isdir, index_file);
   CHECK(!chosen);
   CHECK(system_state.mode == app_mode_exit);
@@ -780,8 +781,8 @@ struct MouseInputMachine {
     mouse_frontend_initialize();
     mouse_input_release();
     system_state.mode = app_mode_running;
-    system_state.screen_width = 560;
-    system_state.screen_height = 384;
+    frontend_state.screen_width = 560;
+    frontend_state.screen_height = 384;
     window_resized = false;
     buttondown = -1;
     SDL_SetModState(KMOD_NONE);
@@ -1616,8 +1617,8 @@ TEST_CASE("SDL1 Frontend Direct 16-bit RGB565 draw_frame_window") {
   REQUIRE(SDL_Init(SDL_INIT_VIDEO) == 0);
   REQUIRE(asset_init());
 
-  system_state.screen_width = SCREEN_WIDTH;
-  system_state.screen_height = SCREEN_HEIGHT;
+  frontend_state.screen_width = SCREEN_WIDTH;
+  frontend_state.screen_height = SCREEN_HEIGHT;
   system_state.mode = app_mode_logo;
   REQUIRE(frame_create_window() == 0);
 

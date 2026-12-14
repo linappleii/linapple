@@ -55,33 +55,12 @@ Apple2Language current_language = A2LANG_US;
 uint32_t emul_msec = 0;
 bool full_speed = false;
 
-constexpr uint32_t default_cycles_per_frame = 17030;
 constexpr int bytes_per_pixel = 4;
 constexpr double speed_subnormal_base = 0.5;
 constexpr double speed_subnormal_scale = 0.05;
 constexpr double speed_normal_divisor = 10.0;
 
-SystemState system_state = {
-    app_mode_logo,
-    false,
-    false,
-    emulation_speed_normal,
-    SCREEN_WIDTH,
-    SCREEN_HEIGHT,
-    false,
-    {""},
-    {""},
-    {""},
-    {""},
-    {""},
-    {""},
-    {""},
-    {"anonymous:mymail@hotmail.com"},
-    {""},
-    true,
-    default_cycles_per_frame,
-    false,
-};
+SystemState system_state;
 
 double current_clk_6502 = clock_6502;
 

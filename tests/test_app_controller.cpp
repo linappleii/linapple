@@ -22,6 +22,7 @@
 #include "frontends/common/AppConfig.h"
 #include "frontends/common/AppController.h"
 #include "frontends/common/AppEnvironment.h"
+#include "frontends/common/FrontendState.h"
 #include "test_fixtures.h"
 #include "test_fixtures_core.h"
 #ifdef ENABLE_PERIPHERAL_KEYBOARD
@@ -78,20 +79,20 @@ TEST_CASE("AppController: Initialize and Shutdown") {
   CHECK(system_state.mode == app_mode_running);
 
   // Check if default directories are initialized, valid, and accessible
-  CHECK(system_state.current_dir.at(0) != '\0');
-  CHECK(system_state.hdd_dir.at(0) != '\0');
-  CHECK(system_state.save_state_dir.at(0) != '\0');
-  CHECK(is_valid_directory(system_state.current_dir.data()));
-  CHECK(is_valid_directory(system_state.hdd_dir.data()));
-  CHECK(is_valid_directory(system_state.save_state_dir.data()));
+  CHECK(frontend_state.current_dir.at(0) != '\0');
+  CHECK(frontend_state.hdd_dir.at(0) != '\0');
+  CHECK(frontend_state.save_state_dir.at(0) != '\0');
+  CHECK(is_valid_directory(frontend_state.current_dir.data()));
+  CHECK(is_valid_directory(frontend_state.hdd_dir.data()));
+  CHECK(is_valid_directory(frontend_state.save_state_dir.data()));
 
   std::string expected_user_dir = Path::get_user_data_dir();
   while (expected_user_dir.size() > 1 && expected_user_dir.back() == '/') {
     expected_user_dir.pop_back();
   }
-  CHECK(std::string(system_state.current_dir.data()) == expected_user_dir);
-  CHECK(std::string(system_state.hdd_dir.data()) == expected_user_dir);
-  CHECK(std::string(system_state.save_state_dir.data()) == expected_user_dir);
+  CHECK(std::string(frontend_state.current_dir.data()) == expected_user_dir);
+  CHECK(std::string(frontend_state.hdd_dir.data()) == expected_user_dir);
+  CHECK(std::string(frontend_state.save_state_dir.data()) == expected_user_dir);
 }
 
 TEST_CASE("AppController: Video Mode Reset") {
@@ -246,8 +247,8 @@ TEST_CASE(
   CHECK(result == 0);
 
   CHECK(current_apple2_type == A2TYPE_APPLE2PLUS);
-  CHECK(system_state.screen_width == 1120);
-  CHECK(system_state.screen_height == 768);
+  CHECK(frontend_state.screen_width == 1120);
+  CHECK(frontend_state.screen_height == 768);
 }
 
 TEST_CASE("AppController: Initialize Failure on Nonexistent ROM") {
@@ -342,12 +343,12 @@ TEST_CASE("AppController: FTP Configuration Defaults and Preferences") {
   int result = app_controller_initialize(&config);
   CHECK(result == 0);
 
-  CHECK(std::string(system_state.ftp_server.data()) ==
+  CHECK(std::string(frontend_state.ftp_server.data()) ==
         "ftp://test.server/games/");
-  CHECK(std::string(system_state.ftp_server_hdd.data()) ==
+  CHECK(std::string(frontend_state.ftp_server_hdd.data()) ==
         "ftp://test.server/hdd/");
-  CHECK(std::string(system_state.ftp_user_pass.data()) == "user:pass");
-  CHECK(is_valid_directory(system_state.ftp_local_dir.data()));
+  CHECK(std::string(frontend_state.ftp_user_pass.data()) == "user:pass");
+  CHECK(is_valid_directory(frontend_state.ftp_local_dir.data()));
 }
 
 #ifndef ENABLE_PERIPHERAL_HARDDISK

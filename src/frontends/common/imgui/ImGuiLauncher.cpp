@@ -21,6 +21,7 @@
 #include "core/LinAppleCore.h"
 #include "core/Util_Path.h"
 #include "frontends/common/FileBrowser.h"
+#include "frontends/common/FrontendState.h"
 #include "frontends/common/imgui/ImGuiApp.h"
 #include "frontends/common/imgui/ImGuiBackend.h"
 
@@ -102,7 +103,7 @@ auto contains_case_insensitive(const std::string& haystack, const char* needle)
 auto scan_disk_catalog() -> void {
   launcher_state.disks.clear();
   launcher_state.selected_index = -1;
-  launcher_state.scanned_dir = system_state.current_dir.data();
+  launcher_state.scanned_dir = frontend_state.current_dir.data();
   launcher_state.builtin_master_path = Path::find_data_file("Master.dsk");
 
   const std::string slot6_exts =
@@ -181,7 +182,7 @@ auto imgui_draw_launcher() -> void {
   }
 
   if (launcher_state.catalog_dirty ||
-      launcher_state.scanned_dir != system_state.current_dir.data()) {
+      launcher_state.scanned_dir != frontend_state.current_dir.data()) {
     scan_disk_catalog();
   }
 

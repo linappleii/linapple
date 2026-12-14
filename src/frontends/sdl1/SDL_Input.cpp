@@ -16,6 +16,7 @@
 #include "core/LinAppleCore.h"
 #include "frontends/common/AudioMixer.h"
 #include "frontends/common/Frontend.h"
+#include "frontends/common/FrontendState.h"
 #include "frontends/common/KeyboardMaps.h"
 #include "frontends/common/KeyboardTranslator.h"
 #include "frontends/common/sdl/JoystickFrontend.h"
@@ -278,7 +279,7 @@ auto handle_pause_key() -> void {
       (system_state.mode != app_mode_debug)) {
     linapple_video_redraw();
   }
-  system_state.reset_timing = true;
+  frontend_state.reset_timing = true;
 }
 
 auto handle_key_down(SDLKey key_sym, SDLMod key_mod, uint8_t scancode) -> void {

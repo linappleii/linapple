@@ -20,6 +20,7 @@
 #include "core/LinAppleCore.h"
 #include "core/Registry.h"
 #include "frontends/common/ControlsFrontend.h"
+#include "frontends/common/FrontendState.h"
 #include "frontends/common/HarddiskFrontend.h"
 #include "frontends/common/JoystickConfig.h"
 #include "frontends/common/KeyboardTranslator.h"
@@ -199,7 +200,7 @@ auto ensure_creatable_formats_loaded() -> void {
 
 auto ensure_save_slots_loaded() -> void {
   if (panel_caches.slots_loaded &&
-      panel_caches.slots_dir == system_state.save_state_dir.data()) {
+      panel_caches.slots_dir == frontend_state.save_state_dir.data()) {
     return;
   }
   imgui_panels_refresh_save_slots();
@@ -348,14 +349,14 @@ auto imgui_panels_invalidate_caches() -> void {
 }
 
 auto imgui_panels_refresh_save_slots() -> void {
-  panel_caches.slots_dir = system_state.save_state_dir.data();
+  panel_caches.slots_dir = frontend_state.save_state_dir.data();
   for (int i = 0; i < quick_slot_count; ++i) {
     CachedSaveSlot& slot = panel_caches.slots.at(static_cast<size_t>(i));
     std::array<char, path_max_len> fpath{};
     std::snprintf(
         fpath.data(), fpath.size(), "%.*s/SaveState%d.aws",
-        static_cast<int>(std::strlen(system_state.save_state_dir.data())),
-        system_state.save_state_dir.data(), i);
+        static_cast<int>(std::strlen(frontend_state.save_state_dir.data())),
+        frontend_state.save_state_dir.data(), i);
 
     struct stat st{};
     if (stat(fpath.data(), &st) != 0) {
@@ -497,7 +498,7 @@ auto imgui_draw_save_states_panel(bool* open) -> void {
     return;
   }
 
-  ImGui::TextDisabled("Directory: %s", system_state.save_state_dir.data());
+  ImGui::TextDisabled("Directory: %s", frontend_state.save_state_dir.data());
   if (ImGui::Button("Save State As...")) {
     imgui_app_open_dialog(imgui_dialog_save_state);
   }
@@ -703,8 +704,8 @@ auto imgui_draw_settings_panel(bool* open) -> void {
       }
 
       ImGui::Spacing();
-      if (ImGui::Button(system_state.fullscreen ? "Exit Fullscreen (F6)"
-                                                : "Enter Fullscreen (F6)")) {
+      if (ImGui::Button(frontend_state.fullscreen ? "Exit Fullscreen (F6)"
+                                                  : "Enter Fullscreen (F6)")) {
         imgui_app_toggle_fullscreen();
       }
 
