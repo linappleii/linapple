@@ -46,10 +46,12 @@ void linapple_debug_send_key(int key);
 void linapple_debug_clear_key_latch(void);
 void linapple_debug_mouse_click(int32_t x, int32_t y);
 
-/* Acquires a read-only 32-bit XRGB8888 view of the debugger framebuffer. Every
-   successful acquire must be paired with linapple_debug_release_frame(). */
+/* Acquires a read-only 32-bit XRGB8888 copy of the debugger framebuffer. Every
+   successful acquire must be paired with linapple_debug_release_frame() on the
+   same thread. Nesting and foreign releases are refused as for the video
+   frame, and holding this frame does not hold the video frame. */
 LinappleStatus linapple_debug_acquire_frame(LinappleFrameView* out);
-void linapple_debug_release_frame(void);
+LinappleStatus linapple_debug_release_frame(void);
 
 /* Copies the 80x48 debugger virtual text screen with resolved RGB colors. */
 bool linapple_debug_read_text_screen(LinappleDebugTextScreen* out);

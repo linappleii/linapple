@@ -1125,6 +1125,8 @@ fi
     endif()
     set_source_files_properties(tests/test_frontend_abi_c.c PROPERTIES COMPILE_OPTIONS "-std=c99;-Wall;-Wextra;-Wpedantic;-Werror")
     add_linapple_test(frontend-abi "tests/test_frontend_abi.cpp;tests/test_frontend_abi_c.c")
+    # A broken frame lock leaves a contender thread blocked forever.
+    set_tests_properties(test-frontend-abi PROPERTIES TIMEOUT 60)
 
     set_source_files_properties(tests/test_frontend_abi_smoke_c.c PROPERTIES COMPILE_OPTIONS "-std=c99;-Wall;-Wextra;-Wpedantic;-Werror")
     if(BUILD_SHARED_CORE)

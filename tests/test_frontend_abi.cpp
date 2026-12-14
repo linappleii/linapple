@@ -7,7 +7,10 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <future>
+#include <memory>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "apple2/peripherals/Peripheral_Types.h"
@@ -17,6 +20,8 @@
 #include "core/LinAppleCore_Peripheral.h"
 #include "core/LinAppleCore_Types.h"
 #include "core/LinAppleCore_Video.h"
+#include "test_fixtures.h"
+#include "test_fixtures_core.h"
 #include "test_frontend_abi_c.h"
 
 namespace {
@@ -95,6 +100,42 @@ struct FrontendAbiStateGuard {
     frontend_abi_c_debug_set_enabled(saved_debug_enabled);
   }
 };
+
+struct FrameContender {
+  LinappleStatus acquire_status;
+  LinappleStatus release_status;
+  int acquired_stamp;
+};
+
+struct FrameContention {
+  std::future<void> started;
+  std::future<FrameContender> result;
+};
+
+using FrameAcquire = LinappleStatus (*)(LinappleFrameView*);
+using FrameRelease = LinappleStatus (*)();
+
+auto acquire_release_on_thread(FrameAcquire acquire, FrameRelease release,
+                               TestFixtures::OrderLog& log) -> FrameContention {
+  auto started = std::make_shared<std::promise<void>>();
+  FrameContention contention;
+  contention.started = started->get_future();
+  contention.result =
+      std::async(std::launch::async, [acquire, release, started, &log] {
+        LinappleFrameView view{};
+        started->set_value();
+        const LinappleStatus acquire_status = acquire(&view);
+        const int acquired_stamp = log.stamp();
+        const LinappleStatus release_status = release();
+        return FrameContender{acquire_status, release_status, acquired_stamp};
+      });
+  return contention;
+}
+
+auto contend_for_video_frame(TestFixtures::OrderLog& log) -> FrameContention {
+  return acquire_release_on_thread(frontend_abi_c_video_acquire_frame,
+                                   frontend_abi_c_video_release_frame, log);
+}
 
 }  // namespace
 
@@ -463,6 +504,9 @@ TEST_CASE("Frontend C99 ABI custom ROM and app mode validation") {
 
 TEST_CASE("Frontend C99 ABI video controls, frame acquire, and text screen") {
   const FrontendAbiStateGuard guard;
+  const TestFixtures::ScopedTestConfig cfg(
+      TestFixtures::ScopedTestConfig::enhanced_2e_only());
+  const TestFixtures::ScopedCore core(cfg);
 
   // Mode round-trip & invalid rejection.
   CHECK(frontend_abi_c_video_set_mode(linapple_video_color_standard) ==
@@ -512,21 +556,180 @@ TEST_CASE("Frontend C99 ABI video controls, frame acquire, and text screen") {
   CHECK(frontend_abi_c_video_acquire_frame(nullptr) ==
         linapple_err_invalid_argument);
   LinappleFrameView view{};
-  const LinappleStatus acq = frontend_abi_c_video_acquire_frame(&view);
-  if (acq == linapple_ok) {
-    CHECK(view.pixels != nullptr);
-    CHECK(view.width == linapple_video_width);
-    CHECK(view.height == linapple_video_height);
-    CHECK(view.pitch_bytes >= view.width * 4);
-    frontend_abi_c_video_release_frame();
-  } else {
-    CHECK(acq == linapple_err_error);
-  }
+  REQUIRE(frontend_abi_c_video_acquire_frame(&view) == linapple_ok);
+  CHECK(view.pixels != nullptr);
+  CHECK(view.width == linapple_video_width);
+  CHECK(view.height == linapple_video_height);
+  CHECK(view.pitch_bytes == 2240);
+  CHECK(frontend_abi_c_video_release_frame() == linapple_ok);
 
   CHECK_FALSE(frontend_abi_c_video_read_text_screen(nullptr));
   LinappleTextScreen text{};
   CHECK(frontend_abi_c_video_read_text_screen(&text));
 }
+
+TEST_CASE("S2: a nested frame acquire is refused") {
+  const FrontendAbiStateGuard guard;
+  const TestFixtures::ScopedTestConfig cfg(
+      TestFixtures::ScopedTestConfig::enhanced_2e_only());
+  const TestFixtures::ScopedCore core(cfg);
+
+  LinappleFrameView view{};
+  REQUIRE(frontend_abi_c_video_acquire_frame(&view) == linapple_ok);
+  LinappleFrameView nested{};
+  CHECK(frontend_abi_c_video_acquire_frame(&nested) == linapple_err_busy);
+  CHECK(frontend_abi_c_video_release_frame() == linapple_ok);
+}
+
+TEST_CASE("S2: a frame release lets another thread in") {
+  const FrontendAbiStateGuard guard;
+  const TestFixtures::ScopedTestConfig cfg(
+      TestFixtures::ScopedTestConfig::enhanced_2e_only());
+  const TestFixtures::ScopedCore core(cfg);
+  TestFixtures::OrderLog log;
+
+  LinappleFrameView view{};
+  REQUIRE(frontend_abi_c_video_acquire_frame(&view) == linapple_ok);
+  FrameContention b = contend_for_video_frame(log);
+  REQUIRE(b.started.wait_for(TestFixtures::contender_deadline) ==
+          std::future_status::ready);
+  std::this_thread::sleep_for(TestFixtures::settle_window);
+  const int main_release_stamp = log.stamp();
+  CHECK(frontend_abi_c_video_release_frame() == linapple_ok);
+  REQUIRE(b.result.wait_for(TestFixtures::contender_deadline) ==
+          std::future_status::ready);
+  const FrameContender contender = b.result.get();
+  CHECK(contender.acquire_status == linapple_ok);
+  CHECK(contender.release_status == linapple_ok);
+  CHECK(contender.acquired_stamp > main_release_stamp);
+}
+
+TEST_CASE("S2: a frame release with nothing held is refused") {
+  const FrontendAbiStateGuard guard;
+  const TestFixtures::ScopedTestConfig cfg(
+      TestFixtures::ScopedTestConfig::enhanced_2e_only());
+  const TestFixtures::ScopedCore core(cfg);
+  TestFixtures::OrderLog log;
+
+  CHECK(frontend_abi_c_video_release_frame() == linapple_err_invalid_argument);
+
+  LinappleFrameView view{};
+  REQUIRE(frontend_abi_c_video_acquire_frame(&view) == linapple_ok);
+  FrameContention b = contend_for_video_frame(log);
+  REQUIRE(b.started.wait_for(TestFixtures::contender_deadline) ==
+          std::future_status::ready);
+  std::this_thread::sleep_for(TestFixtures::settle_window);
+  const int main_release_stamp = log.stamp();
+  CHECK(frontend_abi_c_video_release_frame() == linapple_ok);
+  REQUIRE(b.result.wait_for(TestFixtures::contender_deadline) ==
+          std::future_status::ready);
+  const FrameContender contender = b.result.get();
+  CHECK(contender.acquire_status == linapple_ok);
+  CHECK(contender.release_status == linapple_ok);
+  CHECK(contender.acquired_stamp > main_release_stamp);
+}
+
+TEST_CASE("S2: a frame release from a thread that holds nothing is refused") {
+  const FrontendAbiStateGuard guard;
+  const TestFixtures::ScopedTestConfig cfg(
+      TestFixtures::ScopedTestConfig::enhanced_2e_only());
+  const TestFixtures::ScopedCore core(cfg);
+  TestFixtures::OrderLog log;
+
+  LinappleFrameView view{};
+  REQUIRE(frontend_abi_c_video_acquire_frame(&view) == linapple_ok);
+  auto foreign_release = std::async(
+      std::launch::async, [] { return frontend_abi_c_video_release_frame(); });
+  REQUIRE(foreign_release.wait_for(TestFixtures::contender_deadline) ==
+          std::future_status::ready);
+  CHECK(foreign_release.get() == linapple_err_invalid_argument);
+
+  FrameContention c = contend_for_video_frame(log);
+  REQUIRE(c.started.wait_for(TestFixtures::contender_deadline) ==
+          std::future_status::ready);
+  std::this_thread::sleep_for(TestFixtures::settle_window);
+  const int main_release_stamp = log.stamp();
+  CHECK(frontend_abi_c_video_release_frame() == linapple_ok);
+  REQUIRE(c.result.wait_for(TestFixtures::contender_deadline) ==
+          std::future_status::ready);
+  const FrameContender contender = c.result.get();
+  CHECK(contender.acquire_status == linapple_ok);
+  CHECK(contender.acquired_stamp > main_release_stamp);
+}
+
+#if ENABLE_DEBUGGER
+namespace {
+struct DebuggerSession {
+  const FrontendAbiStateGuard guard;
+  const TestFixtures::ScopedTestConfig cfg{
+      TestFixtures::ScopedTestConfig::enhanced_2e_only()};
+  const TestFixtures::ScopedCore core{cfg};
+
+  DebuggerSession() {
+    frontend_abi_c_debug_set_enabled(true);
+    linapple_debug_enter();
+  }
+  ~DebuggerSession() { linapple_debug_exit(); }
+
+  DebuggerSession(const DebuggerSession&) = delete;
+  auto operator=(const DebuggerSession&) -> DebuggerSession& = delete;
+  DebuggerSession(DebuggerSession&&) = delete;
+  auto operator=(DebuggerSession&&) -> DebuggerSession& = delete;
+};
+}  // namespace
+
+TEST_CASE("S2: a nested debug frame acquire is refused") {
+  const DebuggerSession debugger;
+  LinappleFrameView view{};
+  REQUIRE(frontend_abi_c_debug_acquire_frame(&view) == linapple_ok);
+  LinappleFrameView nested{};
+  CHECK(frontend_abi_c_debug_acquire_frame(&nested) == linapple_err_busy);
+  CHECK(frontend_abi_c_debug_release_frame() == linapple_ok);
+}
+
+TEST_CASE("S2: a held debug frame does not hold the video frame") {
+  const DebuggerSession debugger;
+  TestFixtures::OrderLog log;
+  LinappleFrameView view{};
+  REQUIRE(frontend_abi_c_debug_acquire_frame(&view) == linapple_ok);
+  FrameContention b = contend_for_video_frame(log);
+  REQUIRE(b.result.wait_for(TestFixtures::contender_deadline) ==
+          std::future_status::ready);
+  CHECK(b.result.get().acquire_status == linapple_ok);
+  CHECK(frontend_abi_c_debug_release_frame() == linapple_ok);
+}
+
+TEST_CASE("S2: a held debug frame excludes another debug acquire") {
+  const DebuggerSession debugger;
+  TestFixtures::OrderLog log;
+  LinappleFrameView view{};
+  REQUIRE(frontend_abi_c_debug_acquire_frame(&view) == linapple_ok);
+  FrameContention b =
+      acquire_release_on_thread(frontend_abi_c_debug_acquire_frame,
+                                frontend_abi_c_debug_release_frame, log);
+  REQUIRE(b.started.wait_for(TestFixtures::contender_deadline) ==
+          std::future_status::ready);
+  std::this_thread::sleep_for(TestFixtures::settle_window);
+  const int main_release_stamp = log.stamp();
+  CHECK(frontend_abi_c_debug_release_frame() == linapple_ok);
+  REQUIRE(b.result.wait_for(TestFixtures::contender_deadline) ==
+          std::future_status::ready);
+  const FrameContender contender = b.result.get();
+  CHECK(contender.acquire_status == linapple_ok);
+  CHECK(contender.release_status == linapple_ok);
+  CHECK(contender.acquired_stamp > main_release_stamp);
+}
+
+TEST_CASE("S2: the debug frame is the 560x384 debugger surface") {
+  const DebuggerSession debugger;
+  LinappleFrameView view{};
+  REQUIRE(frontend_abi_c_debug_acquire_frame(&view) == linapple_ok);
+  CHECK(view.width == 560);
+  CHECK(view.height == 384);
+  CHECK(view.pitch_bytes == 2240);
+  CHECK(frontend_abi_c_debug_release_frame() == linapple_ok);
+}
+#endif
 
 TEST_CASE("Frontend C99 ABI debugger availability, enable, and null safety") {
   const FrontendAbiStateGuard guard;

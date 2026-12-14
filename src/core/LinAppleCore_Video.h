@@ -78,11 +78,13 @@ void linapple_video_benchmark(void);
 
 /* Frame-ready signaling and internally locked read-only framebuffer view.
    Every successful linapple_video_acquire_frame() must be paired with
-   linapple_video_release_frame(). Non-recursive; do not nest acquire calls. */
+   linapple_video_release_frame() on the same thread. A nested acquire returns
+   linapple_err_busy, and a release by a thread holding nothing returns
+   linapple_err_invalid_argument. */
 bool linapple_video_is_frame_ready(void);
 void linapple_video_set_frame_ready(bool ready);
 LinappleStatus linapple_video_acquire_frame(LinappleFrameView* out);
-void linapple_video_release_frame(void);
+LinappleStatus linapple_video_release_frame(void);
 
 /* Copies the current Apple II text page state into out. Returns false if out
    is NULL. */

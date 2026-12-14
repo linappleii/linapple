@@ -90,7 +90,7 @@ void frontend_abi_c_video_set_show_leds(bool enabled);
 bool frontend_abi_c_video_is_frame_ready(void);
 void frontend_abi_c_video_set_frame_ready(bool ready);
 LinappleStatus frontend_abi_c_video_acquire_frame(LinappleFrameView* out);
-void frontend_abi_c_video_release_frame(void);
+LinappleStatus frontend_abi_c_video_release_frame(void);
 bool frontend_abi_c_video_read_text_screen(LinappleTextScreen* out);
 
 /* Debugger ABI */
@@ -98,7 +98,7 @@ bool frontend_abi_c_debug_is_available(void);
 bool frontend_abi_c_debug_is_enabled(void);
 void frontend_abi_c_debug_set_enabled(bool enabled);
 LinappleStatus frontend_abi_c_debug_acquire_frame(LinappleFrameView* out);
-void frontend_abi_c_debug_release_frame(void);
+LinappleStatus frontend_abi_c_debug_release_frame(void);
 bool frontend_abi_c_debug_read_text_screen(LinappleDebugTextScreen* out);
 
 /* Config ABI */

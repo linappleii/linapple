@@ -43,7 +43,9 @@ auto linapple_debug_acquire_frame(LinappleFrameView* out) -> LinappleStatus {
   return linapple_err_unsupported;
 }
 
-auto linapple_debug_release_frame() -> void {}
+auto linapple_debug_release_frame() -> LinappleStatus {
+  return linapple_err_unsupported;
+}
 
 auto linapple_debug_read_text_screen(LinappleDebugTextScreen* out) -> bool {
   if (out == nullptr) {

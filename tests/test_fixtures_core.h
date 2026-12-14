@@ -2,6 +2,8 @@
 #pragma once
 
 #include <array>
+#include <atomic>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -389,6 +391,25 @@ inline auto enter_at(const EntryRegisters& entry) -> void {
  * difference between two such reads is then the hardware difference. The
  * caller checks the PC afterwards: the cap is what ends a runaway.
  */
+/**
+ * @brief Ordinal clock shared by threads that race for one lock.
+ *
+ * A contender stamps right after its blocking call returns and the holder
+ * stamps right before releasing, so a contender that got in while the lock was
+ * held carries the smaller stamp. Correct code passes whatever the scheduler
+ * does. The settle window only decides how reliably broken code goes red.
+ */
+class OrderLog {
+ public:
+  auto stamp() -> int { return next_.fetch_add(1) + 1; }
+
+ private:
+  std::atomic<int> next_{0};
+};
+
+constexpr auto contender_deadline = std::chrono::seconds(5);
+constexpr auto settle_window = std::chrono::milliseconds(50);
+
 inline auto step_until_pc(uint16_t sentinel, uint32_t cap) -> uint32_t {
   const CpuRegisters* regs = cpu_get_registers();
   uint32_t cycles = 0;

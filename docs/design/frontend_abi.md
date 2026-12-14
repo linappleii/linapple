@@ -1,16 +1,44 @@
 # LinApple C99 Frontend ABI
 
-This document specifies the C99 Frontend ABI between Tier 2 (Frontends / UIs) and Tier 3/4 (Core Bridge, Hardware Emulation, Peripherals, and Integrated Debugger).
+This document specifies the C99 Frontend ABI between Tier 2 (Frontends / UIs)
+and Tier 3/4 (Core Bridge, Hardware Emulation, Peripherals, and Integrated
+Debugger).
 
 ## Design Guarantees
 
-1. **Strict C99 Compliance:** Every public header under `src/core/LinAppleCore*.h` and every peripheral interface/command header (`Peripheral_Types.h`, `Peripheral_Audio.h`, `Peripheral_Storage.h`, `Peripheral_Controls.h`, `*Commands.h`, `*Error.h`) compiles cleanly with `-std=c99 -Wall -Wextra -Wpedantic -Werror`.
-2. **Versioning & Capability Agreement:** `linapple_abi_version()` returns `linapple_frontend_abi_version`. Callback descriptors (`LinappleFrontendCallbacks`) validate `abi_version`, `struct_size`, and exact agreement between capability bits and non-NULL callback pointers.
+1. **Strict C99 Compliance:** Every public header under
+   `src/core/LinAppleCore*.h` and every peripheral interface/command header
+   (`Peripheral_Types.h`, `Peripheral_Audio.h`, `Peripheral_Storage.h`,
+   `Peripheral_Controls.h`, `*Commands.h`, `*Error.h`) compiles cleanly with
+   `-std=c99 -Wall -Wextra -Wpedantic -Werror`.
+2. **Versioning & Capability Agreement:** `linapple_abi_version()` returns
+   `linapple_frontend_abi_version`. Callback descriptors
+   (`LinappleFrontendCallbacks`) validate `abi_version`, `struct_size`, and
+   exact agreement between capability bits and non-NULL callback pointers.
 3. **Memory Safety & Immutability ("Parse at the Perimeter"):**
-   - All string outputs take a caller-owned `LinappleStringBuf { char* data; size_t capacity; }`, always NUL-terminate when `capacity > 0`, and return `linapple_err_buffer_too_small` with the required length instead of silently truncating.
-   - Framebuffers (`LinappleFrameView`) expose `const uint32_t* pixels` under internal `acquire`/`release` locking (`linapple_video_acquire_frame` / `linapple_video_release_frame`).
-   - All inputs are validated at ABI entry points before entering core internals.
-4. **Multi-Slot & Slot 0 Addressing:** Expansion slots (`1..7`) may hold multiple instances of the same card (e.g., two Mockingboards in Slots 4 & 5, two Disk II cards in Slots 5 & 6), and Slot 0 holds multiple internal devices concurrently (`Keyboard`, `Speaker`, `Joystick`). Frontends discover active devices via `linapple_peripheral_active_count()` / `linapple_peripheral_get_active()` and address cards by `(slot, peripheral_id)` via `peripheral_command_by_id` / `peripheral_query_by_id`.
+   - All string outputs take a caller-owned
+     `LinappleStringBuf { char* data; size_t capacity; }`, always NUL-terminate
+     when `capacity > 0`, and return `linapple_err_buffer_too_small` with the
+     required length instead of silently truncating.
+   - Framebuffers (`LinappleFrameView`) expose `const uint32_t* pixels` under
+     internal `acquire`/`release` locking (`linapple_video_acquire_frame` /
+     `linapple_video_release_frame`).
+   - The frame lock is not recursive: an acquire by the thread already holding
+     the frame returns `linapple_err_busy`, and a release by a thread that holds
+     nothing returns `linapple_err_invalid_argument`. The debugger frame
+     (`linapple_debug_acquire_frame` / `linapple_debug_release_frame`) is a
+     private copy under a lock of its own, so holding it never blocks the video
+     frame.
+   - All inputs are validated at ABI entry points before entering core
+     internals.
+4. **Multi-Slot & Slot 0 Addressing:** Expansion slots (`1..7`) may hold
+   multiple instances of the same card (e.g., two Mockingboards in Slots 4 & 5,
+   two Disk II cards in Slots 5 & 6), and Slot 0 holds multiple internal devices
+   concurrently (`Keyboard`, `Speaker`, `Joystick`). Frontends discover active
+   devices via `linapple_peripheral_active_count()` /
+   `linapple_peripheral_get_active()` and address cards by
+   `(slot, peripheral_id)` via `peripheral_command_by_id` /
+   `peripheral_query_by_id`.
 
 ## Header Map
 
@@ -31,7 +59,10 @@ This document specifies the C99 Frontend ABI between Tier 2 (Frontends / UIs) an
 
 ## Building as a Shared Library (`liblinapple_core.so`)
 
-Enable `BUILD_SHARED_CORE=ON` in CMake to produce `liblinapple_core.so` using `src/core/linapple_core.map`, exporting only C99 ABI entry points (`linapple_*`, `peripheral_command*`, `peripheral_query*`, `peripheral_announce_audio_sources`) with all internal C++ symbols hidden.
+Enable `BUILD_SHARED_CORE=ON` in CMake to produce `liblinapple_core.so` using
+`src/core/linapple_core.map`, exporting only C99 ABI entry points (`linapple_*`,
+`peripheral_command*`, `peripheral_query*`, `peripheral_announce_audio_sources`)
+with all internal C++ symbols hidden.
 
 ### Minimal Python (`ctypes`) Example
 

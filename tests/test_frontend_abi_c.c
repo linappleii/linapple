@@ -364,8 +364,8 @@ LinappleStatus frontend_abi_c_video_acquire_frame(LinappleFrameView* out) {
   return linapple_video_acquire_frame(out);
 }
 
-void frontend_abi_c_video_release_frame(void) {
-  linapple_video_release_frame();
+LinappleStatus frontend_abi_c_video_release_frame(void) {
+  return linapple_video_release_frame();
 }
 
 bool frontend_abi_c_video_read_text_screen(LinappleTextScreen* out) {
@@ -388,8 +388,8 @@ LinappleStatus frontend_abi_c_debug_acquire_frame(LinappleFrameView* out) {
   return linapple_debug_acquire_frame(out);
 }
 
-void frontend_abi_c_debug_release_frame(void) {
-  linapple_debug_release_frame();
+LinappleStatus frontend_abi_c_debug_release_frame(void) {
+  return linapple_debug_release_frame();
 }
 
 bool frontend_abi_c_debug_read_text_screen(LinappleDebugTextScreen* out) {

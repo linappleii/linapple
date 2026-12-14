@@ -2,12 +2,14 @@
 #include "Debugger_Display.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <mutex>
+#include <thread>
 #include <vector>
 
 #include "Debug.h"
@@ -986,6 +988,10 @@ auto debug_end() -> void {
 }
 
 namespace {
+// The caller reads debug_xrgb_buffer after acquire returns, so it has a lock of
+// its own and the emulator's video_draw_mutex is only held for the copy.
+std::mutex debug_frame_mutex;
+std::atomic<std::thread::id> debug_frame_holder{};
 std::vector<uint32_t> debug_xrgb_buffer;
 uint64_t debug_frame_seq = 0;
 
@@ -1008,7 +1014,11 @@ auto linapple_debug_acquire_frame(LinappleFrameView* out) -> LinappleStatus {
   if (out == nullptr) {
     return linapple_err_invalid_argument;
   }
-  std::unique_lock<std::recursive_mutex> lock(video_draw_mutex);
+  if (debug_frame_holder.load() == std::this_thread::get_id()) {
+    return linapple_err_busy;
+  }
+  std::unique_lock<std::mutex> frame_lock(debug_frame_mutex);
+  const std::lock_guard<std::recursive_mutex> draw_lock(video_draw_mutex);
   if (debug_screen == nullptr || debug_screen->pixels == nullptr ||
       debug_screen->w <= 0 || debug_screen->h <= 0) {
     return linapple_err_not_found;
@@ -1051,11 +1061,19 @@ auto linapple_debug_acquire_frame(LinappleFrameView* out) -> LinappleStatus {
   out->height = debug_screen->h;
   out->pitch_bytes = static_cast<int32_t>(w * sizeof(uint32_t));
   out->reserved = 0;
-  lock.release();
+  debug_frame_holder.store(std::this_thread::get_id());
+  frame_lock.release();
   return linapple_ok;
 }
 
-auto linapple_debug_release_frame() -> void { video_draw_mutex.unlock(); }
+auto linapple_debug_release_frame() -> LinappleStatus {
+  if (debug_frame_holder.load() != std::this_thread::get_id()) {
+    return linapple_err_invalid_argument;
+  }
+  debug_frame_holder.store(std::thread::id{});
+  debug_frame_mutex.unlock();
+  return linapple_ok;
+}
 
 auto linapple_debug_read_text_screen(LinappleDebugTextScreen* out) -> bool {
   if (out == nullptr) {

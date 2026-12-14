@@ -15,6 +15,7 @@
 #include <initializer_list>
 #include <memory>
 #include <string>
+#include <thread>
 
 #include "Debugger/Debug.h"
 #include "apple2/Apple2Types.h"
@@ -96,6 +97,9 @@ LinappleTitleCallback title_cb = nullptr;
 LinappleFrontendCallbacks frontend_callbacks{};
 bool frontend_callbacks_registered = false;
 std::atomic<uint64_t> frame_sequence{0};
+// video_draw_mutex is recursive, so the holder is tracked here to refuse a
+// nested acquire and a release from a thread that holds nothing.
+std::atomic<std::thread::id> video_frame_holder{};
 
 auto descriptor_audio_channels(const char* peripheral_id, int slot,
                                const float* const* channels,
@@ -836,12 +840,16 @@ auto linapple_video_acquire_frame(LinappleFrameView* out) -> LinappleStatus {
   if (out == nullptr) {
     return linapple_err_invalid_argument;
   }
+  if (video_frame_holder.load() == std::this_thread::get_id()) {
+    return linapple_err_busy;
+  }
   video_draw_mutex.lock();
   const uint32_t* pixels = video_get_output_buffer();
   if (pixels == nullptr) {
     video_draw_mutex.unlock();
     return linapple_err_error;
   }
+  video_frame_holder.store(std::this_thread::get_id());
   out->pixels = pixels;
   out->frame_seq = frame_sequence.load(std::memory_order_relaxed);
   out->width = static_cast<int32_t>(video_width);
@@ -851,7 +859,14 @@ auto linapple_video_acquire_frame(LinappleFrameView* out) -> LinappleStatus {
   return linapple_ok;
 }
 
-auto linapple_video_release_frame() -> void { video_draw_mutex.unlock(); }
+auto linapple_video_release_frame() -> LinappleStatus {
+  if (video_frame_holder.load() != std::this_thread::get_id()) {
+    return linapple_err_invalid_argument;
+  }
+  video_frame_holder.store(std::thread::id{});
+  video_draw_mutex.unlock();
+  return linapple_ok;
+}
 
 namespace {
 
