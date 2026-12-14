@@ -72,7 +72,6 @@ auto DrawVideoScannerInfo(int line) -> void;
 
 extern auto AllocateDebuggerMemDC(void) -> void;
 extern auto ReleaseDebuggerMemDC(void) -> void;
-extern auto stretch_blt_mem_to_frame_dc(void) -> void;
 auto can_draw_debugger(void) -> bool;
 
 auto InitDisasm(void) -> void;

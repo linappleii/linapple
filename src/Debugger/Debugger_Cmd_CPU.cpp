@@ -20,8 +20,6 @@
 #include "core/CoreState.h"
 #include "core/LinAppleCore.h"
 #include "core/Util_Path.h"
-#include "frontends/common/AudioMixer.h"
-#include "frontends/common/Frontend.h"
 
 // Definitions
 int debug_steps = 0;
@@ -125,8 +123,6 @@ auto CmdGo(int nArgs, const bool bFullSpeed) -> UpdateResult {
 
   system_state.mode = app_mode_stepping;
   frame_refresh_status(draw_title);
-
-  audio_mixer_set_fade(fade_in);
 
   return UPDATE_CONSOLE_DISPLAY;
 }

@@ -1349,8 +1349,7 @@ auto linapple_set_shift_key_mod(bool jumper_in) -> void {
   switch_inputs_set_shift_key_mod(jumper_in);
 }
 
-// Weak fallbacks so liblinapple_core.so and headless/C99 frontends link
-// cleanly without the UI hooks the debugger and the drive LEDs call; GUI
-// frontends override them with their strong definitions.
+// GUI frontends override these with strong definitions; the shared core and
+// the frontends without a status area or debugger window link these.
 [[gnu::weak]] auto frame_refresh_status(int /*drawflags*/) -> void {}
 [[gnu::weak]] auto stretch_blt_mem_to_frame_dc() -> void {}

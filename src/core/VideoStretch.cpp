@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
-#include "frontends/common/VideoStretch.h"
+#include "core/VideoStretch.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -8,7 +8,7 @@
 #include <cstdlib>
 #include <cstring>
 
-#include "frontends/common/VideoSurface.h"
+#include "core/VideoSurface.h"
 
 namespace {
 
@@ -175,10 +175,9 @@ static auto update_palette_lut(const VideoColor* palette) -> void {
   }
 
   for (int i = 0; i < 256; ++i) {
-    const uint32_t rgb =
-        (static_cast<uint32_t>(palette[i].r) << 16) |
-        (static_cast<uint32_t>(palette[i].g) << 8) |
-        static_cast<uint32_t>(palette[i].b);
+    const uint32_t rgb = (static_cast<uint32_t>(palette[i].r) << 16) |
+                         (static_cast<uint32_t>(palette[i].g) << 8) |
+                         static_cast<uint32_t>(palette[i].b);
     palette_lut[i] = rgb;
     palette_lut16[i] = pack_rgb565(rgb);
   }
@@ -910,7 +909,8 @@ auto font_print_centered(int x, int y, const char* text,
 }
 
 auto surface_fader(VideoSurface* surface, float red_factor, float green_factor,
-                   float blue_factor, float alpha_factor, const VideoRect* r) -> void {
+                   float blue_factor, float alpha_factor, const VideoRect* r)
+    -> void {
   (void)alpha_factor;
   (void)r;
   int i = 0;

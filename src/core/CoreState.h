@@ -31,3 +31,8 @@ extern const char* app_title;
 extern uint32_t emul_msec;
 extern bool full_speed;
 extern double current_clk_6502;
+
+// A GUI frontend defines these to repaint its status area and to present the
+// debugger's frame. The core links weak empty ones so it needs no frontend.
+auto frame_refresh_status(int drawflags) -> void;
+auto stretch_blt_mem_to_frame_dc() -> void;

@@ -57,9 +57,12 @@ cmake --install build
 
 LinApple provides CMake presets (`CMakePresets.json`) for standard workflows:
 
-- **Local (Default):** `cmake --preset local` (Release, native host CPU `-march=native`, LTO).
-- **Debug:** `cmake --preset dev_debug` (Debug, debugger enabled, tracing, no optimization).
-- **CI:** `cmake --preset ci` (Release, portable CPU, LTO, strict warnings, tests enabled).
+- **Local (Default):** `cmake --preset local` (Release, native host CPU
+  `-march=native`, LTO).
+- **Debug:** `cmake --preset dev_debug` (Debug, debugger enabled, tracing,
+  no optimization).
+- **CI:** `cmake --preset ci` (Release, portable CPU, LTO, strict warnings,
+  tests enabled).
 - **Distributable:** `cmake --preset dist` (Release, portable CPU, LTO, tests disabled).
 
 Compile and test using presets:
@@ -204,7 +207,7 @@ More on building in [BUILD.md](BUILD.md).
     `HarddiskCommands.h`, `MockingboardCommands.h`, `MouseCommands.h`) are
     included directly by consumers that send or handle those commands, rather
     than being re-exported through `Peripheral_Types.h`.
-  - The three greps below print nothing on a conforming tree; any line they
+  - The four greps below print nothing on a conforming tree; any line they
     print is a violation:
 
     ```bash
@@ -216,6 +219,7 @@ More on building in [BUILD.md](BUILD.md).
     grep -rnE '#include\s*"(apple2/|Debugger/)' src/frontends/ \
       | grep -vE '"apple2/peripherals/(Peripheral_Types|Peripheral_Audio|Peripheral_Storage|Peripheral_Controls)\.h"' \
       | grep -vE '"apple2/peripherals/[a-z_]+/[A-Za-z]+(Commands|Error)\.h"'
+    grep -rnE '#include\s*"frontends/' src/core src/Debugger
     ```
 
 - **Designated initialisers** in the driver and peripheral descriptors are a

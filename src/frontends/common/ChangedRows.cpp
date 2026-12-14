@@ -7,7 +7,7 @@
 #include <cstdint>
 #include <cstring>
 
-#include "frontends/common/VideoSurface.h"
+#include "core/VideoSurface.h"
 
 namespace {
 

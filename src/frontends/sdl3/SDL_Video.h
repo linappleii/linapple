@@ -5,7 +5,7 @@
 
 #include <array>
 
-#include "frontends/common/VideoSurface.h"
+#include "core/VideoSurface.h"
 
 auto stretch_blt_mem_to_frame_dc() -> void;
 

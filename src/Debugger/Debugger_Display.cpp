@@ -25,8 +25,8 @@
 #include "core/CoreState.h"
 #include "core/LinAppleCore.h"
 #include "core/Util_Text.h"
-#include "frontends/common/VideoStretch.h"
-#include "frontends/common/VideoSurface.h"
+#include "core/VideoStretch.h"
+#include "core/VideoSurface.h"
 
 constexpr uint8_t DEBUG_FORCE_DISPLAY = 0;
 
@@ -53,7 +53,6 @@ VideoScannerDisplayInfo video_scanner_display_info;
 
 extern auto DisasmInit() -> void;
 extern auto CmdSymbolsClear(SymbolTable_Index_e eSymbolTable) -> UpdateResult;
-extern auto frame_refresh_status(int) -> void;
 
 auto DrawSubWindow_IO(UpdateResult /*unused*/) -> void {}
 

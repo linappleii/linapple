@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <vector>
 
-#include "frontends/common/VideoSurface.h"
+#include "core/VideoSurface.h"
 
 // Without GPU help, scaling the frame and sending it to the display is most of
 // the cost of a frame, and from one frame to the next most rows of the

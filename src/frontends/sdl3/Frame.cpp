@@ -37,6 +37,8 @@
 #include "core/Registry.h"
 #include "core/Util_Path.h"
 #include "core/Util_Text.h"
+#include "core/VideoStretch.h"
+#include "core/VideoSurface.h"
 #include "frontends/common/AppController.h"
 #include "frontends/common/AudioMixer.h"
 #include "frontends/common/ChangedRows.h"
@@ -47,15 +49,12 @@
 #include "frontends/common/MouseFrontend.h"
 #include "frontends/common/SaveStateManager.h"
 #include "frontends/common/ScopedVideoFrame.h"
-#include "frontends/common/VideoStretch.h"
-#include "frontends/common/VideoSurface.h"
 #include "frontends/common/sdl/DiskUI.h"
 #include "frontends/common/sdl/MouseInput.h"
 #include "frontends/sdl3/DiskChoose.h"
 #include "frontends/sdl3/SDL_Asset.h"
 #include "frontends/sdl3/SDL_Video.h"
 #include "frontends/sdl3/SdlPtr.h"
-
 
 SdlSurfacePtr screen;
 SdlWindowPtr window;

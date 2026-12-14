@@ -20,11 +20,11 @@
 #include <string>
 
 #include "core/LinAppleCore.h"
+#include "core/VideoStretch.h"
+#include "core/VideoSurface.h"
 #include "frontends/common/FileBrowser.h"
 #include "frontends/common/FrontendState.h"
 #include "frontends/common/ScopedVideoFrame.h"
-#include "frontends/common/VideoStretch.h"
-#include "frontends/common/VideoSurface.h"
 #include "frontends/sdl2/Frame.h"
 #include "frontends/sdl2/SDL_Video.h"
 #include "frontends/sdl2/SdlPtr.h"

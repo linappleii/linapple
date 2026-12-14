@@ -82,6 +82,11 @@ Debugger).
    (`Peripheral_Controls.h`) a `ControlsError`, not a `PeripheralStatus`. The
    `frontends/common` storage and controls wrappers check nothing a card
    checks and return the card's error.
+6. **Build Boundary:** The core compiles no frontend source and includes no
+   `frontends/` header, and the shared core links with `-Wl,--no-undefined`.
+   Frontend sources build without `src/apple2` and `src/Debugger` on their
+   include path, so they reach the emulator only through `src/core/` and the
+   peripheral headers listed above.
 
 ## Header Map
 

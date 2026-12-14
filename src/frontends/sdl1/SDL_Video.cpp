@@ -9,7 +9,7 @@
 
 #include "SdlBackend.h"
 #include "core/LinAppleCore.h"
-#include "frontends/common/VideoSurface.h"
+#include "core/VideoSurface.h"
 
 auto stretch_blt_mem_to_frame_dc() -> void {
   linapple_video_set_frame_ready(true);

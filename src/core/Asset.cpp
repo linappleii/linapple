@@ -4,7 +4,6 @@
 #include <memory>
 #include <string>
 
-#include "VideoSurface.h"
 #include "apple2/peripherals/Peripheral.h"
 #include "apple2/peripherals/disk/DiskCommands.h"
 #include "core/LinAppleCore.h"
@@ -12,6 +11,7 @@
 #include "core/Registry.h"
 #include "core/Util_Path.h"
 #include "core/Util_Text.h"
+#include "core/VideoSurface.h"
 #include "font.xpm"
 #include "splash.xpm"
 

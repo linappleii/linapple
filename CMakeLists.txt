@@ -392,32 +392,48 @@ set(LINAPPLE_INCLUDES
     "${CMAKE_CURRENT_SOURCE_DIR}/src/apple2/peripherals"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/apple2/peripherals/disk"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/apple2/peripherals/harddisk"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/frontends/common"
     "${GEN_RES_DIR}"
     "${GEN_ROMS_DIR}"
     "${RES_DIR}"
-    ${FTP_INCLUDE_DIRS}
 )
 
 if(ENABLE_DEBUGGER)
     list(APPEND LINAPPLE_INCLUDES "${CMAKE_CURRENT_SOURCE_DIR}/src/Debugger")
 endif()
 
+# Without src/apple2 and src/Debugger a frontend can reach the emulator only
+# through the headers under core/ and the peripheral ABI paths spelled from src.
+set(FRONTEND_INCLUDES
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/core"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/frontends/common"
+    "${GEN_RES_DIR}"
+    "${RES_DIR}"
+    ${FTP_INCLUDE_DIRS}
+)
+
 if(FRONTEND STREQUAL "tui")
-    list(APPEND LINAPPLE_INCLUDES ${PULSE_SIMPLE_INCLUDE_DIRS} ${ALSA_INCLUDE_DIRS})
+    list(APPEND FRONTEND_INCLUDES ${PULSE_SIMPLE_INCLUDE_DIRS} ${ALSA_INCLUDE_DIRS})
 endif()
+
+set(LINAPPLE_TEST_INCLUDES ${LINAPPLE_INCLUDES} ${FRONTEND_INCLUDES})
 
 # --- Source Lists ---
 set(SOURCES_CORE
-    src/frontends/common/AudioMixer.cpp
-    src/frontends/common/FramePacer.cpp
     src/core/LinAppleCore.cpp
     src/core/Log.cpp
     src/core/ProgramLoader.cpp
     src/core/Registry.cpp
     src/core/Asset.cpp
     src/core/BasicLiveSync.cpp
+    src/core/VideoSurface.cpp
+    src/core/VideoStretch.cpp
     "${EMBEDDED_ROMS_CPP}"
+)
+
+set(SOURCES_FE_COMMON
+    src/frontends/common/AudioMixer.cpp
+    src/frontends/common/FramePacer.cpp
     src/frontends/common/AppArgs.cpp
     src/frontends/common/AppEnvironment.cpp
     src/frontends/common/AppController.cpp
@@ -429,8 +445,6 @@ set(SOURCES_CORE
     src/frontends/common/KeyboardTranslator.cpp
     src/frontends/common/AudioDumper.cpp
     src/frontends/common/SaveStateManager.cpp
-    src/frontends/common/VideoSurface.cpp
-    src/frontends/common/VideoStretch.cpp
     src/frontends/common/ChangedRows.cpp
     src/frontends/common/SuperSerialFrontend.cpp
     src/frontends/common/PrinterFrontend.cpp
@@ -779,31 +793,34 @@ if(BUILD_SHARED_CORE)
 endif()
 
 function(add_linapple_executable TARGET_NAME FE_NAME FE_SOURCES DBG_SOURCES EXTRA_LIBS EXTRA_INCLUDES EXTRA_DEFS)
-    add_executable(${TARGET_NAME} ${SOURCES_CORE} ${SOURCES_A2_MANDATORY} ${DBG_SOURCES} ${FE_SOURCES} ${SOURCES_A2_OPTIONAL})
+    set(LINAPPLE_DEFINITIONS
+        ASSET_DIR="${CMAKE_INSTALL_FULL_DATADIR}/linapple"
+        SYSCONF_DIR="${CMAKE_INSTALL_FULL_SYSCONFDIR}/linapple"
+        LINAPPLE_FRONTEND_NAME="${FE_NAME}"
+        ENABLE_RIFF
+        ${PERIPHERAL_DEFINITIONS}
+        ${EXTRA_DEFS}
+    )
+
+    add_library(${TARGET_NAME}-frontend OBJECT ${SOURCES_FE_COMMON} ${FE_SOURCES})
+    add_dependencies(${TARGET_NAME}-frontend generate_xpms)
+    target_include_directories(${TARGET_NAME}-frontend PRIVATE
+        ${FRONTEND_INCLUDES}
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/frontends/${FE_NAME}"
+        ${EXTRA_INCLUDES}
+    )
+    target_compile_definitions(${TARGET_NAME}-frontend PRIVATE ${LINAPPLE_DEFINITIONS})
+    target_link_libraries(${TARGET_NAME}-frontend PRIVATE ${EXTRA_LIBS})
+
+    add_executable(${TARGET_NAME} ${SOURCES_CORE} ${SOURCES_A2_MANDATORY} ${DBG_SOURCES} ${SOURCES_A2_OPTIONAL} $<TARGET_OBJECTS:${TARGET_NAME}-frontend>)
     add_dependencies(${TARGET_NAME} generate_xpms generate_embedded_roms)
     if(PERIPHERAL_MODULES)
         add_dependencies(${TARGET_NAME} ${PERIPHERAL_MODULES})
     endif()
     set_target_properties(${TARGET_NAME} PROPERTIES ENABLE_EXPORTS TRUE)
-    target_include_directories(${TARGET_NAME} PRIVATE ${LINAPPLE_INCLUDES} ${EXTRA_INCLUDES})
+    target_include_directories(${TARGET_NAME} PRIVATE ${LINAPPLE_INCLUDES})
+    target_compile_definitions(${TARGET_NAME} PRIVATE ${LINAPPLE_DEFINITIONS})
     target_link_libraries(${TARGET_NAME} PRIVATE ${COMMON_LIBS} ${EXTRA_LIBS} ${MEDIA_TARGETS})
-    if(FE_NAME STREQUAL "sdl1")
-        target_include_directories(${TARGET_NAME} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/frontends/sdl1")
-    elseif(FE_NAME STREQUAL "sdl2")
-        target_include_directories(${TARGET_NAME} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/frontends/sdl2")
-    elseif(FE_NAME STREQUAL "sdl3")
-        target_include_directories(${TARGET_NAME} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/frontends/sdl3")
-    elseif(FE_NAME STREQUAL "sdl3-imgui")
-        target_include_directories(${TARGET_NAME} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/frontends/sdl3-imgui")
-    endif()
-    target_compile_definitions(${TARGET_NAME} PRIVATE
-        ASSET_DIR="${CMAKE_INSTALL_FULL_DATADIR}/linapple"
-        SYSCONF_DIR="${CMAKE_INSTALL_FULL_SYSCONFDIR}/linapple"
-        LINAPPLE_FRONTEND_NAME="${FE_NAME}"
-        ${PERIPHERAL_DEFINITIONS}
-        ${EXTRA_DEFS}
-    )
-    target_compile_definitions(${TARGET_NAME} PUBLIC ENABLE_RIFF)
     install(TARGETS ${TARGET_NAME} DESTINATION ${CMAKE_INSTALL_BINDIR})
 endfunction()
 
@@ -889,13 +906,13 @@ if(BUILD_TESTING)
 
     # Helper for adding tests
     macro(add_linapple_test name sources)
-        add_executable(test-${name} ${sources} tests/test_fixtures_core.cpp ${SOURCES_CORE} ${SOURCES_A2_MANDATORY} ${SOURCES_DBG} ${SOURCES_A2_OPTIONAL})
+        add_executable(test-${name} ${sources} tests/test_fixtures_core.cpp ${SOURCES_FE_COMMON} ${SOURCES_CORE} ${SOURCES_A2_MANDATORY} ${SOURCES_DBG} ${SOURCES_A2_OPTIONAL})
         add_dependencies(test-${name} generate_xpms generate_embedded_roms)
         if(PERIPHERAL_MODULES)
             add_dependencies(test-${name} ${PERIPHERAL_MODULES})
         endif()
         set_target_properties(test-${name} PROPERTIES ENABLE_EXPORTS TRUE)
-        target_include_directories(test-${name} PRIVATE ${LINAPPLE_INCLUDES} ${DOCTEST_INCLUDE_DIR} tests)
+        target_include_directories(test-${name} PRIVATE ${LINAPPLE_TEST_INCLUDES} ${DOCTEST_INCLUDE_DIR} tests)
         target_compile_definitions(test-${name} PRIVATE ${PERIPHERAL_DEFINITIONS} ENABLE_RIFF TEST_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures" SOURCE_RES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/res")
         target_link_libraries(test-${name} PRIVATE ${COMMON_LIBS} ${MEDIA_TARGETS})
         add_test(NAME test-${name} COMMAND test-${name})
@@ -916,7 +933,7 @@ if(BUILD_TESTING)
     target_include_directories(test-app-args PRIVATE src src/core tests ${DOCTEST_INCLUDE_DIR})
     add_test(NAME AppArgs COMMAND test-app-args)
 
-    add_executable(test-changed-rows tests/test_changed_rows.cpp src/frontends/common/ChangedRows.cpp src/frontends/common/VideoStretch.cpp src/frontends/common/VideoSurface.cpp)
+    add_executable(test-changed-rows tests/test_changed_rows.cpp src/frontends/common/ChangedRows.cpp src/core/VideoStretch.cpp src/core/VideoSurface.cpp)
     target_include_directories(test-changed-rows PRIVATE src tests ${DOCTEST_INCLUDE_DIR})
     add_test(NAME test-changed-rows COMMAND test-changed-rows)
 
@@ -1309,7 +1326,7 @@ done
 
     if(ENABLE_PERIPHERAL_DISK)
         add_executable(test-disk-ui tests/test_disk_ui.cpp src/frontends/common/sdl/DiskUI.cpp)
-        target_include_directories(test-disk-ui PRIVATE ${LINAPPLE_INCLUDES} ${DOCTEST_INCLUDE_DIR})
+        target_include_directories(test-disk-ui PRIVATE ${LINAPPLE_TEST_INCLUDES} ${DOCTEST_INCLUDE_DIR})
         add_test(NAME test-disk-ui COMMAND test-disk-ui)
     endif()
 
@@ -1556,9 +1573,9 @@ EOF
     if(FRONTEND_LOWER STREQUAL "sdl1" OR FRONTEND_LOWER STREQUAL "all")
         set(TEST_SOURCES_FE_SDL1 ${SOURCES_FE_SDL1})
         list(REMOVE_ITEM TEST_SOURCES_FE_SDL1 src/frontends/sdl1/Main.cpp)
-        add_executable(test-frontend-sdl1 tests/test_main.cpp tests/test_frontend_sdl1.cpp tests/test_fixtures_core.cpp ${SOURCES_CORE} ${SOURCES_A2_MANDATORY} ${SOURCES_DBG} ${SOURCES_A2_OPTIONAL} ${TEST_SOURCES_FE_SDL1})
+        add_executable(test-frontend-sdl1 tests/test_main.cpp tests/test_frontend_sdl1.cpp tests/test_fixtures_core.cpp ${SOURCES_FE_COMMON} ${SOURCES_CORE} ${SOURCES_A2_MANDATORY} ${SOURCES_DBG} ${SOURCES_A2_OPTIONAL} ${TEST_SOURCES_FE_SDL1})
         add_dependencies(test-frontend-sdl1 generate_xpms generate_embedded_roms)
-        target_include_directories(test-frontend-sdl1 PRIVATE ${LINAPPLE_INCLUDES} ${DOCTEST_INCLUDE_DIR} ${SDL_INCLUDE_DIR} tests src "${CMAKE_CURRENT_SOURCE_DIR}/src/frontends/sdl1")
+        target_include_directories(test-frontend-sdl1 PRIVATE ${LINAPPLE_TEST_INCLUDES} ${DOCTEST_INCLUDE_DIR} ${SDL_INCLUDE_DIR} tests src "${CMAKE_CURRENT_SOURCE_DIR}/src/frontends/sdl1")
         target_compile_definitions(test-frontend-sdl1 PRIVATE ${PERIPHERAL_DEFINITIONS} ENABLE_RIFF TEST_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures" SOURCE_RES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/res")
         target_link_libraries(test-frontend-sdl1 PRIVATE ${SDL_LIBRARY} ${SDL_IMAGE_LIBRARIES} ${FTP_LIBRARIES} ${COMMON_LIBS} ${MEDIA_TARGETS})
         add_test(NAME test-frontend-sdl1 COMMAND test-frontend-sdl1)
@@ -1574,9 +1591,9 @@ EOF
     if(FRONTEND_LOWER STREQUAL "sdl2" OR FRONTEND_LOWER STREQUAL "all")
         set(TEST_SOURCES_FE_SDL2 ${SOURCES_FE_SDL2})
         list(REMOVE_ITEM TEST_SOURCES_FE_SDL2 src/frontends/sdl2/Main.cpp)
-        add_executable(test-frontend-sdl2 tests/test_main.cpp tests/test_frontend_sdl2.cpp tests/test_fixtures_core.cpp ${SOURCES_CORE} ${SOURCES_A2_MANDATORY} ${SOURCES_DBG} ${SOURCES_A2_OPTIONAL} ${TEST_SOURCES_FE_SDL2})
+        add_executable(test-frontend-sdl2 tests/test_main.cpp tests/test_frontend_sdl2.cpp tests/test_fixtures_core.cpp ${SOURCES_FE_COMMON} ${SOURCES_CORE} ${SOURCES_A2_MANDATORY} ${SOURCES_DBG} ${SOURCES_A2_OPTIONAL} ${TEST_SOURCES_FE_SDL2})
         add_dependencies(test-frontend-sdl2 generate_xpms generate_embedded_roms)
-        target_include_directories(test-frontend-sdl2 PRIVATE ${LINAPPLE_INCLUDES} ${DOCTEST_INCLUDE_DIR} tests src "${CMAKE_CURRENT_SOURCE_DIR}/src/frontends/sdl2")
+        target_include_directories(test-frontend-sdl2 PRIVATE ${LINAPPLE_TEST_INCLUDES} ${DOCTEST_INCLUDE_DIR} tests src "${CMAKE_CURRENT_SOURCE_DIR}/src/frontends/sdl2")
         target_compile_definitions(test-frontend-sdl2 PRIVATE ${PERIPHERAL_DEFINITIONS} ENABLE_RIFF TEST_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures" SOURCE_RES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/res")
         target_link_libraries(test-frontend-sdl2 PRIVATE SDL2::SDL2 ${FTP_LIBRARIES} ${COMMON_LIBS} ${MEDIA_TARGETS})
         add_test(NAME test-frontend-sdl2 COMMAND test-frontend-sdl2)
@@ -1592,9 +1609,9 @@ EOF
     if(FRONTEND_LOWER STREQUAL "sdl3" OR FRONTEND_LOWER STREQUAL "all")
         set(TEST_SOURCES_FE_SDL3 ${SOURCES_FE_SDL3})
         list(REMOVE_ITEM TEST_SOURCES_FE_SDL3 src/frontends/sdl3/Main.cpp)
-        add_executable(test-frontend-sdl3 tests/test_main.cpp tests/test_frontend_sdl3.cpp tests/test_fixtures_core.cpp ${SOURCES_CORE} ${SOURCES_A2_MANDATORY} ${SOURCES_DBG} ${SOURCES_A2_OPTIONAL} ${TEST_SOURCES_FE_SDL3})
+        add_executable(test-frontend-sdl3 tests/test_main.cpp tests/test_frontend_sdl3.cpp tests/test_fixtures_core.cpp ${SOURCES_FE_COMMON} ${SOURCES_CORE} ${SOURCES_A2_MANDATORY} ${SOURCES_DBG} ${SOURCES_A2_OPTIONAL} ${TEST_SOURCES_FE_SDL3})
         add_dependencies(test-frontend-sdl3 generate_xpms generate_embedded_roms)
-        target_include_directories(test-frontend-sdl3 PRIVATE ${LINAPPLE_INCLUDES} ${DOCTEST_INCLUDE_DIR} tests src "${CMAKE_CURRENT_SOURCE_DIR}/src/frontends/sdl3")
+        target_include_directories(test-frontend-sdl3 PRIVATE ${LINAPPLE_TEST_INCLUDES} ${DOCTEST_INCLUDE_DIR} tests src "${CMAKE_CURRENT_SOURCE_DIR}/src/frontends/sdl3")
         target_compile_definitions(test-frontend-sdl3 PRIVATE ${PERIPHERAL_DEFINITIONS} ENABLE_RIFF TEST_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures" SOURCE_RES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/res")
         target_link_libraries(test-frontend-sdl3 PRIVATE SDL3::SDL3 ${FTP_LIBRARIES} ${COMMON_LIBS} ${MEDIA_TARGETS})
         add_test(NAME test-frontend-sdl3 COMMAND test-frontend-sdl3)
@@ -1610,9 +1627,9 @@ EOF
     if(FRONTEND_LOWER STREQUAL "sdl3-imgui")
         set(TEST_SOURCES_FE_SDL3_IMGUI ${SOURCES_FE_SDL3_IMGUI})
         list(REMOVE_ITEM TEST_SOURCES_FE_SDL3_IMGUI src/frontends/sdl3-imgui/Main.cpp)
-        add_executable(test-frontend-sdl3-imgui tests/test_main.cpp tests/test_frontend_sdl3_imgui.cpp tests/test_fixtures_core.cpp ${SOURCES_CORE} ${SOURCES_A2_MANDATORY} ${SOURCES_DBG} ${SOURCES_A2_OPTIONAL} ${TEST_SOURCES_FE_SDL3_IMGUI})
+        add_executable(test-frontend-sdl3-imgui tests/test_main.cpp tests/test_frontend_sdl3_imgui.cpp tests/test_fixtures_core.cpp ${SOURCES_FE_COMMON} ${SOURCES_CORE} ${SOURCES_A2_MANDATORY} ${SOURCES_DBG} ${SOURCES_A2_OPTIONAL} ${TEST_SOURCES_FE_SDL3_IMGUI})
         add_dependencies(test-frontend-sdl3-imgui generate_xpms generate_embedded_roms)
-        target_include_directories(test-frontend-sdl3-imgui PRIVATE ${LINAPPLE_INCLUDES} ${DOCTEST_INCLUDE_DIR} tests src "${CMAKE_CURRENT_SOURCE_DIR}/src/frontends/sdl3-imgui")
+        target_include_directories(test-frontend-sdl3-imgui PRIVATE ${LINAPPLE_TEST_INCLUDES} ${DOCTEST_INCLUDE_DIR} tests src "${CMAKE_CURRENT_SOURCE_DIR}/src/frontends/sdl3-imgui")
         target_compile_definitions(test-frontend-sdl3-imgui PRIVATE ${PERIPHERAL_DEFINITIONS} ENABLE_RIFF TEST_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures" SOURCE_RES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/res")
         target_link_libraries(test-frontend-sdl3-imgui PRIVATE SDL3::SDL3 ${SDL3_IMGUI_LIBS} ${FTP_LIBRARIES} ${COMMON_LIBS} ${MEDIA_TARGETS})
         add_test(NAME test-frontend-sdl3-imgui COMMAND test-frontend-sdl3-imgui)
@@ -1633,9 +1650,9 @@ if(ENABLE_FUZZING)
     set(FUZZ_FLAGS "-fsanitize=fuzzer,address,undefined")
 
     macro(add_linapple_fuzzer name source)
-        add_executable(${name} ${source} ${SOURCES_CORE} ${SOURCES_A2_MANDATORY} ${SOURCES_DBG} ${SOURCES_A2_OPTIONAL})
+        add_executable(${name} ${source} ${SOURCES_FE_COMMON} ${SOURCES_CORE} ${SOURCES_A2_MANDATORY} ${SOURCES_DBG} ${SOURCES_A2_OPTIONAL})
         add_dependencies(${name} generate_xpms)
-        target_include_directories(${name} PRIVATE ${LINAPPLE_INCLUDES})
+        target_include_directories(${name} PRIVATE ${LINAPPLE_TEST_INCLUDES})
         target_compile_definitions(${name} PRIVATE ${PERIPHERAL_DEFINITIONS} ENABLE_RIFF)
         target_compile_options(${name} PRIVATE ${FUZZ_FLAGS})
         target_link_options(${name} PRIVATE ${FUZZ_FLAGS})

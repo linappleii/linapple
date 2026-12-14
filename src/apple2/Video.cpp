@@ -21,7 +21,7 @@
 #include "core/Asset.h"
 #include "core/CoreState.h"
 #include "core/LinAppleCore.h"
-#include "frontends/common/VideoSurface.h"
+#include "core/VideoSurface.h"
 
 // Unavoidable hardware architectural constraints for Apple II CRT rendering,
 // NTSC/PAL timing generator, and video memory scanner
@@ -40,7 +40,7 @@ static auto get_tick_count_ms() -> uint32_t {
 #include "charset40_british.xpm"
 #include "charset40_french.xpm"
 #include "charset40_german.xpm"
-#include "frontends/common/VideoStretch.h"
+#include "core/VideoStretch.h"
 
 static uint32_t video_output[video_width * video_height] = {};
 static uint32_t video_output_without_overlay[video_width * video_height] = {};
