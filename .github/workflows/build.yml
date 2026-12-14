@@ -671,7 +671,42 @@ jobs:
             grep -E -C 3 '(FAIL|Failed|ERROR:|values:)' "$f" | head -n 60 >> $GITHUB_STEP_SUMMARY || true
           done
 
-  # 11. CI Gate (All Checks Passed)
+  # 11. Frontend ABI Under ThreadSanitizer
+  thread-sanitizer:
+    name: Frontend ABI (Headless + TSAN)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++ cmake ninja-build imagemagick libzip-dev \
+            libcurl4-openssl-dev zlib1g-dev git libxkbcommon-dev libz3-dev ccache
+      - name: Setup ccache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: ccache-portable-${{ runner.os }}-tsan
+      # The runner kernel's ASLR entropy puts mappings where TSan's shadow
+      # memory must go, and TSan aborts before main.
+      - name: Lower ASLR Entropy
+        run: sudo sysctl vm.mmap_rnd_bits=28
+      - name: Configure
+        run: |
+          cmake -B build-tsan -G Ninja \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DFRONTEND=headless \
+            -DENABLE_TSAN=ON \
+            -DENABLE_LTO=OFF \
+            -DENABLE_NATIVE=OFF \
+            -DBUILD_TESTING=ON \
+            -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+      - name: Build
+        run: cmake --build build-tsan --target test-frontend-abi -j$(nproc)
+      - name: Test
+        run: ctest --test-dir build-tsan -R '^test-frontend-abi$' --output-on-failure
+
+  # 12. CI Gate (All Checks Passed)
   ci-gate:
     name: CI Status Gate
     if: always()
@@ -686,6 +721,7 @@ jobs:
       - no-disk-peripherals
       - minimal-peripherals
       - no-debugger
+      - thread-sanitizer
     runs-on: ubuntu-latest
     steps:
       - name: Verify all required jobs passed
@@ -701,7 +737,8 @@ jobs:
                         "${{ needs.shared-peripherals.result }}" \
                         "${{ needs.no-disk-peripherals.result }}" \
                         "${{ needs.minimal-peripherals.result }}" \
-                        "${{ needs.no-debugger.result }}"; do
+                        "${{ needs.no-debugger.result }}" \
+                        "${{ needs.thread-sanitizer.result }}"; do
             echo "Job result: $result"
             if [ "$result" != "success" ]; then
               passed=false

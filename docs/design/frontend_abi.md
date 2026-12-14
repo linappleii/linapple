@@ -50,6 +50,10 @@ Debugger).
    - `linapple_set_mode` refuses `app_mode_debug` and `app_mode_stepping`, so
      the core never sits in a debugger mode with no debugger entered. Only
      `linapple_debug_enter` reaches them.
+   - The host time source may be set from any thread while cards read it.
+     `linapple_time_set_source` refuses a fixed time or an offset whose local
+     time falls outside years 0 to 65535 or outside the host's `time_t`, and
+     keeps the previous source.
    - All inputs are validated at ABI entry points before entering core
      internals.
 4. **Multi-Slot & Slot 0 Addressing:** Expansion slots (`1..7`) may hold

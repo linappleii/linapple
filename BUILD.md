@@ -174,6 +174,7 @@ peripheral cards as dynamically loaded `.so` plugins installed to
 | `PROFILING`          | `OFF`                | Enables compiler profiling flags (`-pg`)                                            |
 | `ENABLE_ASAN`        | `OFF`                | Compiles with AddressSanitizer (`-fsanitize=address`) for memory safety diagnostics |
 | `ENABLE_UBSAN`       | `OFF`                | Compiles with UndefinedBehaviorSanitizer (`-fsanitize=undefined`)                   |
+| `ENABLE_TSAN`        | `OFF`                | Compiles with ThreadSanitizer (`-fsanitize=thread`); cannot be combined with `ENABLE_ASAN` |
 | `ENABLE_FUZZING`     | `OFF`                | Builds `libFuzzer` harnesses with Clang (`fuzz-memory`, `fuzz-snapshot`, etc.)      |
 | `ENABLE_CLANG_TIDY`  | `OFF`                | Runs `clang-tidy` static analysis checks during the build process                   |
 

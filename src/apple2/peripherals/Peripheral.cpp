@@ -622,22 +622,141 @@ static auto host_read_floating_bus(uint32_t executed_cycles) -> uint8_t {
   return mem_read_floating_bus(executed_cycles);
 }
 
-static LocalTimeProvider local_time_provider = nullptr;
-static void* local_time_provider_ctx = nullptr;
-static LinappleTimeSourceConfig host_time_source = {
-    linapple_time_source_host,
-    0,
-    0,
-    0,
+namespace {
+struct TimeSourceState {
+  LocalTimeProvider provider;
+  void* provider_ctx;
+  LinappleTimeSourceConfig config;
+};
+}  // namespace
+
+// Cards read the time on the emulation thread while the frontend sets it from
+// its own.
+static std::mutex time_source_mutex;
+static TimeSourceState time_source_state = {
+    nullptr,
+    nullptr,
+    {linapple_time_source_host, 0, 0, 0},
 };
 
 static constexpr int32_t min_utc_offset_seconds = -43200;
 static constexpr int32_t max_utc_offset_seconds = 50400;
+static constexpr int tm_year_base = 1900;
+static constexpr int max_clock_year = UINT16_MAX;
+static constexpr int last_second_of_minute = 59;
 
 auto linapple_set_local_time_provider(LocalTimeProvider provider, void* ctx)
     -> void {
-  local_time_provider = provider;
-  local_time_provider_ctx = ctx;
+  const std::lock_guard<std::mutex> lock(time_source_mutex);
+  time_source_state.provider = provider;
+  time_source_state.provider_ctx = ctx;
+}
+
+static auto checked_add_i64(int64_t a, int64_t b, int64_t* out) -> bool {
+  if ((b > 0 && a > INT64_MAX - b) || (b < 0 && a < INT64_MIN - b)) {
+    return false;
+  }
+  *out = a + b;
+  return true;
+}
+
+static auto to_time_t(int64_t seconds, time_t* out) -> bool {
+  const auto narrowed = static_cast<time_t>(seconds);
+  if (static_cast<int64_t>(narrowed) != seconds) {
+    return false;
+  }
+  *out = narrowed;
+  return true;
+}
+
+// HostLocalTime carries the year in 16 bits.
+static auto clock_year(const struct tm& tm_val, uint16_t* out) -> bool {
+  const int year = tm_val.tm_year + tm_year_base;
+  if (year < 0 || year > max_clock_year) {
+    return false;
+  }
+  *out = static_cast<uint16_t>(year);
+  return true;
+}
+
+static auto fill_local_time_from_utc_epoch(int64_t unix_seconds,
+                                           int32_t utc_offset_seconds,
+                                           HostLocalTime* out) -> bool {
+  int64_t shifted_i64 = 0;
+  time_t shifted = 0;
+  if (!checked_add_i64(unix_seconds, utc_offset_seconds, &shifted_i64) ||
+      !to_time_t(shifted_i64, &shifted)) {
+    return false;
+  }
+  struct tm tm_val{};
+  uint16_t year = 0;
+  if (gmtime_r(&shifted, &tm_val) == nullptr || !clock_year(tm_val, &year)) {
+    return false;
+  }
+  memset(out, 0, sizeof(*out));
+  out->unix_seconds = unix_seconds;
+  out->utc_offset_seconds = utc_offset_seconds;
+  out->year = year;
+  out->month = static_cast<uint8_t>(tm_val.tm_mon + 1);
+  out->day_of_month = static_cast<uint8_t>(tm_val.tm_mday);
+  out->weekday = static_cast<uint8_t>(tm_val.tm_wday);
+  out->hour = static_cast<uint8_t>(tm_val.tm_hour);
+  out->minute = static_cast<uint8_t>(tm_val.tm_min);
+  out->second = static_cast<uint8_t>(tm_val.tm_sec > last_second_of_minute
+                                         ? last_second_of_minute
+                                         : tm_val.tm_sec);
+  return true;
+}
+
+static auto resolve_local_time(const LinappleTimeSourceConfig& config,
+                               HostLocalTime* out) -> bool {
+  if (config.mode == linapple_time_source_fixed) {
+    return fill_local_time_from_utc_epoch(config.fixed_unix_seconds,
+                                          config.utc_offset_seconds, out);
+  }
+
+  time_t now = time(nullptr);
+  if (now == static_cast<time_t>(-1)) {
+    return false;
+  }
+  if (config.mode == linapple_time_source_offset) {
+    int64_t shifted = 0;
+    if (!checked_add_i64(static_cast<int64_t>(now), config.offset_seconds,
+                         &shifted) ||
+        !to_time_t(shifted, &now)) {
+      return false;
+    }
+  }
+  struct tm local{};
+  struct tm utc{};
+  uint16_t year = 0;
+  if (localtime_r(&now, &local) == nullptr || gmtime_r(&now, &utc) == nullptr ||
+      !clock_year(local, &year)) {
+    return false;
+  }
+
+  // Derive UTC offset portably without BSD/glibc tm_gmtoff.
+  utc.tm_isdst = local.tm_isdst;
+  const time_t utc_as_local = mktime(&utc);
+  if (utc_as_local == static_cast<time_t>(-1)) {
+    return false;
+  }
+
+  // Zero padding bytes for deterministic comparisons.
+  memset(out, 0, sizeof(*out));
+  out->unix_seconds = static_cast<int64_t>(now);
+  out->utc_offset_seconds = static_cast<int32_t>(now - utc_as_local);
+  out->year = year;
+  out->month = static_cast<uint8_t>(local.tm_mon + 1);
+  out->day_of_month = static_cast<uint8_t>(local.tm_mday);
+  out->weekday = static_cast<uint8_t>(local.tm_wday);
+  out->hour = static_cast<uint8_t>(local.tm_hour);
+  out->minute = static_cast<uint8_t>(local.tm_min);
+  // A leap second arrives as tm_sec == 60, which no real-time clock chip can
+  // display; it is shown as :59 held for one more second.
+  out->second =
+      static_cast<uint8_t>(std::min(local.tm_sec, last_second_of_minute));
+  return true;
 }
 
 auto linapple_time_set_source(const LinappleTimeSourceConfig* config)
@@ -653,18 +772,25 @@ auto linapple_time_set_source(const LinappleTimeSourceConfig* config)
   std::memcpy(&raw_mode, &config->mode, sizeof(raw_mode));
   switch (raw_mode) {
     case linapple_time_source_host:
-    case linapple_time_source_offset:
       break;
     case linapple_time_source_fixed:
-      if (config->utc_offset_seconds < min_utc_offset_seconds ||
-          config->utc_offset_seconds > max_utc_offset_seconds) {
+    case linapple_time_source_offset: {
+      if (raw_mode == linapple_time_source_fixed &&
+          (config->utc_offset_seconds < min_utc_offset_seconds ||
+           config->utc_offset_seconds > max_utc_offset_seconds)) {
+        return linapple_err_invalid_argument;
+      }
+      HostLocalTime probe{};
+      if (!resolve_local_time(*config, &probe)) {
         return linapple_err_invalid_argument;
       }
       break;
+    }
     default:
       return linapple_err_invalid_argument;
   }
-  host_time_source = *config;
+  const std::lock_guard<std::mutex> lock(time_source_mutex);
+  time_source_state.config = *config;
   return linapple_ok;
 }
 
@@ -672,101 +798,25 @@ auto linapple_time_get_source(LinappleTimeSourceConfig* out) -> LinappleStatus {
   if (out == nullptr) {
     return linapple_err_invalid_argument;
   }
-  *out = host_time_source;
+  const std::lock_guard<std::mutex> lock(time_source_mutex);
+  *out = time_source_state.config;
   return linapple_ok;
-}
-
-static constexpr int tm_year_base = 1900;
-static constexpr int last_second_of_minute = 59;
-
-static auto checked_add_i64(int64_t a, int64_t b, int64_t* out) -> bool {
-  if ((b > 0 && a > INT64_MAX - b) || (b < 0 && a < INT64_MIN - b)) {
-    return false;
-  }
-  *out = a + b;
-  return true;
-}
-
-static auto fill_local_time_from_utc_epoch(int64_t unix_seconds,
-                                           int32_t utc_offset_seconds,
-                                           HostLocalTime* out) -> bool {
-  int64_t shifted_i64 = 0;
-  if (!checked_add_i64(unix_seconds, utc_offset_seconds, &shifted_i64)) {
-    return false;
-  }
-  const time_t shifted = static_cast<time_t>(shifted_i64);
-  struct tm tm_val{};
-  if (gmtime_r(&shifted, &tm_val) == nullptr) {
-    return false;
-  }
-  memset(out, 0, sizeof(*out));
-  out->unix_seconds = unix_seconds;
-  out->utc_offset_seconds = utc_offset_seconds;
-  out->year = static_cast<uint16_t>(tm_val.tm_year + tm_year_base);
-  out->month = static_cast<uint8_t>(tm_val.tm_mon + 1);
-  out->day_of_month = static_cast<uint8_t>(tm_val.tm_mday);
-  out->weekday = static_cast<uint8_t>(tm_val.tm_wday);
-  out->hour = static_cast<uint8_t>(tm_val.tm_hour);
-  out->minute = static_cast<uint8_t>(tm_val.tm_min);
-  out->second = static_cast<uint8_t>(tm_val.tm_sec > last_second_of_minute
-                                         ? last_second_of_minute
-                                         : tm_val.tm_sec);
-  return true;
 }
 
 static auto host_get_local_time(HostLocalTime* out) -> bool {
   if (out == nullptr) {
     return false;
   }
-  if (local_time_provider != nullptr) {
-    return local_time_provider(local_time_provider_ctx, out);
+  TimeSourceState state{};
+  {
+    const std::lock_guard<std::mutex> lock(time_source_mutex);
+    state = time_source_state;
   }
-  if (host_time_source.mode == linapple_time_source_fixed) {
-    return fill_local_time_from_utc_epoch(host_time_source.fixed_unix_seconds,
-                                          host_time_source.utc_offset_seconds,
-                                          out);
+  // Called unlocked so a provider may itself read or set the time source.
+  if (state.provider != nullptr) {
+    return state.provider(state.provider_ctx, out);
   }
-
-  time_t now = time(nullptr);
-  if (now == static_cast<time_t>(-1)) {
-    return false;
-  }
-  if (host_time_source.mode == linapple_time_source_offset) {
-    int64_t shifted = 0;
-    if (!checked_add_i64(static_cast<int64_t>(now),
-                         host_time_source.offset_seconds, &shifted)) {
-      return false;
-    }
-    now = static_cast<time_t>(shifted);
-  }
-  struct tm local{};
-  struct tm utc{};
-  if (localtime_r(&now, &local) == nullptr || gmtime_r(&now, &utc) == nullptr) {
-    return false;
-  }
-
-  // Derive UTC offset portably without BSD/glibc tm_gmtoff.
-  utc.tm_isdst = local.tm_isdst;
-  const time_t utc_as_local = mktime(&utc);
-  if (utc_as_local == static_cast<time_t>(-1)) {
-    return false;
-  }
-
-  // Zero padding bytes for deterministic comparisons.
-  memset(out, 0, sizeof(*out));
-  out->unix_seconds = static_cast<int64_t>(now);
-  out->utc_offset_seconds = static_cast<int32_t>(now - utc_as_local);
-  out->year = static_cast<uint16_t>(local.tm_year + tm_year_base);
-  out->month = static_cast<uint8_t>(local.tm_mon + 1);
-  out->day_of_month = static_cast<uint8_t>(local.tm_mday);
-  out->weekday = static_cast<uint8_t>(local.tm_wday);
-  out->hour = static_cast<uint8_t>(local.tm_hour);
-  out->minute = static_cast<uint8_t>(local.tm_min);
-  // A leap second arrives as tm_sec == 60, which no real-time clock chip can
-  // display; it is shown as :59 held for one more second.
-  out->second =
-      static_cast<uint8_t>(std::min(local.tm_sec, last_second_of_minute));
-  return true;
+  return resolve_local_time(state.config, out);
 }
 
 // --- Byte sink ---

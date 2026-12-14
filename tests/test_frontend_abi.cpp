@@ -2,6 +2,7 @@
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -688,6 +689,165 @@ TEST_CASE("Frontend C99 ABI host time source controls and validation") {
   const int64_t delta = shifted_now.unix_seconds - host_now.unix_seconds;
   CHECK(delta >= one_hour - 2);
   CHECK(delta <= one_hour + 5);
+}
+
+static auto fixed_time_source(int64_t unix_seconds, int32_t utc_offset_seconds)
+    -> LinappleTimeSourceConfig {
+  LinappleTimeSourceConfig config{};
+  config.mode = linapple_time_source_fixed;
+  config.fixed_unix_seconds = unix_seconds;
+  config.utc_offset_seconds = utc_offset_seconds;
+  return config;
+}
+
+static auto check_time_source_is(const LinappleTimeSourceConfig& expected)
+    -> void {
+  LinappleTimeSourceConfig readback{};
+  CHECK(frontend_abi_c_time_get_source(&readback) == linapple_ok);
+  CHECK(readback.mode == expected.mode);
+  CHECK(readback.utc_offset_seconds == expected.utc_offset_seconds);
+  CHECK(readback.fixed_unix_seconds == expected.fixed_unix_seconds);
+  CHECK(readback.offset_seconds == expected.offset_seconds);
+}
+
+TEST_CASE("Frontend C99 ABI host time source keeps to a 16-bit year") {
+  // Seam S2: linapple_time_set_source, get_source and get_current.
+  const FrontendAbiStateGuard guard;
+  constexpr int64_t last_second_of_year_65535 = 2005949145599;
+  constexpr int64_t first_second_of_year_0 = -62167219200;
+  const LinappleTimeSourceConfig kept = fixed_time_source(520864496, 0);
+  REQUIRE(frontend_abi_c_time_set_source(&kept) == linapple_ok);
+
+  SUBCASE("year 65535 is accepted") {
+    const LinappleTimeSourceConfig last =
+        fixed_time_source(last_second_of_year_65535, 0);
+    CHECK(frontend_abi_c_time_set_source(&last) == linapple_ok);
+    HostLocalTime now{};
+    CHECK(frontend_abi_c_time_get_current(&now));
+    CHECK(now.year == 65535);
+    CHECK(now.month == 12);
+    CHECK(now.day_of_month == 31);
+    CHECK(now.hour == 23);
+    CHECK(now.minute == 59);
+    CHECK(now.second == 59);
+  }
+
+  SUBCASE("year 65536 is refused and the source kept") {
+    const LinappleTimeSourceConfig past =
+        fixed_time_source(last_second_of_year_65535 + 1, 0);
+    CHECK(frontend_abi_c_time_set_source(&past) ==
+          linapple_err_invalid_argument);
+    check_time_source_is(kept);
+  }
+
+  SUBCASE("year 0 is accepted") {
+    const LinappleTimeSourceConfig first =
+        fixed_time_source(first_second_of_year_0, 0);
+    CHECK(frontend_abi_c_time_set_source(&first) == linapple_ok);
+    HostLocalTime now{};
+    CHECK(frontend_abi_c_time_get_current(&now));
+    CHECK(now.year == 0);
+    CHECK(now.month == 1);
+    CHECK(now.day_of_month == 1);
+  }
+
+  SUBCASE("year -1 is refused and the source kept") {
+    const LinappleTimeSourceConfig before =
+        fixed_time_source(first_second_of_year_0 - 1, 0);
+    CHECK(frontend_abi_c_time_set_source(&before) ==
+          linapple_err_invalid_argument);
+    check_time_source_is(kept);
+  }
+
+  SUBCASE("a UTC offset that carries the local year past 65535 is refused") {
+    const LinappleTimeSourceConfig late =
+        fixed_time_source(2005949142000, 7200);
+    CHECK(frontend_abi_c_time_set_source(&late) ==
+          linapple_err_invalid_argument);
+    check_time_source_is(kept);
+  }
+
+  SUBCASE("a UTC offset that carries the local year below 0 is refused") {
+    const LinappleTimeSourceConfig early =
+        fixed_time_source(-62167215600, -7200);
+    CHECK(frontend_abi_c_time_set_source(&early) ==
+          linapple_err_invalid_argument);
+    check_time_source_is(kept);
+  }
+
+  SUBCASE("the largest offset is refused") {
+    LinappleTimeSourceConfig offset{};
+    offset.mode = linapple_time_source_offset;
+    offset.offset_seconds = INT64_MAX;
+    CHECK(frontend_abi_c_time_set_source(&offset) ==
+          linapple_err_invalid_argument);
+    check_time_source_is(kept);
+  }
+
+  SUBCASE("the smallest offset is refused") {
+    LinappleTimeSourceConfig offset{};
+    offset.mode = linapple_time_source_offset;
+    offset.offset_seconds = INT64_MIN;
+    CHECK(frontend_abi_c_time_set_source(&offset) ==
+          linapple_err_invalid_argument);
+    check_time_source_is(kept);
+  }
+
+#if LINAPPLE_TIME_T_SIZE == 4
+  SUBCASE("a 32-bit time_t takes its last second and refuses the next") {
+    const LinappleTimeSourceConfig last = fixed_time_source(2147483647, 0);
+    CHECK(frontend_abi_c_time_set_source(&last) == linapple_ok);
+    const LinappleTimeSourceConfig past = fixed_time_source(2147483648, 0);
+    CHECK(frontend_abi_c_time_set_source(&past) ==
+          linapple_err_invalid_argument);
+    check_time_source_is(last);
+  }
+#endif
+}
+
+TEST_CASE("Frontend C99 ABI host time source is safe to set while read") {
+  // Seam S2. ThreadSanitizer is the oracle for the lock: the values below
+  // pass on an unlocked build whenever the 24-byte copy happens not to tear.
+  const FrontendAbiStateGuard guard;
+  constexpr size_t iterations = 1000;
+  const LinappleTimeSourceConfig config_a = fixed_time_source(520864496, 0);
+  const LinappleTimeSourceConfig config_b = fixed_time_source(1700000000, 3600);
+  REQUIRE(frontend_abi_c_time_set_source(&config_a) == linapple_ok);
+
+  const std::array<LinappleTimeSourceConfig, 2> alternating = {config_b,
+                                                               config_a};
+  std::atomic<int> refused_sets{0};
+  std::thread writer([&] {
+    for (size_t i = 0; i < iterations; ++i) {
+      refused_sets +=
+          static_cast<int>(frontend_abi_c_time_set_source(
+                               &alternating.at(i % 2)) != linapple_ok);
+    }
+  });
+
+  std::vector<int64_t> sources;
+  std::vector<int64_t> currents;
+  sources.reserve(iterations);
+  currents.reserve(iterations);
+  for (size_t i = 0; i < iterations; ++i) {
+    LinappleTimeSourceConfig readback{};
+    frontend_abi_c_time_get_source(&readback);
+    sources.push_back(readback.fixed_unix_seconds);
+    HostLocalTime now{};
+    frontend_abi_c_time_get_current(&now);
+    currents.push_back(now.unix_seconds);
+  }
+  writer.join();
+
+  CHECK(refused_sets == 0);
+  for (const int64_t seen : sources) {
+    CHECK((seen == config_a.fixed_unix_seconds ||
+           seen == config_b.fixed_unix_seconds));
+  }
+  for (const int64_t seen : currents) {
+    CHECK((seen == config_a.fixed_unix_seconds ||
+           seen == config_b.fixed_unix_seconds));
+  }
 }
 
 TEST_CASE("Frontend C99 ABI snapshot save/load memory and file contracts") {
