@@ -31,6 +31,9 @@ Debugger).
    - Framebuffers (`LinappleFrameView`) expose `const uint32_t* pixels` under
      internal `acquire`/`release` locking (`linapple_video_acquire_frame` /
      `linapple_video_release_frame`).
+     `linapple_video_acquire_frame_without_overlay` gives the same frame
+     without the drive LED panel, for backgrounds a frontend draws its own UI
+     over, under the same lock and the same release.
    - The frame lock is not recursive: an acquire by the thread already holding
      the frame returns `linapple_err_busy`, and a release by a thread that holds
      nothing returns `linapple_err_invalid_argument`. The debugger frame

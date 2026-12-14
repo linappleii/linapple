@@ -169,6 +169,9 @@ extern VideoSurface* device_bitmap;
 extern VideoSurface* origscreen;
 
 auto video_get_output_buffer() -> uint32_t*;
+// The screen as video_get_output_buffer has it, without the status panel.
+// The buffer stays valid while the caller holds video_draw_mutex.
+auto video_render_without_overlay() -> const uint32_t*;
 auto video_get_output_palette() -> VideoColor*;
 inline auto video_is_frame_ready() noexcept -> bool {
   return frame_ready.load();

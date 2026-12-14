@@ -24,6 +24,7 @@
 #include "core/LinAppleCore_Peripheral.h"
 #include "core/LinAppleCore_Types.h"
 #include "core/LinAppleCore_Video.h"
+#include "core/Util_Crc32.h"
 #include "doctest.h"
 #include "test_fixtures.h"
 #include "test_fixtures_core.h"
@@ -960,6 +961,45 @@ TEST_CASE("S2: a frame release from a thread that holds nothing is refused") {
   const FrameContender contender = c.result.get();
   CHECK(contender.acquire_status == linapple_ok);
   CHECK(contender.acquired_stamp > main_release_stamp);
+}
+
+namespace {
+
+using FrameAcquireFn = LinappleStatus (*)(LinappleFrameView*);
+
+auto frame_crc(FrameAcquireFn acquire) -> uint32_t {
+  LinappleFrameView view{};
+  REQUIRE(acquire(&view) == linapple_ok);
+  const uint32_t crc =
+      crc32_compute(view.pixels, static_cast<size_t>(view.pitch_bytes) *
+                                     static_cast<size_t>(view.height));
+  REQUIRE(frontend_abi_c_video_release_frame() == linapple_ok);
+  return crc;
+}
+
+}  // namespace
+
+TEST_CASE("S2: the frame without overlay is the frame with the LEDs off") {
+  const FrontendAbiStateGuard guard;
+  const TestFixtures::ScopedTestConfig cfg(
+      TestFixtures::ScopedTestConfig::enhanced_2e_only());
+  const TestFixtures::ScopedCore core(cfg);
+  TestFixtures::run_until_frame_ready();
+
+  constexpr int led_show_frames = 100;
+  frontend_abi_c_video_set_show_leds(true);
+  linapple_video_set_status_leds(1, 0, 0, led_show_frames);
+  linapple_video_redraw();
+  const uint32_t with_leds = frame_crc(frontend_abi_c_video_acquire_frame);
+  const uint32_t without_overlay =
+      frame_crc(frontend_abi_c_video_acquire_frame_without_overlay);
+
+  frontend_abi_c_video_set_show_leds(false);
+  linapple_video_redraw();
+  const uint32_t leds_off = frame_crc(frontend_abi_c_video_acquire_frame);
+
+  CHECK(without_overlay == leds_off);
+  CHECK(without_overlay != with_leds);
 }
 
 #if ENABLE_DEBUGGER

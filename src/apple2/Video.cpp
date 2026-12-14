@@ -42,6 +42,7 @@ static auto get_tick_count_ms() -> uint32_t {
 #include "frontends/common/VideoStretch.h"
 
 static uint32_t video_output[video_width * video_height] = {};
+static uint32_t video_output_without_overlay[video_width * video_height] = {};
 static bool language_rocker_switch = false;
 
 auto video_get_output_buffer() -> uint32_t* { return video_output; }
@@ -1798,6 +1799,21 @@ static auto video_update_output_buffer(int y_start, int y_end) -> void {
     };
     video_soft_stretch(status_surface, &ss, &dst, &ds);
   }
+}
+
+auto video_render_without_overlay() -> const uint32_t* {
+  const std::lock_guard<std::recursive_mutex> lock(video_draw_mutex);
+  if (!device_bitmap) {
+    return nullptr;
+  }
+  VideoSurface dst{};
+  dst.pixels = reinterpret_cast<uint8_t*>(video_output_without_overlay);
+  dst.w = SCREEN_WIDTH;
+  dst.h = SCREEN_HEIGHT;
+  dst.pitch = SCREEN_WIDTH * 4;
+  dst.bpp = 4;
+  video_soft_stretch(device_bitmap, nullptr, &dst, nullptr);
+  return video_output_without_overlay;
 }
 
 auto video_perform_refresh() -> void {

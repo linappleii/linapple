@@ -86,7 +86,7 @@ auto wait_for_dismissal() -> void {
 }
 
 auto prepare_dialog_background() -> bool {
-  const ScopedVideoFrame frame;
+  const ScopedVideoFrame frame(linapple_video_acquire_frame_without_overlay);
   ScopedSurfaceLock lock_screen(screen.get());
   const VideoSurfaceView src_view =
       frame.valid() ? frame.surface_view() : lock_screen.view();

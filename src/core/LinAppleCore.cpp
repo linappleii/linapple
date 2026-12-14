@@ -928,7 +928,10 @@ auto linapple_video_set_frame_ready(bool ready) -> void {
   video_set_frame_ready(ready);
 }
 
-auto linapple_video_acquire_frame(LinappleFrameView* out) -> LinappleStatus {
+namespace {
+
+auto acquire_video_frame(LinappleFrameView* out, const uint32_t* (*render)())
+    -> LinappleStatus {
   if (out == nullptr) {
     return linapple_err_invalid_argument;
   }
@@ -936,7 +939,7 @@ auto linapple_video_acquire_frame(LinappleFrameView* out) -> LinappleStatus {
     return linapple_err_busy;
   }
   video_draw_mutex.lock();
-  const uint32_t* pixels = video_get_output_buffer();
+  const uint32_t* pixels = render();
   if (pixels == nullptr) {
     video_draw_mutex.unlock();
     return linapple_err_error;
@@ -949,6 +952,18 @@ auto linapple_video_acquire_frame(LinappleFrameView* out) -> LinappleStatus {
   out->pitch_bytes = static_cast<int32_t>(video_width * bytes_per_pixel);
   out->reserved = 0;
   return linapple_ok;
+}
+
+}  // namespace
+
+auto linapple_video_acquire_frame(LinappleFrameView* out) -> LinappleStatus {
+  return acquire_video_frame(
+      out, []() -> const uint32_t* { return video_get_output_buffer(); });
+}
+
+auto linapple_video_acquire_frame_without_overlay(LinappleFrameView* out)
+    -> LinappleStatus {
+  return acquire_video_frame(out, video_render_without_overlay);
 }
 
 auto linapple_video_release_frame() -> LinappleStatus {

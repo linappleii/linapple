@@ -769,7 +769,7 @@ auto frame_show_help_screen(int width, int height) -> void {
   }
 
   {
-    const ScopedVideoFrame frame;
+    const ScopedVideoFrame frame(linapple_video_acquire_frame_without_overlay);
     ScopedSurfaceLock lock_screen(screen.get());
     const VideoSurfaceView view_temp =
         frame.valid() ? frame.surface_view() : lock_screen.view();

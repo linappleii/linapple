@@ -6,12 +6,14 @@
 #include "core/LinAppleCore.h"
 #include "frontends/common/VideoSurface.h"
 
-// RAII guard pairing linapple_video_acquire_frame / release_frame.
+using VideoFrameAcquire = LinappleStatus (*)(LinappleFrameView*);
+
+// RAII guard pairing a video frame acquire with linapple_video_release_frame.
 class ScopedVideoFrame {
  public:
-  ScopedVideoFrame() noexcept {
-    acquired_ = (linapple_video_acquire_frame(&view_) == linapple_ok);
-  }
+  explicit ScopedVideoFrame(
+      VideoFrameAcquire acquire = linapple_video_acquire_frame) noexcept
+      : acquired_(acquire(&view_) == linapple_ok) {}
 
   ScopedVideoFrame(const ScopedVideoFrame&) = delete;
   auto operator=(const ScopedVideoFrame&) -> ScopedVideoFrame& = delete;

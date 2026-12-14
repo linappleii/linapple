@@ -474,6 +474,11 @@ LinappleStatus frontend_abi_c_video_acquire_frame(LinappleFrameView* out) {
   return linapple_video_acquire_frame(out);
 }
 
+LinappleStatus frontend_abi_c_video_acquire_frame_without_overlay(
+    LinappleFrameView* out) {
+  return linapple_video_acquire_frame_without_overlay(out);
+}
+
 LinappleStatus frontend_abi_c_video_release_frame(void) {
   return linapple_video_release_frame();
 }

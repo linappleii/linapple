@@ -130,6 +130,8 @@ void frontend_abi_c_video_set_show_leds(bool enabled);
 bool frontend_abi_c_video_is_frame_ready(void);
 void frontend_abi_c_video_set_frame_ready(bool ready);
 LinappleStatus frontend_abi_c_video_acquire_frame(LinappleFrameView* out);
+LinappleStatus frontend_abi_c_video_acquire_frame_without_overlay(
+    LinappleFrameView* out);
 LinappleStatus frontend_abi_c_video_release_frame(void);
 bool frontend_abi_c_video_read_text_screen(LinappleTextScreen* out);
 

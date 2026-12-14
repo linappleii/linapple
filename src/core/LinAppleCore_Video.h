@@ -87,6 +87,12 @@ void linapple_video_benchmark(void);
 bool linapple_video_is_frame_ready(void);
 void linapple_video_set_frame_ready(bool ready);
 LinappleStatus linapple_video_acquire_frame(LinappleFrameView* out);
+/* The same frame without the drive LED panel, for a background a frontend
+   draws its own UI over. It takes the same lock as
+   linapple_video_acquire_frame, under the same rules, and is released with
+   linapple_video_release_frame. */
+LinappleStatus linapple_video_acquire_frame_without_overlay(
+    LinappleFrameView* out);
 LinappleStatus linapple_video_release_frame(void);
 
 /* Copies the current Apple II text page state into out. Returns false if out
