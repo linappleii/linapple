@@ -558,28 +558,32 @@ auto ssc_fill_control_value(const SuperSerialCard* card, uint32_t index,
 }
 
 auto super_serial_handle_control_set(SuperSerialCard* card, const void* payload,
-                                     size_t payload_size) -> PeripheralStatus {
+                                     size_t payload_size) -> ControlsError {
   if (payload == nullptr || payload_size != sizeof(PeripheralControlSetCmd)) {
-    return peripheral_error;
+    return controls_err_invalid_argument;
   }
   PeripheralControlSetCmd cmd{};
   std::memcpy(&cmd, payload, sizeof(cmd));
   cmd.key[sizeof(cmd.key) - 1] = '\0';
 
   if (std::strcmp(cmd.key, "sw1_baud") == 0) {
-    if (cmd.type != control_type_enum || cmd.int_value < 0 ||
-        cmd.int_value > 15) {
-      return peripheral_error;
+    if (cmd.type != control_type_enum) {
+      return controls_err_type_mismatch;
+    }
+    if (cmd.int_value < 0 || cmd.int_value > 15) {
+      return controls_err_out_of_range;
     }
     card->switches.sw1 = static_cast<uint8_t>(
         (card->switches.sw1 & ~ssc_sw1_baud_mask) |
         (ssc_baud_index_to_sw1_nibble(cmd.int_value) & ssc_sw1_baud_mask));
-    return peripheral_ok;
+    return controls_err_none;
   }
   if (std::strcmp(cmd.key, "sw1_mode") == 0) {
-    if (cmd.type != control_type_enum || cmd.int_value < 0 ||
-        cmd.int_value > 3) {
-      return peripheral_error;
+    if (cmd.type != control_type_enum) {
+      return controls_err_type_mismatch;
+    }
+    if (cmd.int_value < 0 || cmd.int_value > 3) {
+      return controls_err_out_of_range;
     }
     const auto cleared = static_cast<uint8_t>(
         card->switches.sw1 &
@@ -587,24 +591,28 @@ auto super_serial_handle_control_set(SuperSerialCard* card, const void* payload,
     card->switches.sw1 = static_cast<uint8_t>(
         cleared | ((static_cast<uint8_t>(cmd.int_value) & ssc_sw1_mode_mask)
                    << ssc_sw1_mode_shift));
-    return peripheral_ok;
+    return controls_err_none;
   }
   if (std::strcmp(cmd.key, "sw2_auto_lf") == 0) {
-    if (cmd.type != control_type_bool ||
-        (cmd.int_value != 0 && cmd.int_value != 1)) {
-      return peripheral_error;
+    if (cmd.type != control_type_bool) {
+      return controls_err_type_mismatch;
+    }
+    if (cmd.int_value != 0 && cmd.int_value != 1) {
+      return controls_err_out_of_range;
     }
     if (cmd.int_value != 0) {
       card->switches.sw2 |= ssc_sw2_auto_lf_bit;
     } else {
       card->switches.sw2 &= static_cast<uint8_t>(~ssc_sw2_auto_lf_bit);
     }
-    return peripheral_ok;
+    return controls_err_none;
   }
   if (std::strcmp(cmd.key, "sw2_irq") == 0) {
-    if (cmd.type != control_type_bool ||
-        (cmd.int_value != 0 && cmd.int_value != 1)) {
-      return peripheral_error;
+    if (cmd.type != control_type_bool) {
+      return controls_err_type_mismatch;
+    }
+    if (cmd.int_value != 0 && cmd.int_value != 1) {
+      return controls_err_out_of_range;
     }
     if (cmd.int_value != 0) {
       card->switches.sw2 |= switch_2_6;
@@ -612,9 +620,12 @@ auto super_serial_handle_control_set(SuperSerialCard* card, const void* payload,
       card->switches.sw2 &= static_cast<uint8_t>(~switch_2_6);
     }
     follow_irq(card);
-    return peripheral_ok;
+    return controls_err_none;
   }
-  return peripheral_error;
+  if (std::strcmp(cmd.key, "active_line") == 0) {
+    return controls_err_read_only;
+  }
+  return controls_err_unknown_key;
 }
 
 auto super_serial_abi_command(void* instance, uint32_t command_id,
@@ -624,8 +635,8 @@ auto super_serial_abi_command(void* instance, uint32_t command_id,
     return peripheral_error;
   }
   if (command_id == PERIPHERAL_CMD_CONTROL_SET) {
-    return super_serial_handle_control_set(
-        static_cast<SuperSerialCard*>(instance), payload, payload_size);
+    return static_cast<PeripheralStatus>(super_serial_handle_control_set(
+        static_cast<SuperSerialCard*>(instance), payload, payload_size));
   }
   if (!peripheral_cmd_is_mine(command_id, PERIPHERAL_SUBSYSTEM_SERIAL)) {
     return peripheral_incompatible;

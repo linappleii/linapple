@@ -67,6 +67,14 @@ Debugger).
    `linapple_peripheral_get_active()` and address cards by
    `(slot, peripheral_id)` via `peripheral_command_by_id` /
    `peripheral_query_by_id`.
+5. **Command Results:** `peripheral_command_by_id` only queues a command.
+   `linapple_peripheral_command_sync` runs the queue and then the command on
+   the calling thread and hands back the card's own return value. For the
+   generic storage commands (`Peripheral_Storage.h`) that value is a
+   `StorageError`, and for the generic controls command
+   (`Peripheral_Controls.h`) a `ControlsError`, not a `PeripheralStatus`. The
+   `frontends/common` storage and controls wrappers check nothing a card
+   checks and return the card's error.
 
 ## Header Map
 
@@ -77,7 +85,7 @@ Debugger).
 | `src/core/LinAppleCore_Video.h` | Video dimensions, monitor modes, NTSC/PAL, budget mode, LEDs, locked framebuffer view, TUI text-screen snapshot (`LinappleTextScreen`) |
 | `src/core/LinAppleCore_Audio.h` | Planar float PCM audio callbacks & source discovery (`Peripheral_Audio.h`) |
 | `src/core/LinAppleCore_Input.h` | Keyboard events, modifiers, REPT, rocker switch, game-port switches & pulldowns |
-| `src/core/LinAppleCore_Peripheral.h` | Catalog & active slot introspection, `ByteSink` host stream binding, activity polling, command flush |
+| `src/core/LinAppleCore_Peripheral.h` | Catalog & active slot introspection, `ByteSink` host stream binding, activity polling, command flush, synchronous command |
 | `src/core/LinAppleCore_Snapshot.h` | Atomic file save/load and two-pass in-memory snapshot save/load |
 | `src/core/LinAppleCore_Config.h` | Core/Peripheral config get/set/load/save and Host Time Source (host, fixed, offset, custom provider) |
 | `src/core/LinAppleCore_Debug.h` | Integrated debugger availability, enable/disable, enter/exit/break/refresh, key/mouse input, XRGB8888 debug frame, 80×48 TUI debug text screen |

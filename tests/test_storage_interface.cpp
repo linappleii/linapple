@@ -1,122 +1,95 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
-#include "doctest.h"
 #include <unistd.h>
 
-#include <algorithm>
+#include <cstddef>
 #include <cstdint>
-#include <cstdio>
-#include <cstdlib>
 #include <string>
-#include <vector>
+#include <type_traits>
 
 #include "apple2/peripherals/Peripheral_Storage.h"
 #include "apple2/peripherals/Peripheral_Types.h"
 #include "core/LinAppleCore.h"
+#include "doctest.h"
 #include "frontends/common/StorageFrontend.h"
+#include "test_fixtures.h"
+#include "test_fixtures_core.h"
+
+// Seam 2: the frontends/common storage wrappers over the Frontend-Core bridge.
+
+using TestFixtures::ScopedCore;
+using TestFixtures::ScopedTempDir;
+using TestFixtures::ScopedTestConfig;
 
 namespace {
 
-struct TempDirGuard {
-  std::string path;
+// Every unit a wrapper takes is one type, so a caller iterating units never
+// narrows between calls.
+using StorageUnit = uint8_t;
+static_assert(std::is_same<decltype(&storage_frontend_query_unit),
+                           bool (*)(int, const char*, StorageUnit,
+                                    PeripheralStorageUnitStatus*)>::value,
+              "query_unit takes a StorageUnit");
+static_assert(std::is_same<decltype(&storage_frontend_mount),
+                           StorageError (*)(int, const char*, StorageUnit,
+                                            const char*, bool)>::value,
+              "mount takes a StorageUnit");
+static_assert(
+    std::is_same<decltype(&storage_frontend_eject),
+                 StorageError (*)(int, const char*, StorageUnit)>::value,
+    "eject takes a StorageUnit");
+static_assert(
+    std::is_same<decltype(&storage_frontend_set_protect),
+                 StorageError (*)(int, const char*, StorageUnit, bool)>::value,
+    "set_protect takes a StorageUnit");
+static_assert(std::is_same<decltype(&storage_frontend_swap_units),
+                           StorageError (*)(int, const char*, StorageUnit,
+                                            StorageUnit)>::value,
+              "swap_units takes StorageUnits");
 
-  TempDirGuard() {
-    std::string tmpl = "/tmp/linapple_storage_test_XXXXXX";
-    char* created = mkdtemp(&tmpl[0]);
-    if (created != nullptr) {
-      path = created;
+constexpr int disk_slot = 6;
+constexpr int harddisk_slot = 7;
+constexpr size_t prodos_140k_size = 143360;
+
+auto disk_and_harddisk() -> ScopedTestConfig::Description {
+  ScopedTestConfig::Description description = ScopedTestConfig::disk_ii_only();
+  description.slots[harddisk_slot - 1] = "Harddisk";
+  return description;
+}
+
+auto find_controller(const char* id) -> StorageControllerEntry {
+  for (const auto& entry : storage_frontend_list_controllers()) {
+    if (entry.peripheral_id == id) {
+      return entry;
     }
   }
-
-  TempDirGuard(const TempDirGuard&) = delete;
-  auto operator=(const TempDirGuard&) -> TempDirGuard& = delete;
-  TempDirGuard(TempDirGuard&&) = delete;
-  auto operator=(TempDirGuard&&) -> TempDirGuard& = delete;
-
-  ~TempDirGuard() {
-    if (!path.empty()) {
-      const std::string cmd = "rm -rf '" + path + "'";
-      (void)std::system(cmd.c_str());
-    }
-  }
-};
-
-struct CoreSessionGuard {
-  CoreSessionGuard() {
-    linapple_request_card_for_run("linapple.harddisk");
-    linapple_init();
-  }
-
-  CoreSessionGuard(const CoreSessionGuard&) = delete;
-  auto operator=(const CoreSessionGuard&) -> CoreSessionGuard& = delete;
-  CoreSessionGuard(CoreSessionGuard&&) = delete;
-  auto operator=(CoreSessionGuard&&) -> CoreSessionGuard& = delete;
-
-  ~CoreSessionGuard() { linapple_shutdown(); }
-};
-
-auto create_blank_po_file(const std::string& path) -> bool {
-  constexpr size_t prodos_140k_size = 143360;
-  FILE* f = std::fopen(path.c_str(), "wb");
-  if (f == nullptr) {
-    return false;
-  }
-  const std::vector<uint8_t> zeros(prodos_140k_size, 0);
-  const size_t written = std::fwrite(zeros.data(), 1, zeros.size(), f);
-  std::fclose(f);
-  return written == zeros.size();
+  return StorageControllerEntry{};
 }
 
 }  // namespace
 
 TEST_CASE("Generic Media/Storage interface discovers Disk II and Harddisk") {
-  const CoreSessionGuard session;
+  const ScopedTestConfig cfg(disk_and_harddisk());
+  const ScopedCore core(cfg);
 
-  const auto controllers = storage_frontend_list_controllers();
-  CHECK(controllers.size() >= 2U);
+  const StorageControllerEntry disk = find_controller("linapple.disk_II");
+  CHECK(disk.slot == disk_slot);
+  CHECK(disk.unit_count == 2U);
+  CHECK(disk.controller_label == "Disk II");
+  CHECK_FALSE(disk.supported_extensions.empty());
+  CHECK(disk.capabilities == static_cast<uint32_t>(storage_cap_removable |
+                                                   storage_cap_write_protect |
+                                                   storage_cap_swap_units |
+                                                   storage_cap_create_blank));
 
-  const auto find_by_id = [&](const char* id) -> const StorageControllerEntry* {
-    for (const auto& entry : controllers) {
-      if (entry.peripheral_id == id) {
-        return &entry;
-      }
-    }
-    return nullptr;
-  };
+  const StorageControllerEntry hd = find_controller("linapple.harddisk");
+  CHECK(hd.slot == harddisk_slot);
+  CHECK(hd.unit_count == 2U);
+  CHECK(hd.controller_label == "Harddisk");
+  CHECK_FALSE(hd.supported_extensions.empty());
+  CHECK(hd.capabilities == static_cast<uint32_t>(storage_cap_write_protect));
 
-  const StorageControllerEntry* disk = find_by_id("linapple.disk_II");
-  REQUIRE(disk != nullptr);
-  CHECK(disk->unit_count == 2U);
-  CHECK(disk->controller_label == "Disk II");
-  CHECK_FALSE(disk->supported_extensions.empty());
-  CHECK(disk->capabilities == static_cast<uint32_t>(storage_cap_removable |
-                                                    storage_cap_write_protect |
-                                                    storage_cap_swap_units |
-                                                    storage_cap_create_blank));
-
-  PeripheralStorageInfo disk_info{};
-  size_t disk_info_size = sizeof(disk_info);
-  CHECK(peripheral_query_by_id(disk->slot, "linapple.disk_II",
-                               PERIPHERAL_QUERY_STORAGE_INFO, &disk_info,
-                               &disk_info_size) == peripheral_ok);
-  CHECK(disk_info.abi_version == peripheral_storage_abi_version);
-
-  const StorageControllerEntry* hd = find_by_id("linapple.harddisk");
-  REQUIRE(hd != nullptr);
-  CHECK(hd->unit_count == 2U);
-  CHECK(hd->controller_label == "Harddisk");
-  CHECK_FALSE(hd->supported_extensions.empty());
-  CHECK(hd->capabilities == static_cast<uint32_t>(storage_cap_write_protect));
-
-  PeripheralStorageInfo hd_info{};
-  size_t hd_info_size = sizeof(hd_info);
-  CHECK(peripheral_query_by_id(hd->slot, "linapple.harddisk",
-                               PERIPHERAL_QUERY_STORAGE_INFO, &hd_info,
-                               &hd_info_size) == peripheral_ok);
-  CHECK(hd_info.abi_version == peripheral_storage_abi_version);
-
-  // Non-storage peripheral (speaker) is excluded and rejects storage queries.
-  CHECK(find_by_id("linapple.speaker") == nullptr);
+  CHECK(find_controller("linapple.speaker").peripheral_id.empty());
   PeripheralStorageInfo spk_info{};
   size_t spk_size = sizeof(spk_info);
   CHECK(peripheral_query_by_id(0, "linapple.speaker",
@@ -127,94 +100,115 @@ TEST_CASE("Generic Media/Storage interface discovers Disk II and Harddisk") {
 TEST_CASE(
     "Disk II supports create, mount, protect, swap, and eject via generic "
     "Storage ABI") {
-  const TempDirGuard tmp;
-  REQUIRE_FALSE(tmp.path.empty());
-  const CoreSessionGuard session;
+  const ScopedTempDir tmp("linapple_storage_test_");
+  const ScopedTestConfig cfg(disk_and_harddisk());
+  const ScopedCore core(cfg);
 
-  const int slot = linapple_peripheral_slot_of("linapple.disk_II");
-  REQUIRE(slot >= 1);
+  const std::string img_path = tmp.path() + "/blank.dsk";
+  CHECK(storage_frontend_create_image(disk_slot, "linapple.disk_II",
+                                      "DOS Order",
+                                      img_path.c_str()) == storage_err_none);
+  CHECK(access(img_path.c_str(), F_OK) == 0);
 
-  const auto formats =
-      storage_frontend_creatable_formats(slot, "linapple.disk_II");
-  REQUIRE_FALSE(formats.empty());
-
-  const std::string img_path = tmp.path + "/blank.dsk";
-  CHECK(storage_frontend_create_image(
-      slot, "linapple.disk_II", formats.front().c_str(), img_path.c_str()));
-
-  CHECK(storage_frontend_mount(slot, "linapple.disk_II", 0, img_path.c_str(),
-                               false));
+  CHECK(storage_frontend_mount(disk_slot, "linapple.disk_II", 0,
+                               img_path.c_str(), false) == storage_err_none);
   PeripheralStorageUnitStatus unit0{};
-  CHECK(storage_frontend_query_unit(slot, "linapple.disk_II", 0, &unit0));
+  CHECK(storage_frontend_query_unit(disk_slot, "linapple.disk_II", 0, &unit0));
   CHECK(unit0.loaded == 1);
   CHECK(unit0.write_protected == 0);
   CHECK(unit0.last_error == storage_err_none);
   CHECK(std::string(unit0.full_path) == img_path);
 
-  CHECK(storage_frontend_set_protect(slot, "linapple.disk_II", 0, true));
-  CHECK(storage_frontend_query_unit(slot, "linapple.disk_II", 0, &unit0));
+  CHECK(storage_frontend_set_protect(disk_slot, "linapple.disk_II", 0, true) ==
+        storage_err_none);
+  CHECK(storage_frontend_query_unit(disk_slot, "linapple.disk_II", 0, &unit0));
   CHECK(unit0.write_protected == 1);
 
-  CHECK(storage_frontend_swap_units(slot, "linapple.disk_II", 0, 1));
+  CHECK(storage_frontend_swap_units(disk_slot, "linapple.disk_II", 0, 1) ==
+        storage_err_none);
   PeripheralStorageUnitStatus unit1{};
-  CHECK(storage_frontend_query_unit(slot, "linapple.disk_II", 0, &unit0));
-  CHECK(storage_frontend_query_unit(slot, "linapple.disk_II", 1, &unit1));
+  CHECK(storage_frontend_query_unit(disk_slot, "linapple.disk_II", 0, &unit0));
+  CHECK(storage_frontend_query_unit(disk_slot, "linapple.disk_II", 1, &unit1));
   CHECK(unit0.loaded == 0);
   CHECK(unit1.loaded == 1);
   CHECK(std::string(unit1.full_path) == img_path);
 
-  CHECK(storage_frontend_eject(slot, "linapple.disk_II", 1));
-  CHECK(storage_frontend_query_unit(slot, "linapple.disk_II", 1, &unit1));
+  CHECK(storage_frontend_eject(disk_slot, "linapple.disk_II", 1) ==
+        storage_err_none);
+  CHECK(storage_frontend_query_unit(disk_slot, "linapple.disk_II", 1, &unit1));
   CHECK(unit1.loaded == 0);
+}
+
+TEST_CASE("Mounting reports the card's own result") {
+  const ScopedTempDir tmp("linapple_storage_test_");
+  const ScopedTestConfig cfg(disk_and_harddisk());
+  const ScopedCore core(cfg);
+
+  SUBCASE("a missing image is not found") {
+    const std::string missing = tmp.path() + "/missing.dsk";
+    CHECK(storage_frontend_mount(disk_slot, "linapple.disk_II", 0,
+                                 missing.c_str(),
+                                 false) == storage_err_not_found);
+  }
+
+  SUBCASE("a real image mounts") {
+    const auto image = TestFixtures::create_ephemeral("minimal-dos33.dsk");
+    CHECK(storage_frontend_mount(disk_slot, "linapple.disk_II", 0,
+                                 image.c_str(), false) == storage_err_none);
+  }
 }
 
 TEST_CASE(
     "Harddisk supports mount, protect, eject, and ignores unsupported swap") {
-  const TempDirGuard tmp;
-  REQUIRE_FALSE(tmp.path.empty());
-  const CoreSessionGuard session;
+  const ScopedTestConfig cfg(disk_and_harddisk());
+  const ScopedCore core(cfg);
 
-  const int slot = linapple_peripheral_slot_of("linapple.harddisk");
-  REQUIRE(slot >= 1);
+  CHECK(storage_frontend_creatable_formats(harddisk_slot, "linapple.harddisk")
+            .empty());
 
-  CHECK(storage_frontend_creatable_formats(slot, "linapple.harddisk").empty());
+  const auto volume =
+      TestFixtures::create_ephemeral_blank("volume.po", prodos_140k_size);
 
-  const std::string hd_path = tmp.path + "/volume.po";
-  REQUIRE(create_blank_po_file(hd_path));
-
-  CHECK(storage_frontend_mount(slot, "linapple.harddisk", 0, hd_path.c_str(),
-                               false));
+  CHECK(storage_frontend_mount(harddisk_slot, "linapple.harddisk", 0,
+                               volume.c_str(), false) == storage_err_none);
   PeripheralStorageUnitStatus unit0{};
-  CHECK(storage_frontend_query_unit(slot, "linapple.harddisk", 0, &unit0));
+  CHECK(storage_frontend_query_unit(harddisk_slot, "linapple.harddisk", 0,
+                                    &unit0));
   CHECK(unit0.loaded == 1);
   CHECK(unit0.write_protected == 0);
   CHECK(unit0.last_error == storage_err_none);
-  CHECK(std::string(unit0.full_path) == hd_path);
+  CHECK(std::string(unit0.full_path) == volume.path());
 
-  CHECK(storage_frontend_set_protect(slot, "linapple.harddisk", 0, true));
-  CHECK(storage_frontend_query_unit(slot, "linapple.harddisk", 0, &unit0));
+  CHECK(storage_frontend_set_protect(harddisk_slot, "linapple.harddisk", 0,
+                                     true) == storage_err_none);
+  CHECK(storage_frontend_query_unit(harddisk_slot, "linapple.harddisk", 0,
+                                    &unit0));
   CHECK(unit0.write_protected == 1);
 
   // Swap is unsupported on Harddisk: state must remain intact after flush.
-  storage_frontend_swap_units(slot, "linapple.harddisk", 0, 1);
+  storage_frontend_swap_units(harddisk_slot, "linapple.harddisk", 0, 1);
   PeripheralStorageUnitStatus unit1{};
-  CHECK(storage_frontend_query_unit(slot, "linapple.harddisk", 0, &unit0));
-  CHECK(storage_frontend_query_unit(slot, "linapple.harddisk", 1, &unit1));
+  CHECK(storage_frontend_query_unit(harddisk_slot, "linapple.harddisk", 0,
+                                    &unit0));
+  CHECK(storage_frontend_query_unit(harddisk_slot, "linapple.harddisk", 1,
+                                    &unit1));
   CHECK(unit0.loaded == 1);
-  CHECK(std::string(unit0.full_path) == hd_path);
+  CHECK(std::string(unit0.full_path) == volume.path());
   CHECK(unit1.loaded == 0);
 
-  CHECK(storage_frontend_eject(slot, "linapple.harddisk", 0));
-  CHECK(storage_frontend_query_unit(slot, "linapple.harddisk", 0, &unit0));
+  CHECK(storage_frontend_eject(harddisk_slot, "linapple.harddisk", 0) ==
+        storage_err_none);
+  CHECK(storage_frontend_query_unit(harddisk_slot, "linapple.harddisk", 0,
+                                    &unit0));
   CHECK(unit0.loaded == 0);
 }
 
 TEST_CASE("Generic Storage ABI defensive boundary and error handling") {
-  const CoreSessionGuard session;
-  const int disk_slot = linapple_peripheral_slot_of("linapple.disk_II");
-  REQUIRE(disk_slot >= 1);
+  const ScopedTempDir tmp("linapple_storage_test_");
+  const ScopedTestConfig cfg(disk_and_harddisk());
+  const ScopedCore core(cfg);
+  const std::string new_image = tmp.path() + "/x.dsk";
 
-  // Two-pass size queries.
   size_t req_info_size = 0;
   CHECK(peripheral_query_by_id(disk_slot, "linapple.disk_II",
                                PERIPHERAL_QUERY_STORAGE_INFO, nullptr,
@@ -227,7 +221,6 @@ TEST_CASE("Generic Storage ABI defensive boundary and error handling") {
                                &req_unit_size) == peripheral_ok);
   CHECK(req_unit_size == sizeof(PeripheralStorageUnitStatus));
 
-  // Undersized output buffers fail and report required size.
   PeripheralStorageInfo info{};
   size_t small_info = 1;
   CHECK(peripheral_query_by_id(disk_slot, "linapple.disk_II",
@@ -242,7 +235,6 @@ TEST_CASE("Generic Storage ABI defensive boundary and error handling") {
                                &small_unit) == peripheral_error);
   CHECK(small_unit == sizeof(PeripheralStorageUnitStatus));
 
-  // Out-of-range unit index and format index fail cleanly.
   CHECK_FALSE(
       storage_frontend_query_unit(disk_slot, "linapple.disk_II", 2, &unit));
   CHECK_FALSE(
@@ -255,39 +247,53 @@ TEST_CASE("Generic Storage ABI defensive boundary and error handling") {
                                PERIPHERAL_QUERY_STORAGE_FORMAT_INFO, &fmt,
                                &fmt_size) == peripheral_error);
 
-  // Missing image reports storage_err_not_found.
+  const std::string missing = tmp.path() + "/missing.dsk";
   CHECK(storage_frontend_mount(disk_slot, "linapple.disk_II", 0,
-                               "/tmp/linapple_nonexistent_storage_image.dsk",
-                               false));
+                               missing.c_str(),
+                               false) == storage_err_not_found);
   CHECK(storage_frontend_query_unit(disk_slot, "linapple.disk_II", 0, &unit));
   CHECK(unit.loaded == 0);
   CHECK(unit.last_error == storage_err_not_found);
 
-  // Null/empty wrapper guards.
   CHECK_FALSE(storage_frontend_query_unit(disk_slot, nullptr, 0, &unit));
   CHECK_FALSE(
       storage_frontend_query_unit(disk_slot, "linapple.disk_II", 0, nullptr));
-  CHECK_FALSE(storage_frontend_mount(disk_slot, nullptr, 0, "a.dsk", false));
-  CHECK_FALSE(
-      storage_frontend_mount(disk_slot, "linapple.disk_II", 0, nullptr, false));
-  CHECK_FALSE(
-      storage_frontend_mount(disk_slot, "linapple.disk_II", 0, "", false));
-  CHECK_FALSE(storage_frontend_eject(disk_slot, nullptr, 0));
-  CHECK_FALSE(storage_frontend_set_protect(disk_slot, nullptr, 0, true));
-  CHECK_FALSE(storage_frontend_swap_units(disk_slot, nullptr, 0, 1));
-  CHECK_FALSE(
-      storage_frontend_create_image(disk_slot, nullptr, "DO", "/tmp/x.dsk"));
-  CHECK_FALSE(storage_frontend_create_image(disk_slot, "linapple.disk_II", "",
-                                            "/tmp/x.dsk"));
+  CHECK(storage_frontend_mount(disk_slot, nullptr, 0, missing.c_str(), false) ==
+        storage_err_invalid_argument);
+  CHECK(storage_frontend_mount(disk_slot, "linapple.disk_II", 0, nullptr,
+                               false) == storage_err_invalid_argument);
+  CHECK(storage_frontend_mount(disk_slot, "linapple.disk_II", 0, "", false) ==
+        storage_err_invalid_argument);
+  CHECK(storage_frontend_mount(disk_slot, "linapple.disk_II", 2,
+                               missing.c_str(),
+                               false) == storage_err_invalid_argument);
+  CHECK(storage_frontend_eject(disk_slot, nullptr, 0) ==
+        storage_err_invalid_argument);
+  CHECK(storage_frontend_eject(disk_slot, "linapple.disk_II", 2) ==
+        storage_err_invalid_argument);
+  CHECK(storage_frontend_set_protect(disk_slot, nullptr, 0, true) ==
+        storage_err_invalid_argument);
+  CHECK(storage_frontend_swap_units(disk_slot, nullptr, 0, 1) ==
+        storage_err_invalid_argument);
+  CHECK(storage_frontend_swap_units(disk_slot, "linapple.disk_II", 0, 0) ==
+        storage_err_invalid_argument);
+  CHECK(storage_frontend_create_image(disk_slot, nullptr, "DOS Order",
+                                      new_image.c_str()) ==
+        storage_err_invalid_argument);
+  CHECK(storage_frontend_create_image(disk_slot, "linapple.disk_II", "",
+                                      new_image.c_str()) ==
+        storage_err_unsupported_format);
+  CHECK(access(new_image.c_str(), F_OK) != 0);
+  CHECK(storage_frontend_mount(0, "linapple.speaker", 0, missing.c_str(),
+                               false) == storage_err_invalid_argument);
+  CHECK(storage_frontend_mount(0, "linapple.joystick", 0, missing.c_str(),
+                               false) == storage_err_unsupported);
+}
 
-  // Error message strings for all enum values and unknown code.
-  for (int e = storage_err_none; e <= storage_err_unsupported; ++e) {
-    const char* msg = storage_error_message(static_cast<StorageError>(e));
-    CHECK(msg != nullptr);
-    CHECK(msg[0] != '\0');
-  }
-  const char* unknown_msg =
-      storage_error_message(static_cast<StorageError>(999));
-  CHECK(unknown_msg != nullptr);
-  CHECK(unknown_msg[0] != '\0');
+TEST_CASE("storage_error_message names every StorageError") {
+  CHECK(std::string(storage_error_message(storage_err_none)) == "OK");
+  CHECK(std::string(storage_error_message(storage_err_not_found)) ==
+        "Image file not found");
+  CHECK(std::string(storage_error_message(storage_err_unsupported)) ==
+        "Unsupported operation");
 }

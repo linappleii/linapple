@@ -222,24 +222,35 @@ auto clockcard_fill_control_info(uint32_t index, PeripheralControlInfo* out)
   return false;
 }
 
+auto clockcard_handle_control_set(ClockCard* card, const void* data,
+                                  size_t size) -> ControlsError {
+  if (data == nullptr || size != sizeof(PeripheralControlSetCmd)) {
+    return controls_err_invalid_argument;
+  }
+  PeripheralControlSetCmd cmd{};
+  std::memcpy(&cmd, data, sizeof(cmd));
+  cmd.key[sizeof(cmd.key) - 1] = '\0';
+  if (std::strcmp(cmd.key, "latched_time") == 0) {
+    return controls_err_read_only;
+  }
+  if (std::strcmp(cmd.key, "latch_now") != 0) {
+    return controls_err_unknown_key;
+  }
+  if (cmd.type != control_type_action) {
+    return controls_err_type_mismatch;
+  }
+  update_latches(card);
+  return controls_err_none;
+}
+
 auto clockcard_abi_command(void* instance, uint32_t cmd_id, const void* data,
                            size_t size) -> PeripheralStatus {
   if (instance == nullptr) {
     return peripheral_error;
   }
   if (cmd_id == PERIPHERAL_CMD_CONTROL_SET) {
-    if (data == nullptr || size != sizeof(PeripheralControlSetCmd)) {
-      return peripheral_error;
-    }
-    PeripheralControlSetCmd cmd{};
-    std::memcpy(&cmd, data, sizeof(cmd));
-    cmd.key[sizeof(cmd.key) - 1] = '\0';
-    if (std::strcmp(cmd.key, "latch_now") == 0 &&
-        cmd.type == control_type_action) {
-      update_latches(static_cast<ClockCard*>(instance));
-      return peripheral_ok;
-    }
-    return peripheral_error;
+    return static_cast<PeripheralStatus>(clockcard_handle_control_set(
+        static_cast<ClockCard*>(instance), data, size));
   }
   return peripheral_incompatible;
 }

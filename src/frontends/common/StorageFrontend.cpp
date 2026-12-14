@@ -10,6 +10,8 @@
 #include "apple2/peripherals/Peripheral_Storage.h"
 #include "apple2/peripherals/Peripheral_Types.h"
 #include "core/LinAppleCore.h"
+#include "core/LinAppleCore_Peripheral.h"
+#include "core/LinAppleCore_Types.h"
 #include "core/Util_Text.h"
 
 auto storage_frontend_list_controllers()
@@ -42,14 +44,43 @@ auto storage_frontend_list_controllers()
   return result;
 }
 
+namespace {
+
+auto run_storage_command(int slot, const char* peripheral_id, uint32_t cmd_id,
+                         const void* data, size_t size) -> StorageError {
+  int32_t result = 0;
+  if (linapple_peripheral_command_sync(slot, peripheral_id, cmd_id, data, size,
+                                       &result) != linapple_ok) {
+    return storage_err_invalid_argument;
+  }
+  // A card that does not speak the storage interface answers with a negative
+  // PeripheralStatus, which is no StorageError.
+  if (result < storage_err_none || result > storage_err_unsupported) {
+    return storage_err_unsupported;
+  }
+  return static_cast<StorageError>(result);
+}
+
+// A truncated path would name some other file, so one that does not fit is
+// refused instead of sent.
+auto copy_fits(char* dest, size_t dest_size, const char* src) -> bool {
+  if (src == nullptr || std::strlen(src) >= dest_size) {
+    return false;
+  }
+  util_safe_strcpy(dest, src, dest_size);
+  return true;
+}
+
+}  // namespace
+
 auto storage_frontend_query_unit(int slot, const char* peripheral_id,
-                                 uint32_t unit_index,
-                                 PeripheralStorageUnitStatus* out) -> bool {
+                                 uint8_t unit, PeripheralStorageUnitStatus* out)
+    -> bool {
   if (peripheral_id == nullptr || out == nullptr) {
     return false;
   }
   *out = PeripheralStorageUnitStatus{};
-  out->unit_index = unit_index;
+  out->unit_index = unit;
   size_t out_size = sizeof(*out);
   return peripheral_query_by_id(slot, peripheral_id,
                                 PERIPHERAL_QUERY_STORAGE_UNIT, out,
@@ -58,94 +89,59 @@ auto storage_frontend_query_unit(int slot, const char* peripheral_id,
 }
 
 auto storage_frontend_mount(int slot, const char* peripheral_id, uint8_t unit,
-                            const char* path, bool write_protected) -> bool {
-  if (peripheral_id == nullptr || path == nullptr || path[0] == '\0' ||
-      std::strlen(path) >= sizeof(PeripheralStorageMountCmd::path)) {
-    return false;
-  }
+                            const char* path, bool write_protected)
+    -> StorageError {
   PeripheralStorageMountCmd cmd{};
+  if (!copy_fits(cmd.path, sizeof(cmd.path), path)) {
+    return storage_err_invalid_argument;
+  }
   cmd.unit = unit;
   cmd.write_protected = write_protected ? 1 : 0;
-  util_safe_strcpy(cmd.path, path, sizeof(cmd.path));
-  if (peripheral_command_by_id(slot, peripheral_id,
-                               PERIPHERAL_CMD_STORAGE_MOUNT, &cmd,
-                               sizeof(cmd)) != peripheral_ok) {
-    return false;
-  }
-  linapple_peripheral_flush_commands();
-  return true;
+  return run_storage_command(slot, peripheral_id, PERIPHERAL_CMD_STORAGE_MOUNT,
+                             &cmd, sizeof(cmd));
 }
 
 auto storage_frontend_eject(int slot, const char* peripheral_id, uint8_t unit)
-    -> bool {
-  if (peripheral_id == nullptr) {
-    return false;
-  }
+    -> StorageError {
   PeripheralStorageEjectCmd cmd{};
   cmd.unit = unit;
-  if (peripheral_command_by_id(slot, peripheral_id,
-                               PERIPHERAL_CMD_STORAGE_EJECT, &cmd,
-                               sizeof(cmd)) != peripheral_ok) {
-    return false;
-  }
-  linapple_peripheral_flush_commands();
-  return true;
+  return run_storage_command(slot, peripheral_id, PERIPHERAL_CMD_STORAGE_EJECT,
+                             &cmd, sizeof(cmd));
 }
 
 auto storage_frontend_set_protect(int slot, const char* peripheral_id,
-                                  uint8_t unit, bool write_protected) -> bool {
-  if (peripheral_id == nullptr) {
-    return false;
-  }
+                                  uint8_t unit, bool write_protected)
+    -> StorageError {
   PeripheralStorageProtectCmd cmd{};
   cmd.unit = unit;
   cmd.write_protected = write_protected ? 1 : 0;
-  if (peripheral_command_by_id(slot, peripheral_id,
-                               PERIPHERAL_CMD_STORAGE_SET_PROTECT, &cmd,
-                               sizeof(cmd)) != peripheral_ok) {
-    return false;
-  }
-  linapple_peripheral_flush_commands();
-  return true;
+  return run_storage_command(slot, peripheral_id,
+                             PERIPHERAL_CMD_STORAGE_SET_PROTECT, &cmd,
+                             sizeof(cmd));
 }
 
 auto storage_frontend_swap_units(int slot, const char* peripheral_id,
-                                 uint8_t unit_a, uint8_t unit_b) -> bool {
-  if (peripheral_id == nullptr) {
-    return false;
-  }
+                                 uint8_t unit_a, uint8_t unit_b)
+    -> StorageError {
   PeripheralStorageSwapCmd cmd{};
   cmd.unit_a = unit_a;
   cmd.unit_b = unit_b;
-  if (peripheral_command_by_id(slot, peripheral_id,
-                               PERIPHERAL_CMD_STORAGE_SWAP_UNITS, &cmd,
-                               sizeof(cmd)) != peripheral_ok) {
-    return false;
-  }
-  linapple_peripheral_flush_commands();
-  return true;
+  return run_storage_command(slot, peripheral_id,
+                             PERIPHERAL_CMD_STORAGE_SWAP_UNITS, &cmd,
+                             sizeof(cmd));
 }
 
 auto storage_frontend_create_image(int slot, const char* peripheral_id,
                                    const char* format_name, const char* path)
-    -> bool {
-  if (peripheral_id == nullptr || format_name == nullptr || path == nullptr ||
-      format_name[0] == '\0' || path[0] == '\0' ||
-      std::strlen(format_name) >=
-          sizeof(PeripheralStorageCreateCmd::format_name) ||
-      std::strlen(path) >= sizeof(PeripheralStorageCreateCmd::path)) {
-    return false;
-  }
+    -> StorageError {
   PeripheralStorageCreateCmd cmd{};
-  util_safe_strcpy(cmd.format_name, format_name, sizeof(cmd.format_name));
-  util_safe_strcpy(cmd.path, path, sizeof(cmd.path));
-  if (peripheral_command_by_id(slot, peripheral_id,
-                               PERIPHERAL_CMD_STORAGE_CREATE_IMAGE, &cmd,
-                               sizeof(cmd)) != peripheral_ok) {
-    return false;
+  if (!copy_fits(cmd.format_name, sizeof(cmd.format_name), format_name) ||
+      !copy_fits(cmd.path, sizeof(cmd.path), path)) {
+    return storage_err_invalid_argument;
   }
-  linapple_peripheral_flush_commands();
-  return true;
+  return run_storage_command(slot, peripheral_id,
+                             PERIPHERAL_CMD_STORAGE_CREATE_IMAGE, &cmd,
+                             sizeof(cmd));
 }
 
 auto storage_frontend_creatable_formats(int slot, const char* peripheral_id)

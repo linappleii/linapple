@@ -363,6 +363,10 @@ auto map_harddisk_error_to_storage(HarddiskError err) -> StorageError {
   }
 }
 
+auto as_storage_status(StorageError error) -> PeripheralStatus {
+  return static_cast<PeripheralStatus>(error);
+}
+
 // The registers above the block count drive nothing onto the data bus, so a
 // read there sees whatever the video scanner is fetching that cycle.
 auto read_floating_bus(const HarddiskPeripheral* card, uint32_t executed_cycles)
@@ -802,47 +806,45 @@ auto harddisk_abi_command(void* instance, uint32_t cmd_id, const void* payload,
   if (cmd_id == PERIPHERAL_CMD_STORAGE_MOUNT) {
     if (payload == nullptr ||
         payload_size != sizeof(PeripheralStorageMountCmd)) {
-      return peripheral_error;
+      return as_storage_status(storage_err_invalid_argument);
     }
     PeripheralStorageMountCmd cmd{};
     std::memcpy(&cmd, payload, sizeof(cmd));
     if (!is_drive_valid(cmd.unit) ||
-        std::memchr(cmd.path, '\0', sizeof(cmd.path)) == nullptr) {
-      return peripheral_error;
+        std::memchr(cmd.path, '\0', sizeof(cmd.path)) == nullptr ||
+        cmd.path[0] == '\0') {
+      return as_storage_status(storage_err_invalid_argument);
     }
-    if (insert_harddisk_into_drive(card, cmd.unit, cmd.path,
-                                   cmd.write_protected != 0) !=
-        harddisk_err_none) {
-      return peripheral_error;
-    }
-    return peripheral_ok;
+    return as_storage_status(
+        map_harddisk_error_to_storage(insert_harddisk_into_drive(
+            card, cmd.unit, cmd.path, cmd.write_protected != 0)));
   }
   if (cmd_id == PERIPHERAL_CMD_STORAGE_EJECT) {
     if (payload == nullptr ||
         payload_size != sizeof(PeripheralStorageEjectCmd)) {
-      return peripheral_error;
+      return as_storage_status(storage_err_invalid_argument);
     }
     const auto* cmd = static_cast<const PeripheralStorageEjectCmd*>(payload);
     if (!is_drive_valid(cmd->unit)) {
-      return peripheral_error;
+      return as_storage_status(storage_err_invalid_argument);
     }
     eject_harddisk_from_drive(card, cmd->unit);
     notify_status_changed(card);
-    return peripheral_ok;
+    return as_storage_status(storage_err_none);
   }
   if (cmd_id == PERIPHERAL_CMD_STORAGE_SET_PROTECT) {
     if (payload == nullptr ||
         payload_size != sizeof(PeripheralStorageProtectCmd)) {
-      return peripheral_error;
+      return as_storage_status(storage_err_invalid_argument);
     }
     const auto* cmd = static_cast<const PeripheralStorageProtectCmd*>(payload);
     if (!is_drive_valid(cmd->unit)) {
-      return peripheral_error;
+      return as_storage_status(storage_err_invalid_argument);
     }
     card->drives.at(static_cast<size_t>(cmd->unit)).user_write_protected =
         (cmd->write_protected != 0);
     notify_status_changed(card);
-    return peripheral_ok;
+    return as_storage_status(storage_err_none);
   }
 
   switch (static_cast<HarddiskCmd>(cmd_id)) {

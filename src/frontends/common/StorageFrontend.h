@@ -21,24 +21,31 @@ struct StorageControllerEntry {
 auto storage_frontend_list_controllers() -> std::vector<StorageControllerEntry>;
 
 auto storage_frontend_query_unit(int slot, const char* peripheral_id,
-                                 uint32_t unit_index,
-                                 PeripheralStorageUnitStatus* out) -> bool;
-
-auto storage_frontend_mount(int slot, const char* peripheral_id, uint8_t unit,
-                            const char* path, bool write_protected) -> bool;
-
-auto storage_frontend_eject(int slot, const char* peripheral_id, uint8_t unit)
+                                 uint8_t unit, PeripheralStorageUnitStatus* out)
     -> bool;
 
+// Each command runs on the card before it returns and answers with the card's
+// own StorageError. A peripheral_id no card in the slot carries, or a string
+// too long for the command, is storage_err_invalid_argument, and a card that
+// does not take the command answers storage_err_unsupported.
+auto storage_frontend_mount(int slot, const char* peripheral_id, uint8_t unit,
+                            const char* path, bool write_protected)
+    -> StorageError;
+
+auto storage_frontend_eject(int slot, const char* peripheral_id, uint8_t unit)
+    -> StorageError;
+
 auto storage_frontend_set_protect(int slot, const char* peripheral_id,
-                                  uint8_t unit, bool write_protected) -> bool;
+                                  uint8_t unit, bool write_protected)
+    -> StorageError;
 
 auto storage_frontend_swap_units(int slot, const char* peripheral_id,
-                                 uint8_t unit_a, uint8_t unit_b) -> bool;
+                                 uint8_t unit_a, uint8_t unit_b)
+    -> StorageError;
 
 auto storage_frontend_create_image(int slot, const char* peripheral_id,
                                    const char* format_name, const char* path)
-    -> bool;
+    -> StorageError;
 
 auto storage_frontend_creatable_formats(int slot, const char* peripheral_id)
     -> std::vector<std::string>;

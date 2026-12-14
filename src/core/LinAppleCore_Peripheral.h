@@ -108,6 +108,19 @@ bool linapple_peripheral_poll_activity(int slot);
    observe their effects without advancing the emulated clock. */
 void linapple_peripheral_flush_commands(void);
 
+/* Flushes the queued commands, then runs one command on the card peripheral_id
+   in slot 0..7 on the calling thread and stores the card's own return value in
+   out_result. For the generic storage and controls commands that value is
+   the interface's error enum (StorageError, ControlsError). Returns
+   linapple_err_invalid_argument for a NULL pointer or a payload over
+   PERIPHERAL_CMD_MAX_DATA, and linapple_err_not_found when no card in the
+   slot carries peripheral_id or the card takes no commands. */
+LinappleStatus linapple_peripheral_command_sync(int slot,
+                                                const char* peripheral_id,
+                                                uint32_t cmd_id,
+                                                const void* data, size_t size,
+                                                int32_t* out_result);
+
 #ifdef __cplusplus
 }
 #endif

@@ -28,10 +28,20 @@ enum {
   PERIPHERAL_QUERY_CONTROL_VALUE = 0x00000032,
 };
 
-/* Generic command IDs in PERIPHERAL_SUBSYSTEM_GENERIC (0x00000000). */
+/* Generic command IDs in PERIPHERAL_SUBSYSTEM_GENERIC (0x00000000). For these
+   IDs a card's command() returns a ControlsError, not a PeripheralStatus. */
 enum {
   PERIPHERAL_CMD_CONTROL_SET = 0x00000030,
 };
+
+typedef enum {
+  controls_err_none = 0,
+  controls_err_unknown_key = 1,
+  controls_err_type_mismatch = 2,
+  controls_err_out_of_range = 3,
+  controls_err_read_only = 4,
+  controls_err_invalid_argument = 5,
+} ControlsError;
 
 typedef enum {
   control_type_bool = 0,
@@ -83,6 +93,25 @@ typedef struct PeripheralControlSetCmd {
   int32_t int_value;
   char text_value[peripheral_control_text_max];
 } PeripheralControlSetCmd;
+
+static inline const char* controls_error_message(ControlsError err) {
+  switch (err) {
+    case controls_err_none:
+      return "OK";
+    case controls_err_unknown_key:
+      return "Unknown control";
+    case controls_err_type_mismatch:
+      return "Wrong value type for control";
+    case controls_err_out_of_range:
+      return "Value out of range";
+    case controls_err_read_only:
+      return "Control is read-only";
+    case controls_err_invalid_argument:
+      return "Invalid argument";
+    default:
+      return "Unknown controls error";
+  }
+}
 
 #ifdef __cplusplus
 }

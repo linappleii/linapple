@@ -1406,6 +1406,25 @@ auto linapple_peripheral_flush_commands() -> void {
   peripheral_drain_command_queue();
 }
 
+auto linapple_peripheral_command_sync(int slot, const char* peripheral_id,
+                                      uint32_t cmd_id, const void* data,
+                                      size_t size, int32_t* out_result)
+    -> LinappleStatus {
+  if (peripheral_id == nullptr || out_result == nullptr ||
+      size > PERIPHERAL_CMD_MAX_DATA || (size > 0 && data == nullptr)) {
+    return linapple_err_invalid_argument;
+  }
+  // Commands queued earlier land first, so this one sees the state they made.
+  peripheral_drain_command_queue();
+  const ActivePeripheral* ap = peripheral_by_id(slot, peripheral_id);
+  if (ap == nullptr || ap->api->command == nullptr) {
+    return linapple_err_not_found;
+  }
+  *out_result =
+      static_cast<int32_t>(ap->api->command(ap->instance, cmd_id, data, size));
+  return linapple_ok;
+}
+
 auto peripheral_command_by_id(int slot, const char* peripheral_id,
                               uint32_t cmd_id, const void* data, size_t size)
     -> PeripheralStatus {

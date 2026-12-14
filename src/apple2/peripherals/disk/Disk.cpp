@@ -1031,46 +1031,44 @@ auto disk_io_write(void* instance, uint16_t program_counter,
 }
 
 auto cmd_handle_insert(DiskPeripheral* dp, const void* data, size_t size)
-    -> PeripheralStatus {
+    -> DiskError {
   if (dp == nullptr || data == nullptr || size != sizeof(DiskInsertCmd)) {
-    return peripheral_error;
+    return disk_err_invalid_argument;
   }
   const auto* c = static_cast<const DiskInsertCmd*>(data);
   if (!is_drive_valid(c->drive) ||
-      memchr(c->path, '\0', sizeof(c->path)) == nullptr) {
-    return peripheral_error;
+      memchr(c->path, '\0', sizeof(c->path)) == nullptr || c->path[0] == '\0') {
+    return disk_err_invalid_argument;
   }
-  const DiskError error =
-      insert_disk_into_drive(dp, c->drive, c->path, c->write_protected != 0);
-  return (error == disk_err_none) ? peripheral_ok : peripheral_error;
+  return insert_disk_into_drive(dp, c->drive, c->path, c->write_protected != 0);
 }
 
 auto cmd_handle_eject(DiskPeripheral* dp, const void* data, size_t size)
-    -> PeripheralStatus {
+    -> DiskError {
   if (dp == nullptr || data == nullptr || size != sizeof(DiskEjectCmd)) {
-    return peripheral_error;
+    return disk_err_invalid_argument;
   }
   const auto* c = static_cast<const DiskEjectCmd*>(data);
   if (!is_drive_valid(c->drive)) {
-    return peripheral_error;
+    return disk_err_invalid_argument;
   }
   eject_disk_from_drive(dp, c->drive);
-  return peripheral_ok;
+  return disk_err_none;
 }
 
 auto cmd_handle_set_protect(DiskPeripheral* dp, const void* data, size_t size)
-    -> PeripheralStatus {
+    -> DiskError {
   if (dp == nullptr || data == nullptr || size != sizeof(DiskSetProtectCmd)) {
-    return peripheral_error;
+    return disk_err_invalid_argument;
   }
   const auto* c = static_cast<const DiskSetProtectCmd*>(data);
   if (!is_drive_valid(c->drive)) {
-    return peripheral_error;
+    return disk_err_invalid_argument;
   }
   dp->drives.at(static_cast<size_t>(c->drive)).is_user_write_protected =
       (c->write_protected != 0);
   notify_status_changed(dp);
-  return peripheral_ok;
+  return disk_err_none;
 }
 
 // A command larger than the queue's payload is dropped before it reaches the
@@ -1078,19 +1076,42 @@ auto cmd_handle_set_protect(DiskPeripheral* dp, const void* data, size_t size)
 static_assert(sizeof(DiskCreateImageCmd) <= PERIPHERAL_CMD_MAX_DATA,
               "DiskCreateImageCmd must fit in one queued command");
 
-auto cmd_handle_create_image(const void* data, size_t size)
-    -> PeripheralStatus {
+auto cmd_handle_create_image(const void* data, size_t size) -> DiskError {
   if (data == nullptr || size != sizeof(DiskCreateImageCmd)) {
-    return peripheral_error;
+    return disk_err_invalid_argument;
   }
   const auto* c = static_cast<const DiskCreateImageCmd*>(data);
   if (memchr(c->path, '\0', sizeof(c->path)) == nullptr ||
       memchr(c->format_name, '\0', sizeof(c->format_name)) == nullptr) {
-    return peripheral_error;
+    return disk_err_invalid_argument;
   }
-  return (disk_loader_create(c->path, c->format_name) == disk_err_none)
-             ? peripheral_ok
-             : peripheral_error;
+  return disk_loader_create(c->path, c->format_name);
+}
+
+auto as_peripheral_status(DiskError error) -> PeripheralStatus {
+  return error == disk_err_none ? peripheral_ok : peripheral_error;
+}
+
+static_assert(static_cast<int>(disk_err_file_not_found) ==
+                      static_cast<int>(storage_err_not_found) &&
+                  static_cast<int>(disk_err_unsupported_format) ==
+                      static_cast<int>(storage_err_unsupported_format) &&
+                  static_cast<int>(disk_err_corrupt) ==
+                      static_cast<int>(storage_err_corrupt) &&
+                  static_cast<int>(disk_err_write_protected) ==
+                      static_cast<int>(storage_err_write_protected) &&
+                  static_cast<int>(disk_err_out_of_memory) ==
+                      static_cast<int>(storage_err_out_of_memory) &&
+                  static_cast<int>(disk_err_io) ==
+                      static_cast<int>(storage_err_io) &&
+                  static_cast<int>(disk_err_invalid_argument) ==
+                      static_cast<int>(storage_err_invalid_argument) &&
+                  static_cast<int>(disk_err_unsupported) ==
+                      static_cast<int>(storage_err_unsupported),
+              "DiskError must number each failure as StorageError does");
+
+auto as_storage_status(DiskError error) -> PeripheralStatus {
+  return static_cast<PeripheralStatus>(error);
 }
 
 auto report_refused_driver(void* context, const char* driver_name,
@@ -1182,77 +1203,83 @@ auto disk_abi_command(void* instance, uint32_t cmd, const void* data,
 
   if (cmd == PERIPHERAL_CMD_STORAGE_MOUNT) {
     if (data == nullptr || size != sizeof(PeripheralStorageMountCmd)) {
-      return peripheral_error;
+      return as_storage_status(disk_err_invalid_argument);
     }
     PeripheralStorageMountCmd m{};
     std::memcpy(&m, data, sizeof(m));
     if (std::memchr(m.path, '\0', sizeof(m.path)) == nullptr) {
-      return peripheral_error;
+      return as_storage_status(disk_err_invalid_argument);
     }
     DiskInsertCmd insert_cmd{};
     insert_cmd.drive = m.unit;
     insert_cmd.write_protected = m.write_protected;
     util_safe_strcpy(insert_cmd.path, m.path, sizeof(insert_cmd.path));
-    return cmd_handle_insert(dp, &insert_cmd, sizeof(insert_cmd));
+    return as_storage_status(
+        cmd_handle_insert(dp, &insert_cmd, sizeof(insert_cmd)));
   }
   if (cmd == PERIPHERAL_CMD_STORAGE_EJECT) {
     if (data == nullptr || size != sizeof(PeripheralStorageEjectCmd)) {
-      return peripheral_error;
+      return as_storage_status(disk_err_invalid_argument);
     }
     const auto* e = static_cast<const PeripheralStorageEjectCmd*>(data);
     DiskEjectCmd eject_cmd{};
     eject_cmd.drive = e->unit;
-    return cmd_handle_eject(dp, &eject_cmd, sizeof(eject_cmd));
+    return as_storage_status(
+        cmd_handle_eject(dp, &eject_cmd, sizeof(eject_cmd)));
   }
   if (cmd == PERIPHERAL_CMD_STORAGE_SET_PROTECT) {
     if (data == nullptr || size != sizeof(PeripheralStorageProtectCmd)) {
-      return peripheral_error;
+      return as_storage_status(disk_err_invalid_argument);
     }
     const auto* p = static_cast<const PeripheralStorageProtectCmd*>(data);
     DiskSetProtectCmd prot_cmd{};
     prot_cmd.drive = p->unit;
     prot_cmd.write_protected = p->write_protected;
-    return cmd_handle_set_protect(dp, &prot_cmd, sizeof(prot_cmd));
+    return as_storage_status(
+        cmd_handle_set_protect(dp, &prot_cmd, sizeof(prot_cmd)));
   }
   if (cmd == PERIPHERAL_CMD_STORAGE_SWAP_UNITS) {
     if (data == nullptr || size != sizeof(PeripheralStorageSwapCmd)) {
-      return peripheral_error;
+      return as_storage_status(disk_err_invalid_argument);
     }
     const auto* s = static_cast<const PeripheralStorageSwapCmd*>(data);
     if (!is_drive_valid(s->unit_a) || !is_drive_valid(s->unit_b) ||
         s->unit_a == s->unit_b) {
-      return peripheral_error;
+      return as_storage_status(disk_err_invalid_argument);
     }
-    return swap_drives(dp) ? peripheral_ok : peripheral_error;
+    // No StorageError says busy, and a spinning drive refuses the swap the
+    // way a drive refuses I/O it cannot do now.
+    return as_storage_status(swap_drives(dp) ? disk_err_none : disk_err_io);
   }
   if (cmd == PERIPHERAL_CMD_STORAGE_CREATE_IMAGE) {
     if (data == nullptr || size != sizeof(PeripheralStorageCreateCmd)) {
-      return peripheral_error;
+      return as_storage_status(disk_err_invalid_argument);
     }
     PeripheralStorageCreateCmd c{};
     std::memcpy(&c, data, sizeof(c));
     if (std::memchr(c.format_name, '\0', sizeof(c.format_name)) == nullptr ||
         std::memchr(c.path, '\0', sizeof(c.path)) == nullptr) {
-      return peripheral_error;
+      return as_storage_status(disk_err_invalid_argument);
     }
     DiskCreateImageCmd create_cmd{};
     util_safe_strcpy(create_cmd.format_name, c.format_name,
                      sizeof(create_cmd.format_name));
     util_safe_strcpy(create_cmd.path, c.path, sizeof(create_cmd.path));
-    return cmd_handle_create_image(&create_cmd, sizeof(create_cmd));
+    return as_storage_status(
+        cmd_handle_create_image(&create_cmd, sizeof(create_cmd)));
   }
 
   switch (static_cast<DiskCmd>(cmd)) {
     case disk_cmd_insert:
-      return cmd_handle_insert(dp, data, size);
+      return as_peripheral_status(cmd_handle_insert(dp, data, size));
     case disk_cmd_eject:
-      return cmd_handle_eject(dp, data, size);
+      return as_peripheral_status(cmd_handle_eject(dp, data, size));
     case disk_cmd_swap_drives:
       return swap_drives(dp) ? peripheral_ok : peripheral_error;
     case disk_cmd_set_protect:
-      return cmd_handle_set_protect(dp, data, size);
+      return as_peripheral_status(cmd_handle_set_protect(dp, data, size));
     case disk_cmd_create_image:
-      return cmd_handle_create_image(data, size);
+      return as_peripheral_status(cmd_handle_create_image(data, size));
     default:
       break;
   }

@@ -132,14 +132,17 @@ TEST_CASE("SuperSerial declarative controls validate enum, bool, and status") {
                                       &val));
   CHECK(val.int_value == 14);
 
-  CHECK(controls_frontend_set_enum(slot, id, "sw1_baud", 6));
+  CHECK(controls_frontend_set_enum(slot, id, "sw1_baud", 6) ==
+        controls_err_none);
   REQUIRE(controls_frontend_get_value(slot, id, static_cast<uint32_t>(baud_idx),
                                       &val));
   CHECK(val.int_value == 6);
 
   // Out-of-range enum rejected without mutating state.
-  CHECK_FALSE(controls_frontend_set_enum(slot, id, "sw1_baud", -1));
-  CHECK_FALSE(controls_frontend_set_enum(slot, id, "sw1_baud", 16));
+  CHECK(controls_frontend_set_enum(slot, id, "sw1_baud", -1) ==
+        controls_err_out_of_range);
+  CHECK(controls_frontend_set_enum(slot, id, "sw1_baud", 16) ==
+        controls_err_out_of_range);
   REQUIRE(controls_frontend_get_value(slot, id, static_cast<uint32_t>(baud_idx),
                                       &val));
   CHECK(val.int_value == 6);
@@ -151,23 +154,28 @@ TEST_CASE("SuperSerial declarative controls validate enum, bool, and status") {
   CHECK(irq_info.type == control_type_bool);
   CHECK((irq_info.flags & control_flag_live) != 0U);
 
-  CHECK(controls_frontend_set_bool(slot, id, "sw2_irq", false));
+  CHECK(controls_frontend_set_bool(slot, id, "sw2_irq", false) ==
+        controls_err_none);
   REQUIRE(controls_frontend_get_value(slot, id, static_cast<uint32_t>(irq_idx),
                                       &val));
   CHECK(val.int_value == 0);
 
-  CHECK(controls_frontend_set_bool(slot, id, "sw2_irq", true));
+  CHECK(controls_frontend_set_bool(slot, id, "sw2_irq", true) ==
+        controls_err_none);
   REQUIRE(controls_frontend_get_value(slot, id, static_cast<uint32_t>(irq_idx),
                                       &val));
   CHECK(val.int_value == 1);
 
   // Type mismatch rejected cleanly.
-  CHECK_FALSE(controls_frontend_set_int(slot, id, "sw2_irq", 1));
+  CHECK(controls_frontend_set_int(slot, id, "sw2_irq", 1) ==
+        controls_err_type_mismatch);
   // Unknown key rejected cleanly.
-  CHECK_FALSE(controls_frontend_set_bool(slot, id, "no_such_control", true));
+  CHECK(controls_frontend_set_bool(slot, id, "no_such_control", true) ==
+        controls_err_unknown_key);
   // Read-only status rejected cleanly.
-  CHECK_FALSE(controls_frontend_set_string(slot, id, "active_line",
-                                           control_type_status, "fake"));
+  CHECK(controls_frontend_set_string(slot, id, "active_line",
+                                     control_type_status,
+                                     "fake") == controls_err_read_only);
 }
 
 TEST_CASE("Joystick Slot 0 controls validate int_range bounds and action") {
@@ -184,21 +192,25 @@ TEST_CASE("Joystick Slot 0 controls validate int_range bounds and action") {
   CHECK(p0_info.int_max == 255);
   CHECK((p0_info.flags & control_flag_live) != 0U);
 
-  CHECK(controls_frontend_set_int(slot, id, "paddle0", 200));
+  CHECK(controls_frontend_set_int(slot, id, "paddle0", 200) ==
+        controls_err_none);
   PeripheralControlValue val{};
   REQUIRE(controls_frontend_get_value(slot, id, static_cast<uint32_t>(p0_idx),
                                       &val));
   CHECK(val.int_value == 200);
 
   // Out-of-range int rejected without mutating state.
-  CHECK_FALSE(controls_frontend_set_int(slot, id, "paddle0", -1));
-  CHECK_FALSE(controls_frontend_set_int(slot, id, "paddle0", 256));
+  CHECK(controls_frontend_set_int(slot, id, "paddle0", -1) ==
+        controls_err_out_of_range);
+  CHECK(controls_frontend_set_int(slot, id, "paddle0", 256) ==
+        controls_err_out_of_range);
   REQUIRE(controls_frontend_get_value(slot, id, static_cast<uint32_t>(p0_idx),
                                       &val));
   CHECK(val.int_value == 200);
 
   // Action trigger centers all paddles back to 127.
-  CHECK(controls_frontend_trigger_action(slot, id, "center_all"));
+  CHECK(controls_frontend_trigger_action(slot, id, "center_all") ==
+        controls_err_none);
   REQUIRE(controls_frontend_get_value(slot, id, static_cast<uint32_t>(p0_idx),
                                       &val));
   CHECK(val.int_value == 127);
@@ -216,8 +228,9 @@ TEST_CASE("Printer and ClockCard expose read-only status and latch action") {
   REQUIRE(st_idx >= 0);
   CHECK(st_info.type == control_type_status);
   CHECK((st_info.flags & control_flag_read_only) != 0U);
-  CHECK_FALSE(controls_frontend_set_string(
-      printer_slot, "linapple.printer", "status", control_type_status, "Busy"));
+  CHECK(controls_frontend_set_string(printer_slot, "linapple.printer", "status",
+                                     control_type_status,
+                                     "Busy") == controls_err_read_only);
 
   // ClockCard latch action updates latched_time from fixed host time source.
   const int clock_slot = linapple_peripheral_slot_of("linapple.clock");
@@ -243,7 +256,7 @@ TEST_CASE("Printer and ClockCard expose read-only status and latch action") {
   REQUIRE(linapple_time_set_source(&fixed) == linapple_ok);
 
   CHECK(controls_frontend_trigger_action(clock_slot, "linapple.clock",
-                                         "latch_now"));
+                                         "latch_now") == controls_err_none);
   PeripheralControlInfo time_info{};
   const int time_idx = find_control_index(clock_slot, "linapple.clock",
                                           "latched_time", &time_info);

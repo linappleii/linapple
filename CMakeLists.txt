@@ -1172,6 +1172,7 @@ fi
 
     if(ENABLE_PERIPHERAL_DISK AND ENABLE_PERIPHERAL_HARDDISK)
         add_linapple_test(storage-interface "tests/test_storage_interface.cpp")
+        set_tests_properties(test-storage-interface PROPERTIES TIMEOUT 60)
     endif()
 
     if(ENABLE_PERIPHERAL_SUPER_SERIAL AND ENABLE_PERIPHERAL_JOYSTICK AND ENABLE_PERIPHERAL_PRINTER AND ENABLE_PERIPHERAL_CLOCK)

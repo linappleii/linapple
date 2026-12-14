@@ -11,51 +11,37 @@
 #include "apple2/peripherals/Peripheral_Controls.h"
 #include "apple2/peripherals/Peripheral_Types.h"
 #include "core/LinAppleCore.h"
+#include "core/LinAppleCore_Peripheral.h"
+#include "core/LinAppleCore_Types.h"
 
 namespace {
 
-auto make_set_cmd(const char* key, ControlType type)
-    -> PeripheralControlSetCmd {
+// A truncated key could name another control, so one that does not fit is
+// refused instead of sent.
+auto run_set_cmd(int slot, const char* peripheral_id, const char* key,
+                 ControlType type, int32_t int_value, const char* text_value)
+    -> ControlsError {
   PeripheralControlSetCmd cmd{};
-  if (key != nullptr) {
-    std::snprintf(cmd.key, sizeof(cmd.key), "%s", key);
+  if (key == nullptr || std::strlen(key) >= sizeof(cmd.key) ||
+      std::strlen(text_value) >= sizeof(cmd.text_value)) {
+    return controls_err_invalid_argument;
   }
+  std::snprintf(cmd.key, sizeof(cmd.key), "%s", key);
+  std::snprintf(cmd.text_value, sizeof(cmd.text_value), "%s", text_value);
   cmd.type = static_cast<uint32_t>(type);
-  return cmd;
-}
-
-auto find_control_schema(int slot, const char* peripheral_id, const char* key,
-                         PeripheralControlInfo* out) -> bool {
-  if (peripheral_id == nullptr || key == nullptr || out == nullptr) {
-    return false;
+  cmd.int_value = int_value;
+  int32_t result = 0;
+  if (linapple_peripheral_command_sync(slot, peripheral_id,
+                                       PERIPHERAL_CMD_CONTROL_SET, &cmd,
+                                       sizeof(cmd), &result) != linapple_ok) {
+    return controls_err_invalid_argument;
   }
-  uint32_t count = 0;
-  size_t sz = sizeof(count);
-  if (peripheral_query_by_id(slot, peripheral_id,
-                             PERIPHERAL_QUERY_CONTROLS_COUNT, &count,
-                             &sz) != peripheral_ok ||
-      sz != sizeof(count)) {
-    return false;
+  // A card without controls answers with a negative PeripheralStatus, which
+  // is no ControlsError.
+  if (result < controls_err_none || result > controls_err_invalid_argument) {
+    return controls_err_unknown_key;
   }
-  for (uint32_t i = 0; i < count; ++i) {
-    PeripheralControlInfo info{};
-    if (controls_frontend_get_info(slot, peripheral_id, i, &info) &&
-        std::strcmp(info.key, key) == 0) {
-      *out = info;
-      return true;
-    }
-  }
-  return false;
-}
-
-auto dispatch_set_cmd(int slot, const char* peripheral_id,
-                      const PeripheralControlSetCmd& cmd) -> bool {
-  if (peripheral_command_by_id(slot, peripheral_id, PERIPHERAL_CMD_CONTROL_SET,
-                               &cmd, sizeof(cmd)) != peripheral_ok) {
-    return false;
-  }
-  linapple_peripheral_flush_commands();
-  return true;
+  return static_cast<ControlsError>(result);
 }
 
 }  // namespace
@@ -118,72 +104,35 @@ auto controls_frontend_get_value(int slot, const char* peripheral_id,
 }
 
 auto controls_frontend_set_bool(int slot, const char* peripheral_id,
-                                const char* key, bool value) -> bool {
-  PeripheralControlInfo info{};
-  if (!find_control_schema(slot, peripheral_id, key, &info) ||
-      info.type != control_type_bool ||
-      (info.flags & control_flag_read_only) != 0U) {
-    return false;
-  }
-  PeripheralControlSetCmd cmd = make_set_cmd(key, control_type_bool);
-  cmd.int_value = value ? 1 : 0;
-  return dispatch_set_cmd(slot, peripheral_id, cmd);
+                                const char* key, bool value) -> ControlsError {
+  return run_set_cmd(slot, peripheral_id, key, control_type_bool, value ? 1 : 0,
+                     "");
 }
 
 auto controls_frontend_set_int(int slot, const char* peripheral_id,
-                               const char* key, int32_t value) -> bool {
-  PeripheralControlInfo info{};
-  if (!find_control_schema(slot, peripheral_id, key, &info) ||
-      info.type != control_type_int_range ||
-      (info.flags & control_flag_read_only) != 0U || value < info.int_min ||
-      value > info.int_max) {
-    return false;
-  }
-  PeripheralControlSetCmd cmd = make_set_cmd(key, control_type_int_range);
-  cmd.int_value = value;
-  return dispatch_set_cmd(slot, peripheral_id, cmd);
+                               const char* key, int32_t value)
+    -> ControlsError {
+  return run_set_cmd(slot, peripheral_id, key, control_type_int_range, value,
+                     "");
 }
 
 auto controls_frontend_set_enum(int slot, const char* peripheral_id,
-                                const char* key, int32_t choice_index) -> bool {
-  PeripheralControlInfo info{};
-  if (!find_control_schema(slot, peripheral_id, key, &info) ||
-      info.type != control_type_enum ||
-      (info.flags & control_flag_read_only) != 0U || choice_index < 0 ||
-      static_cast<uint32_t>(choice_index) >= info.choice_count) {
-    return false;
-  }
-  PeripheralControlSetCmd cmd = make_set_cmd(key, control_type_enum);
-  cmd.int_value = choice_index;
-  return dispatch_set_cmd(slot, peripheral_id, cmd);
+                                const char* key, int32_t choice_index)
+    -> ControlsError {
+  return run_set_cmd(slot, peripheral_id, key, control_type_enum, choice_index,
+                     "");
 }
 
 auto controls_frontend_set_string(int slot, const char* peripheral_id,
                                   const char* key, ControlType type,
-                                  const char* value) -> bool {
-  if (value == nullptr || type != control_type_string ||
-      std::strlen(value) >= sizeof(PeripheralControlSetCmd::text_value)) {
-    return false;
+                                  const char* value) -> ControlsError {
+  if (value == nullptr) {
+    return controls_err_invalid_argument;
   }
-  PeripheralControlInfo info{};
-  if (!find_control_schema(slot, peripheral_id, key, &info) ||
-      info.type != static_cast<uint32_t>(type) ||
-      (info.flags & control_flag_read_only) != 0U) {
-    return false;
-  }
-  PeripheralControlSetCmd cmd = make_set_cmd(key, type);
-  std::snprintf(cmd.text_value, sizeof(cmd.text_value), "%s", value);
-  return dispatch_set_cmd(slot, peripheral_id, cmd);
+  return run_set_cmd(slot, peripheral_id, key, type, 0, value);
 }
 
 auto controls_frontend_trigger_action(int slot, const char* peripheral_id,
-                                      const char* key) -> bool {
-  PeripheralControlInfo info{};
-  if (!find_control_schema(slot, peripheral_id, key, &info) ||
-      info.type != control_type_action ||
-      (info.flags & control_flag_read_only) != 0U) {
-    return false;
-  }
-  const PeripheralControlSetCmd cmd = make_set_cmd(key, control_type_action);
-  return dispatch_set_cmd(slot, peripheral_id, cmd);
+                                      const char* key) -> ControlsError {
+  return run_set_cmd(slot, peripheral_id, key, control_type_action, 0, "");
 }

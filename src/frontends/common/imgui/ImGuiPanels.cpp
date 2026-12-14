@@ -1026,6 +1026,7 @@ auto imgui_draw_settings_panel(bool* open) -> void {
             continue;
           }
           const bool read_only = (info.flags & control_flag_read_only) != 0U;
+          ControlsError set_result = controls_err_none;
           ImGui::PushID(static_cast<int>(idx));
           if (info.type == control_type_bool) {
             bool checked = val.int_value != 0;
@@ -1033,7 +1034,7 @@ auto imgui_draw_settings_panel(bool* open) -> void {
               ImGui::BeginDisabled();
             }
             if (ImGui::Checkbox(info.label, &checked)) {
-              (void)controls_frontend_set_bool(
+              set_result = controls_frontend_set_bool(
                   dev.slot, dev.peripheral_id.c_str(), info.key, checked);
             }
             if (read_only) {
@@ -1046,7 +1047,7 @@ auto imgui_draw_settings_panel(bool* open) -> void {
             }
             if (ImGui::SliderInt(info.label, &current, info.int_min,
                                  info.int_max)) {
-              (void)controls_frontend_set_int(
+              set_result = controls_frontend_set_int(
                   dev.slot, dev.peripheral_id.c_str(), info.key, current);
             }
             if (read_only) {
@@ -1065,7 +1066,7 @@ auto imgui_draw_settings_panel(bool* open) -> void {
               for (uint32_t c = 0; c < info.choice_count; ++c) {
                 const bool selected = (static_cast<uint32_t>(current) == c);
                 if (ImGui::Selectable(info.choices[c], selected)) {
-                  (void)controls_frontend_set_enum(
+                  set_result = controls_frontend_set_enum(
                       dev.slot, dev.peripheral_id.c_str(), info.key,
                       static_cast<int32_t>(c));
                 }
@@ -1087,7 +1088,7 @@ auto imgui_draw_settings_panel(bool* open) -> void {
             }
             if (ImGui::InputText(info.label, text_buf.data(), text_buf.size(),
                                  ImGuiInputTextFlags_EnterReturnsTrue)) {
-              (void)controls_frontend_set_string(
+              set_result = controls_frontend_set_string(
                   dev.slot, dev.peripheral_id.c_str(), info.key,
                   static_cast<ControlType>(info.type), text_buf.data());
             }
@@ -1099,7 +1100,7 @@ auto imgui_draw_settings_panel(bool* open) -> void {
               ImGui::BeginDisabled();
             }
             if (ImGui::Button(info.label)) {
-              (void)controls_frontend_trigger_action(
+              set_result = controls_frontend_trigger_action(
                   dev.slot, dev.peripheral_id.c_str(), info.key);
             }
             if (read_only) {
@@ -1107,6 +1108,12 @@ auto imgui_draw_settings_panel(bool* open) -> void {
             }
           } else if (info.type == control_type_status) {
             ImGui::Text("%s: %s", info.label, val.text_value);
+          }
+          if (set_result != controls_err_none) {
+            std::array<char, 256> msg{};
+            std::snprintf(msg.data(), msg.size(), "%s: %s", info.label,
+                          controls_error_message(set_result));
+            imgui_app_notify(msg.data());
           }
 
           if (info.description[0] != '\0' && ImGui::IsItemHovered()) {

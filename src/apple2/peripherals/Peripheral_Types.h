@@ -14,6 +14,9 @@ typedef enum {
   peripheral_error = -1,
   peripheral_incompatible = -2,
   peripheral_busy = -3,
+  /* Gives the enum the range of int32_t, so a command() answering a generic
+     interface command can return that interface's error enum through it. */
+  peripheral_status_int32_max = 0x7fffffff,
 } PeripheralStatus;
 
 typedef enum {

@@ -280,16 +280,33 @@ auto printer_fill_control_info(uint32_t index, PeripheralControlInfo* out)
   return false;
 }
 
+auto printer_handle_control_set(const void* payload, size_t payload_size)
+    -> ControlsError {
+  if (payload == nullptr || payload_size != sizeof(PeripheralControlSetCmd)) {
+    return controls_err_invalid_argument;
+  }
+  PeripheralControlSetCmd cmd{};
+  std::memcpy(&cmd, payload, sizeof(cmd));
+  cmd.key[sizeof(cmd.key) - 1] = '\0';
+  for (uint32_t i = 0; i < printer_control_count; ++i) {
+    PeripheralControlInfo info{};
+    if (printer_fill_control_info(i, &info) &&
+        std::strcmp(info.key, cmd.key) == 0) {
+      return controls_err_read_only;
+    }
+  }
+  return controls_err_unknown_key;
+}
+
 auto printer_abi_command(void* instance, uint32_t command_id,
                          const void* payload, size_t payload_size)
     -> PeripheralStatus {
-  (void)payload;
-  (void)payload_size;
   if (instance == nullptr) {
     return peripheral_error;
   }
   if (command_id == PERIPHERAL_CMD_CONTROL_SET) {
-    return peripheral_error;
+    return static_cast<PeripheralStatus>(
+        printer_handle_control_set(payload, payload_size));
   }
   return peripheral_incompatible;
 }

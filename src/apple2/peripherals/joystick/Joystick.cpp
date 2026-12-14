@@ -220,9 +220,9 @@ auto joystick_fill_control_info(uint32_t index, PeripheralControlInfo* out)
 }
 
 auto joystick_handle_control_set(GamePort* port, const void* payload,
-                                 size_t payload_size) -> PeripheralStatus {
+                                 size_t payload_size) -> ControlsError {
   if (payload == nullptr || payload_size != sizeof(PeripheralControlSetCmd)) {
-    return peripheral_error;
+    return controls_err_invalid_argument;
   }
   PeripheralControlSetCmd cmd{};
   std::memcpy(&cmd, payload, sizeof(cmd));
@@ -230,27 +230,29 @@ auto joystick_handle_control_set(GamePort* port, const void* payload,
 
   if (std::strcmp(cmd.key, "center_all") == 0) {
     if (cmd.type != control_type_action) {
-      return peripheral_error;
+      return controls_err_type_mismatch;
     }
     for (size_t i = 0; i < paddle_count; ++i) {
       joystick_set_paddle_pos(port, i, centre_position);
     }
-    return peripheral_ok;
+    return controls_err_none;
   }
 
   for (size_t i = 0; i < paddle_count; ++i) {
     char expected_key[16]{};
     std::snprintf(expected_key, sizeof(expected_key), "paddle%zu", i);
     if (std::strcmp(cmd.key, expected_key) == 0) {
-      if (cmd.type != control_type_int_range ||
-          cmd.int_value < paddle_pos_min || cmd.int_value > paddle_pos_max) {
-        return peripheral_error;
+      if (cmd.type != control_type_int_range) {
+        return controls_err_type_mismatch;
+      }
+      if (cmd.int_value < paddle_pos_min || cmd.int_value > paddle_pos_max) {
+        return controls_err_out_of_range;
       }
       joystick_set_paddle_pos(port, i, static_cast<uint8_t>(cmd.int_value));
-      return peripheral_ok;
+      return controls_err_none;
     }
   }
-  return peripheral_error;
+  return controls_err_unknown_key;
 }
 
 auto joystick_abi_command(void* instance, uint32_t command_id,
@@ -261,7 +263,8 @@ auto joystick_abi_command(void* instance, uint32_t command_id,
   }
   auto* port = static_cast<GamePort*>(instance);
   if (command_id == PERIPHERAL_CMD_CONTROL_SET) {
-    return joystick_handle_control_set(port, payload, payload_size);
+    return static_cast<PeripheralStatus>(
+        joystick_handle_control_set(port, payload, payload_size));
   }
   if (!peripheral_cmd_is_mine(command_id, PERIPHERAL_SUBSYSTEM_JOYSTICK)) {
     return peripheral_incompatible;

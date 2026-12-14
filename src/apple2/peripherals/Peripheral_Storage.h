@@ -32,7 +32,8 @@ enum {
   PERIPHERAL_QUERY_STORAGE_FORMAT_INFO = 0x00000023,
 };
 
-/* Generic command IDs in PERIPHERAL_SUBSYSTEM_GENERIC (0x00000000). */
+/* Generic command IDs in PERIPHERAL_SUBSYSTEM_GENERIC (0x00000000). For these
+   IDs a card's command() returns a StorageError, not a PeripheralStatus. */
 enum {
   PERIPHERAL_CMD_STORAGE_MOUNT = 0x00000020,
   PERIPHERAL_CMD_STORAGE_EJECT = 0x00000021,
