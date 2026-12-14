@@ -520,16 +520,31 @@ auto keyboard_abi_load_state(void* instance, const void* buffer, size_t size)
   return peripheral_ok;
 }
 
-// The keyboard has no queries: its state is read through $C000 and $C010.
 auto keyboard_abi_query(void* instance, uint32_t cmd_id, void* out,
                         size_t* out_size) -> PeripheralStatus {
-  (void)instance;
-  (void)cmd_id;
-  (void)out;
-  if (out_size == nullptr) {
+  if (instance == nullptr || out_size == nullptr) {
     return peripheral_error;
   }
-  return peripheral_incompatible;
+  if (!peripheral_cmd_is_mine(cmd_id, PERIPHERAL_SUBSYSTEM_KEYBOARD)) {
+    return peripheral_incompatible;
+  }
+
+  if (cmd_id != keyboard_query_any_key_down) {
+    return peripheral_incompatible;
+  }
+
+  if (out == nullptr) {
+    *out_size = sizeof(uint8_t);
+    return peripheral_ok;
+  }
+  if (*out_size < sizeof(uint8_t)) {
+    *out_size = sizeof(uint8_t);
+    return peripheral_error;
+  }
+  const auto* kp = static_cast<const KeyboardPeripheral*>(instance);
+  *static_cast<uint8_t*>(out) = any_key_down(kp) ? 1 : 0;
+  *out_size = sizeof(uint8_t);
+  return peripheral_ok;
 }
 
 Peripheral keyboard_peripheral = {

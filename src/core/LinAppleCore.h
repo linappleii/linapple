@@ -82,8 +82,8 @@ bool linapple_get_turbo(void);
 void linapple_set_turbo(bool turbo);
 
 /* Whether a spinning drive runs the machine at full speed; returns the
-   previous setting. A key held across a full-speed batch is held for a hundred
-   frames, which a //e repeats. */
+   previous setting. Disk turbo pauses while any matrix key is held so
+   full-speed bursts cannot trip //e auto-repeat. */
 bool linapple_set_disk_turbo(bool enabled);
 bool linapple_toggle_turbo(void);
 bool linapple_is_full_speed(void);
