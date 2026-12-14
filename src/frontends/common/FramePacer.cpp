@@ -39,8 +39,9 @@ FramePacer::FramePacer(FrameClockNowFn now, FrameClockSleepUntilFn sleep_until)
                                           : steady_sleep_until_ns) {}
 
 auto FramePacer::frame_period_ns() -> int64_t {
-  const double cycles = static_cast<double>(system_state.clks_per_frame);
-  const double clock_hz = current_clk_6502;
+  const double cycles =
+      static_cast<double>(linapple_video_get_cycles_per_frame());
+  const double clock_hz = linapple_get_clock_hz();
   if (!(cycles > 0.0) || !(clock_hz > 0.0)) {
     return fallback_period_ns;
   }

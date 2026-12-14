@@ -74,8 +74,8 @@ struct PanelCaches {
   std::string slots_dir;
   std::array<CachedSaveSlot, quick_slot_count> slots{};
   bool settings_was_open{false};
-  Apple2Type last_synced_model{A2TYPE_APPLE2EENHANCED};
-  Apple2Type pending_model{A2TYPE_APPLE2EENHANCED};
+  LinappleMachineType last_synced_model{linapple_machine_apple2e_enhanced};
+  LinappleMachineType pending_model{linapple_machine_apple2e_enhanced};
 };
 
 PanelCaches panel_caches{};
@@ -122,18 +122,18 @@ constexpr std::array<const char*, 4> quicksave_mode_names = {
 };
 
 struct LanguageOption {
-  Apple2Language lang;
+  LinappleLanguage lang;
   const char* label;
 };
 
 constexpr std::array<LanguageOption, 6> language_options = {
     {
-        {A2LANG_US, "US (Standard)"},
-        {A2LANG_UK, "UK (British)"},
-        {A2LANG_FR, "French"},
-        {A2LANG_DE, "German"},
-        {A2LANG_JP_ROMAN, "Japanese (Roman)"},
-        {A2LANG_JP_KANA, "Japanese (Katakana)"},
+        {linapple_lang_us, "US (Standard)"},
+        {linapple_lang_uk, "UK (British)"},
+        {linapple_lang_fr, "French"},
+        {linapple_lang_de, "German"},
+        {linapple_lang_jp_roman, "Japanese (Roman)"},
+        {linapple_lang_jp_kana, "Japanese (Katakana)"},
     },
 };
 
@@ -343,8 +343,7 @@ auto imgui_panels_invalidate_caches() -> void {
   panel_caches.formats_loaded = false;
   panel_caches.slots_loaded = false;
   panel_caches.settings_was_open = false;
-  panel_caches.last_synced_model =
-      static_cast<Apple2Type>(linapple_get_machine_type());
+  panel_caches.last_synced_model = linapple_get_machine_type();
   panel_caches.pending_model = panel_caches.last_synced_model;
 }
 
@@ -566,8 +565,7 @@ auto imgui_draw_settings_panel(bool* open) -> void {
     return;
   }
 
-  const Apple2Type active_model =
-      static_cast<Apple2Type>(linapple_get_machine_type());
+  const LinappleMachineType active_model = linapple_get_machine_type();
   if (!panel_caches.settings_was_open ||
       active_model != panel_caches.last_synced_model) {
     panel_caches.pending_model = active_model;
@@ -642,9 +640,9 @@ auto imgui_draw_settings_panel(bool* open) -> void {
         linapple_set_turbo(turbo);
       }
 
-      if (current_language != A2LANG_US &&
-          (active_model == A2TYPE_APPLE2E ||
-           active_model == A2TYPE_APPLE2EENHANCED)) {
+      if (linapple_get_keyboard_language() != linapple_lang_us &&
+          (active_model == linapple_machine_apple2e ||
+           active_model == linapple_machine_apple2e_enhanced)) {
         bool local_charset = linapple_get_rocker_switch();
         if (ImGui::Checkbox("Local Character Set (Rocker Switch)",
                             &local_charset)) {
@@ -655,8 +653,11 @@ auto imgui_draw_settings_panel(bool* open) -> void {
       ImGui::Spacing();
       ImGui::Separator();
       const double mhz = linapple_get_clock_hz() / hz_per_mhz;
-      ImGui::TextDisabled("Active Clock: %.3f MHz  |  Standard: %s", mhz,
-                          system_state.video_scanner_ntsc ? "NTSC" : "PAL");
+      ImGui::TextDisabled(
+          "Active Clock: %.3f MHz  |  Standard: %s", mhz,
+          (linapple_video_get_standard() == linapple_video_standard_ntsc)
+              ? "NTSC"
+              : "PAL");
 
       ImGui::EndTabItem();
     }
@@ -676,7 +677,7 @@ auto imgui_draw_settings_panel(bool* open) -> void {
           const bool selected = (cur_mode == m);
           if (ImGui::Selectable(settings_video_modes.at(m), selected)) {
             linapple_video_set_mode(static_cast<int32_t>(m));
-            if (system_state.mode != app_mode_logo) {
+            if (linapple_get_mode() != app_mode_logo) {
               linapple_video_redraw();
             }
           }
@@ -944,8 +945,7 @@ auto imgui_draw_settings_panel(bool* open) -> void {
             cfg_sec_configuration, cfg_mouse_in_slot4, mouse_slot4 ? 1 : 0);
       }
 
-      const Apple2Language cur_lang =
-          static_cast<Apple2Language>(linapple_get_keyboard_language());
+      const LinappleLanguage cur_lang = linapple_get_keyboard_language();
       const char* lang_label = "US (Standard)";
       for (const LanguageOption& opt : language_options) {
         if (opt.lang == cur_lang) {

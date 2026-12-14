@@ -857,10 +857,9 @@ auto super_serial_frontend_configure(
   if (primary_serial_slot != 0) {
     select_device(settings);
   }
-  // The queue drains only in think, and the first frame must already see the
-  // switches.
+  // The first frame must already see the switches.
   if (sent) {
-    peripheral_manager_think(0);
+    linapple_peripheral_flush_commands();
   }
 }
 

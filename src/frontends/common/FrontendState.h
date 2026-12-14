@@ -6,6 +6,7 @@
 #include <cstdint>
 
 #include "core/LinAppleCore.h"
+#include "core/Registry.h"
 
 constexpr size_t ftp_user_pass_max_len = 512;
 

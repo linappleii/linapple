@@ -21,6 +21,7 @@
 #include "apple2/SnapshotTypes.h"
 #include "apple2/peripherals/Peripheral_Audio.h"
 #include "apple2/peripherals/Peripheral_Internal.h"
+#include "core/CoreState.h"
 #include "core/DomainPrimitives.h"
 #include "core/LinAppleCore.h"
 #include "core/Log.h"
@@ -1402,8 +1403,12 @@ auto linapple_peripheral_poll_activity(int slot) -> bool {
   return peripheral_activity_poll(slot);
 }
 
+auto linapple_peripheral_reset_all() -> void { peripheral_manager_reset(); }
+
+// A card may act on a command only in its think, so a zero-cycle think is
+// what makes the command's effect visible.
 auto linapple_peripheral_flush_commands() -> void {
-  peripheral_drain_command_queue();
+  peripheral_manager_think(0);
 }
 
 auto linapple_peripheral_command_sync(int slot, const char* peripheral_id,

@@ -23,6 +23,7 @@
 #include "apple2/peripherals/Peripheral_Subsystems.h"
 #include "apple2/peripherals/Peripheral_Types.h"
 #include "apple2/peripherals/keyboard/KeyboardCommands.h"
+#include "core/CoreState.h"
 #include "core/LinAppleCore.h"
 #include "core/Util_Crc32.h"
 #include "doctest.h"

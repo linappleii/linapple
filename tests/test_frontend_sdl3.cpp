@@ -34,6 +34,7 @@
 #include "apple2/peripherals/Peripheral_Types.h"
 #include "apple2/peripherals/harddisk/HarddiskCommands.h"
 #include "core/Asset.h"
+#include "core/CoreState.h"
 #include "core/LinAppleCore.h"
 #include "core/Registry.h"
 #include "doctest.h"

@@ -814,7 +814,7 @@ auto tui_video_render_frame(const uint32_t* pixels, int width, int height,
   LinappleTextScreen text_screen{};
   linapple_video_read_text_screen(&text_screen);
 
-  bool is_debug_mode = (system_state.mode == app_mode_debug);
+  bool is_debug_mode = (linapple_get_mode() == app_mode_debug);
   bool is_text_mode = !is_debug_mode && (text_screen.is_text != 0);
   bool is_mixed_mode = !is_debug_mode && (text_screen.is_mixed != 0);
   bool is_80col = (text_screen.is_80col != 0);

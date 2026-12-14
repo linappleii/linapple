@@ -277,7 +277,7 @@ AudioChannelTapCallback channel_tap_cb = nullptr;
 auto source_rate_hz(const PeripheralAudioInfo& info) -> double {
   if (info.time_base == peripheral_audio_cpu_clocked) {
     const uint32_t divisor = (info.cycle_divisor == 0) ? 1 : info.cycle_divisor;
-    return current_clk_6502 / static_cast<double>(divisor);
+    return linapple_get_clock_hz() / static_cast<double>(divisor);
   }
   return static_cast<double>(info.sample_rate);
 }

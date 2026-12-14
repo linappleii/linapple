@@ -23,6 +23,7 @@
 #include "apple2/Apple2Types.h"
 #include "apple2/CPU.h"
 #include "apple2/Memory.h"
+#include "core/CoreState.h"
 #include "core/LinAppleCore.h"
 
 constexpr bool debug_assembler = false;

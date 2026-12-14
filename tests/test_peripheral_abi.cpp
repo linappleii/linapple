@@ -8,6 +8,7 @@
 #include "apple2/Memory.h"
 #include "apple2/peripherals/Peripheral.h"
 #include "apple2/peripherals/Peripheral_Types.h"
+#include "core/CoreState.h"
 #include "core/LinAppleCore.h"
 #include "core/Log.h"
 #include "doctest.h"

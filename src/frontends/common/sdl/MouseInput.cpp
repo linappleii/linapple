@@ -22,8 +22,8 @@ auto set_captured(bool captured) -> void {
 }
 
 auto machine_is_live() -> bool {
-  return system_state.mode == app_mode_running ||
-         system_state.mode == app_mode_stepping;
+  return linapple_get_mode() == app_mode_running ||
+         linapple_get_mode() == app_mode_stepping;
 }
 
 }  // namespace
@@ -46,7 +46,7 @@ auto mouse_input_button_down(MouseHostButton button, bool release_modifier,
   if (button != MouseHostButton::left || toolbar_key_held) {
     return false;
   }
-  if (system_state.mode == app_mode_debug) {
+  if (linapple_get_mode() == app_mode_debug) {
     return true;
   }
   if (!mouse_captured) {

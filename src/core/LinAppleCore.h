@@ -18,36 +18,7 @@
 #include "core/LinAppleCore_Video.h"      /* IWYU pragma: export */
 
 #ifdef __cplusplus
-#include <array>
-
-#include "apple2/Apple2Types.h" /* IWYU pragma: export */
-
-constexpr size_t path_max_len = 260;
-constexpr uint32_t default_cycles_per_frame = 17030;
-
-struct SystemState {
-  AppMode mode = app_mode_logo;
-  uint32_t speed = emulation_speed_normal;
-  std::array<char, path_max_len> program_dir{};
-  bool video_scanner_ntsc = true;
-  uint32_t clks_per_frame = default_cycles_per_frame;
-  bool disable_debugger = false;
-};
-
-extern SystemState system_state;
-
-constexpr const char* title_apple_2e_enhanced = "Enhanced Apple //e Emulator";
-#endif
-
-#ifdef __cplusplus
 extern "C" {
-#endif
-
-#ifdef __cplusplus
-extern const char* app_title;
-extern uint32_t emul_msec;
-extern bool full_speed;
-extern double current_clk_6502;
 #endif
 
 int linapple_abi_version(void);
@@ -125,20 +96,6 @@ LinappleStatus linapple_set_machine_type(int32_t type);
 LinappleLanguage linapple_get_keyboard_language(void);
 /* Takes a LinappleLanguage value. */
 LinappleStatus linapple_set_keyboard_language(int32_t lang);
-
-#ifdef __cplusplus
-void peripheral_manager_init(void);
-void peripheral_manager_reset(void);
-void peripheral_manager_shutdown(void);
-void peripheral_manager_think(uint32_t cycles);
-
-/* UINT64_MAX when no card asked to be woken; the pass wakes each due card
-   once, in slot order, at every slice boundary. */
-uint64_t peripheral_next_event_cycle(void);
-void peripheral_service_events(uint64_t now);
-void peripheral_manager_on_vblank(bool vblank);
-bool peripheral_is_any_active(void);
-#endif
 
 /* NOLINTBEGIN(readability-redundant-declaration) */
 /* Justification: Re-exported via Core Bridge for frontends without Peripheral.h

@@ -186,8 +186,8 @@ auto host_is_fullscreen() -> bool { return frontend_state.fullscreen; }
 auto host_toggle_debugger() -> void { process_button_click(btn_debug, 0); }
 
 auto host_is_debugger_active() -> bool {
-  return system_state.mode == app_mode_debug ||
-         system_state.mode == app_mode_stepping;
+  return linapple_get_mode() == app_mode_debug ||
+         linapple_get_mode() == app_mode_stepping;
 }
 
 auto host_boot_or_reset() -> void {
@@ -411,7 +411,7 @@ auto sdl3_gui_sync_cursor(bool mouse_captured, bool is_fullscreen) -> void {
   } else {
     io.ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
     if (mouse_captured ||
-        (is_fullscreen && system_state.mode != app_mode_debug)) {
+        (is_fullscreen && linapple_get_mode() != app_mode_debug)) {
       SDL_HideCursor();
     }
   }

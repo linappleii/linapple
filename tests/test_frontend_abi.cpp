@@ -1100,6 +1100,41 @@ TEST_CASE("S2: set_mode refuses the debugger's modes") {
   CHECK(frontend_abi_c_get_mode() == app_mode_running);
 }
 
+// S2: the 6502 clock and the frame length belong to the video standard, so
+// choosing one sets the others.
+TEST_CASE("S2: the clock rate follows the video standard") {
+  const FrontendAbiStateGuard guard;
+
+  CHECK(frontend_abi_c_video_set_standard(linapple_video_standard_pal) ==
+        linapple_ok);
+  CHECK(frontend_abi_c_get_clock_hz() == 1015625.0);
+  CHECK(frontend_abi_c_video_get_cycles_per_frame() == 20280);
+
+  CHECK(frontend_abi_c_video_set_standard(linapple_video_standard_ntsc) ==
+        linapple_ok);
+  CHECK(frontend_abi_c_get_clock_hz() == 1020484.4497607657);
+  CHECK(frontend_abi_c_video_get_cycles_per_frame() == 17030);
+}
+
+TEST_CASE("S2: full speed reports turbo once a frame has run") {
+  const FrontendAbiStateGuard guard;
+  const TestFixtures::ScopedTestConfig cfg(
+      TestFixtures::ScopedTestConfig::enhanced_2e_only());
+  const TestFixtures::ScopedCore core(cfg);
+  REQUIRE(frontend_abi_c_set_mode(app_mode_running) == linapple_ok);
+  const bool saved_disk_turbo = frontend_abi_c_set_disk_turbo(false);
+
+  frontend_abi_c_set_turbo(true);
+  frontend_abi_c_run_frame(17030);
+  CHECK(frontend_abi_c_is_full_speed());
+
+  frontend_abi_c_set_turbo(false);
+  frontend_abi_c_run_frame(17030);
+  CHECK_FALSE(frontend_abi_c_is_full_speed());
+
+  frontend_abi_c_set_disk_turbo(saved_disk_turbo);
+}
+
 TEST_CASE("Frontend C99 ABI video controls, frame acquire, and text screen") {
   const FrontendAbiStateGuard guard;
   const TestFixtures::ScopedTestConfig cfg(

@@ -37,8 +37,6 @@ static bool initialized = false;
 
 constexpr float min_screen_factor = 0.25F;
 constexpr float max_screen_factor = 8.0F;
-constexpr uint32_t clks_per_frame_pal = 20280;
-constexpr uint32_t clks_per_frame_ntsc = 17030;
 constexpr const char* harddisk_card_id = "linapple.harddisk";
 
 // The drive index of the first hard disk image the command line named, or -1.
@@ -258,7 +256,7 @@ auto app_controller_initialize(AppConfig* config) -> int {
 
   app_env_resolve_paths(config);
 
-  current_apple2_type = config->apple2_type;
+  linapple_set_machine_type(config->apple2_type);
 
   if (!load_custom_rom(config->rom_path.data())) {
     return -1;
@@ -286,13 +284,9 @@ auto app_controller_initialize(AppConfig* config) -> int {
   if (config->is_pal) {
     linapple_video_set_mode(linapple_video_color_tvemu);
     linapple_video_set_standard(linapple_video_standard_pal);
-    system_state.clks_per_frame = clks_per_frame_pal;
-    current_clk_6502 = clock_6502_pal;
   } else {
     linapple_video_set_mode(linapple_video_color_standard);
     linapple_video_set_standard(linapple_video_standard_ntsc);
-    system_state.clks_per_frame = clks_per_frame_ntsc;
-    current_clk_6502 = clock_6502_ntsc;
   }
 
   const int config_speed = Configuration::instance().get_int(
@@ -300,7 +294,7 @@ auto app_controller_initialize(AppConfig* config) -> int {
       static_cast<int>(emulation_speed_normal));
   if (config_speed >= 0 &&
       static_cast<uint32_t>(config_speed) <= emulation_speed_max) {
-    system_state.speed = static_cast<uint32_t>(config_speed);
+    linapple_set_speed(static_cast<uint32_t>(config_speed));
   }
 
   if (config->snapshot_path.at(0) != '\0') {
@@ -351,10 +345,10 @@ auto app_controller_initialize(AppConfig* config) -> int {
     keyboard_set_caps_mode(config->caps_lock_mode);
   }
 
-  system_state.mode = app_mode_running;
+  linapple_set_mode(app_mode_running);
   frontend_state.restart = false;
   frontend_state.fullscreen = config->is_fullscreen;
-  system_state.disable_debugger = config->disable_debugger;
+  linapple_debug_set_enabled(!config->disable_debugger);
 
   harddisk_frontend_initialize();
 
@@ -527,7 +521,7 @@ auto app_controller_load_initial_media(const AppConfig* config) -> void {
   // Not linapple_reset_hard: that clears the RAM a --load program sits in.
   if (config->is_boot) {
     linapple_reset_soft();
-    peripheral_manager_reset();
+    linapple_peripheral_reset_all();
     linapple_video_redraw();
   }
 }

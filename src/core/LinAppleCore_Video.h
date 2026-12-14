@@ -62,8 +62,13 @@ LinappleStatus linapple_video_set_mode(int32_t mode);
 LinappleVideoMode linapple_video_cycle_mode(void);
 
 LinappleVideoStandard linapple_video_get_standard(void);
-/* Takes a LinappleVideoStandard value. */
+/* Takes a LinappleVideoStandard value. The standard sets the 6502 clock
+   (linapple_get_clock_hz) and the cycles in one frame with it. */
 LinappleStatus linapple_video_set_standard(int32_t standard);
+/* 6502 cycles in one video frame of the current standard, before the speed
+   setting scales them (linapple_get_frame_cycles). A frontend paces frames
+   at this many cycles of linapple_get_clock_hz. */
+uint32_t linapple_video_get_cycles_per_frame(void);
 
 uint32_t linapple_video_get_monochrome_rgb(void);
 void linapple_video_set_monochrome_rgb(uint32_t rgb);

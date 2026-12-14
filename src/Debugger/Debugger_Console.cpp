@@ -17,6 +17,7 @@
 #include "Debugger_Display.h"
 #include "Debugger_Types.h"
 #include "apple2/Video.h"
+#include "core/CoreState.h"
 #include "core/LinAppleCore.h"
 #include "core/Util_Text.h"
 

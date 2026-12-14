@@ -11,6 +11,7 @@
 #include "apple2/peripherals/Peripheral.h"
 #include "apple2/peripherals/Peripheral_Audio.h"
 #include "apple2/peripherals/disk/DiskCommands.h"
+#include "core/CoreState.h"
 #include "core/LinAppleCore.h"
 #include "core/LinAppleCore_Types.h"
 #include "core/Registry.h"

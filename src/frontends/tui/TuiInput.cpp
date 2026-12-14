@@ -168,15 +168,14 @@ auto utf8_sequence_at(size_t i, size_t continuation) -> bool {
 }
 
 auto reset_machine() -> void {
-  full_speed = false;
   linapple_reset_hard();
-  system_state.mode = app_mode_running;
+  linapple_set_mode(app_mode_running);
   frontend_state.reset_timing = true;
 }
 
 auto soft_reset_machine() -> void {
   linapple_reset_soft();
-  system_state.mode = app_mode_running;
+  linapple_set_mode(app_mode_running);
   frontend_state.reset_timing = true;
 }
 
@@ -191,18 +190,18 @@ auto swap_drives() -> void {
 }
 
 auto toggle_keyboard_rocker() -> void {
-  if ((current_apple2_type == A2TYPE_APPLE2E) ||
-      (current_apple2_type == A2TYPE_APPLE2EENHANCED)) {
+  if ((linapple_get_machine_type() == linapple_machine_apple2e) ||
+      (linapple_get_machine_type() == linapple_machine_apple2e_enhanced)) {
     linapple_set_rocker_switch(!linapple_get_rocker_switch());
   }
 }
 
 auto toggle_debugger() -> void {
 #if ENABLE_DEBUGGER
-  if (system_state.disable_debugger) {
+  if (!linapple_debug_is_enabled()) {
     return;
   }
-  if (system_state.mode != app_mode_debug) {
+  if (linapple_get_mode() != app_mode_debug) {
     linapple_debug_enter();
   } else {
     linapple_debug_exit();
@@ -215,7 +214,7 @@ auto save_configuration() -> void {
       "Configuration", "Video Emulation",
       static_cast<int>(linapple_video_get_mode()));
   Configuration::instance().set_int("Configuration", "Emulation Speed",
-                                    system_state.speed);
+                                    linapple_get_speed());
   Configuration::instance().set_int("Configuration", "Fullscreen",
                                     frontend_state.fullscreen ? 1 : 0);
   Configuration::instance().save();
@@ -223,8 +222,8 @@ auto save_configuration() -> void {
 
 auto cycle_video_mode() -> void {
   linapple_video_cycle_mode();
-  if (system_state.mode != app_mode_logo) {
-    if (system_state.mode == app_mode_debug) {
+  if (linapple_get_mode() != app_mode_logo) {
+    if (linapple_get_mode() == app_mode_debug) {
       if (linapple_debug_is_viewing_video()) {
         linapple_video_redraw();
       }
@@ -235,13 +234,13 @@ auto cycle_video_mode() -> void {
 }
 
 auto toggle_pause() -> void {
-  switch (system_state.mode) {
+  switch (linapple_get_mode()) {
     case app_mode_running:
-      system_state.mode = app_mode_paused;
+      linapple_set_mode(app_mode_paused);
       audio_mixer_set_fade(fade_out);
       break;
     case app_mode_paused:
-      system_state.mode = app_mode_running;
+      linapple_set_mode(app_mode_running);
       audio_mixer_set_fade(fade_in);
       break;
     default:
@@ -460,7 +459,7 @@ auto process_sequences() -> void {
           } else if (tui_video_is_help_visible()) {
             tui_video_close_help();
 #if ENABLE_DEBUGGER
-          } else if (system_state.mode == app_mode_debug) {
+          } else if (linapple_get_mode() == app_mode_debug) {
             linapple_debug_send_key(linapple_key_up);
 #endif
           } else {
@@ -472,7 +471,7 @@ auto process_sequences() -> void {
           } else if (tui_video_is_help_visible()) {
             tui_video_close_help();
 #if ENABLE_DEBUGGER
-          } else if (system_state.mode == app_mode_debug) {
+          } else if (linapple_get_mode() == app_mode_debug) {
             linapple_debug_send_key(linapple_key_down);
 #endif
           } else {
@@ -484,7 +483,7 @@ auto process_sequences() -> void {
           } else if (tui_video_is_help_visible()) {
             tui_video_close_help();
 #if ENABLE_DEBUGGER
-          } else if (system_state.mode == app_mode_debug) {
+          } else if (linapple_get_mode() == app_mode_debug) {
             linapple_debug_send_key(linapple_key_right);
 #endif
           } else {
@@ -496,7 +495,7 @@ auto process_sequences() -> void {
           } else if (tui_video_is_help_visible()) {
             tui_video_close_help();
 #if ENABLE_DEBUGGER
-          } else if (system_state.mode == app_mode_debug) {
+          } else if (linapple_get_mode() == app_mode_debug) {
             linapple_debug_send_key(linapple_key_left);
 #endif
           } else {
@@ -692,7 +691,7 @@ auto process_sequences() -> void {
                 } else if (tui_video_is_help_visible()) {
                   tui_video_close_help();
 #if ENABLE_DEBUGGER
-                } else if (system_state.mode == app_mode_debug) {
+                } else if (linapple_get_mode() == app_mode_debug) {
                   linapple_debug_send_key(linapple_key_delete);
 #endif
                 } else {
@@ -758,7 +757,7 @@ auto process_sequences() -> void {
             } else if (tui_video_is_help_visible()) {
               tui_video_close_help();
 #if ENABLE_DEBUGGER
-            } else if (system_state.mode == app_mode_debug) {
+            } else if (linapple_get_mode() == app_mode_debug) {
               linapple_debug_send_key(linapple_key_up);
 #endif
             } else {
@@ -770,7 +769,7 @@ auto process_sequences() -> void {
             } else if (tui_video_is_help_visible()) {
               tui_video_close_help();
 #if ENABLE_DEBUGGER
-            } else if (system_state.mode == app_mode_debug) {
+            } else if (linapple_get_mode() == app_mode_debug) {
               linapple_debug_send_key(linapple_key_down);
 #endif
             } else {
@@ -782,7 +781,7 @@ auto process_sequences() -> void {
             } else if (tui_video_is_help_visible()) {
               tui_video_close_help();
 #if ENABLE_DEBUGGER
-            } else if (system_state.mode == app_mode_debug) {
+            } else if (linapple_get_mode() == app_mode_debug) {
               linapple_debug_send_key(linapple_key_left);
 #endif
             } else {
@@ -794,7 +793,7 @@ auto process_sequences() -> void {
             } else if (tui_video_is_help_visible()) {
               tui_video_close_help();
 #if ENABLE_DEBUGGER
-            } else if (system_state.mode == app_mode_debug) {
+            } else if (linapple_get_mode() == app_mode_debug) {
               linapple_debug_send_key(linapple_key_right);
 #endif
             } else {
@@ -820,7 +819,7 @@ auto process_sequences() -> void {
       const uint8_t after_esc = input_queue.at(i + 1);
       if (after_esc != a2_key_esc && after_esc < eighth_bit) {
         if (!tui_disk_select_is_active() && !tui_video_is_help_visible() &&
-            system_state.mode != app_mode_debug) {
+            linapple_get_mode() != app_mode_debug) {
           map_key(terminal_byte_to_apple(after_esc), true);
         }
         i += 2;
@@ -832,7 +831,7 @@ auto process_sequences() -> void {
       } else if (tui_video_is_help_visible()) {
         tui_video_close_help();
 #if ENABLE_DEBUGGER
-      } else if (system_state.mode == app_mode_debug) {
+      } else if (linapple_get_mode() == app_mode_debug) {
         linapple_debug_send_key(linapple_key_escape);
 #endif
       } else {
@@ -870,7 +869,7 @@ auto process_sequences() -> void {
     } else if (tui_video_is_help_visible()) {
       tui_video_close_help();
 #if ENABLE_DEBUGGER
-    } else if (system_state.mode == app_mode_debug) {
+    } else if (linapple_get_mode() == app_mode_debug) {
       if (b == a2_key_enter || b == '\n') {
         linapple_debug_send_key(linapple_key_return);
       } else if (b == a2_key_backspace || b == a2_key_delete) {

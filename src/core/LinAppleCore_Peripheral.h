@@ -104,8 +104,14 @@ LinappleStatus linapple_peripheral_get_slot_id(int slot, LinappleStringBuf out,
 /* Returns true if slot 0..7 reported hardware activity since the last poll. */
 bool linapple_peripheral_poll_activity(int slot);
 
-/* Flushes any queued peripheral commands synchronously so immediate queries
-   observe their effects without advancing the emulated clock. */
+/* Runs every card's reset entry, as the bus RESET line does, without
+   touching the CPU or memory. linapple_reset_hard includes it and
+   linapple_reset_soft does not. */
+void linapple_peripheral_reset_all(void);
+
+/* Runs the queued peripheral commands and then every card's think for zero
+   cycles, so immediate queries observe their effects without advancing the
+   emulated clock. */
 void linapple_peripheral_flush_commands(void);
 
 /* Flushes the queued commands, then runs one command on the card peripheral_id

@@ -61,7 +61,7 @@ auto wait_for_dismissal() -> void {
     while (SDL_PollEvent(&event)) {
       if (event.type == SDL_EVENT_KEY_DOWN) {
         if (event.key.key == SDLK_F12) {
-          system_state.mode = app_mode_exit;
+          linapple_set_mode(app_mode_exit);
           SDL_Event quit_event{};
           quit_event.type = SDL_EVENT_QUIT;
           SDL_PushEvent(&quit_event);
@@ -71,7 +71,7 @@ auto wait_for_dismissal() -> void {
       if (event.type == SDL_EVENT_QUIT ||
           event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) {
         SDL_PushEvent(&event);
-        system_state.mode = app_mode_exit;
+        linapple_set_mode(app_mode_exit);
         return;
       }
     }
@@ -209,7 +209,7 @@ auto disk_choose_tick(SDL_Event* event) -> void {
     case SDLK_F12: {
       disk_choose_state.active = false;
       disk_choose_state.cancelled = true;
-      system_state.mode = app_mode_exit;
+      linapple_set_mode(app_mode_exit);
       SDL_Event quit_event{};
       quit_event.type = SDL_EVENT_QUIT;
       SDL_PushEvent(&quit_event);
@@ -414,8 +414,14 @@ auto choose_image_dialog(int screen_w, int screen_h, const std::string& dir,
   disk_choose_state.cancelled = false;
   disk_choose_state.index_file_out = &index_file;
 
-  const AppMode old_mode = system_state.mode;
-  system_state.mode = app_mode_disk_choose;
+  // The debugger's modes can be left but not set again, so a chooser opened
+  // from the debugger leaves the mode alone.
+  const AppMode old_mode = linapple_get_mode();
+  const bool in_debugger =
+      old_mode == app_mode_debug || old_mode == app_mode_stepping;
+  if (!in_debugger) {
+    linapple_set_mode(app_mode_disk_choose);
+  }
 
   while (disk_choose_state.active) {
     SDL_Event event;
@@ -423,7 +429,7 @@ auto choose_image_dialog(int screen_w, int screen_h, const std::string& dir,
       if (event.type == SDL_EVENT_QUIT ||
           event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) {
         SDL_PushEvent(&event);
-        system_state.mode = app_mode_exit;
+        linapple_set_mode(app_mode_exit);
         disk_choose_state.active = false;
         disk_choose_state.cancelled = true;
         break;
@@ -438,8 +444,8 @@ auto choose_image_dialog(int screen_w, int screen_h, const std::string& dir,
     SDL_Delay(10);
   }
 
-  if (system_state.mode != app_mode_exit) {
-    system_state.mode = old_mode;
+  if (!in_debugger && linapple_get_mode() != app_mode_exit) {
+    linapple_set_mode(old_mode);
   }
   disk_choose_cleanup();
 

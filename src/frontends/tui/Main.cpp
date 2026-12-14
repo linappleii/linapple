@@ -84,19 +84,19 @@ auto main(int argc, char** argv) -> int {
     FramePacer pacer;
 
     while (!tui_terminal_is_interrupted() && !app_controller_should_restart() &&
-           system_state.mode != app_mode_exit) {
+           linapple_get_mode() != app_mode_exit) {
       if (tui_terminal_was_resized()) {
         tui_terminal_clear_resized();
         tui_video_on_resize();
         tui_input_on_resize();
-        if (system_state.mode == app_mode_paused) {
+        if (linapple_get_mode() == app_mode_paused) {
           tui_video_render_frame(nullptr, 0, 0, 0);
         }
       }
 
       tui_input_poll();
 
-      if (system_state.mode == app_mode_debug) {
+      if (linapple_get_mode() == app_mode_debug) {
         tui_video_render_frame(nullptr, 0, 0, 0);
       } else {
         uint32_t cycles = linapple_get_frame_cycles();
@@ -119,7 +119,7 @@ auto main(int argc, char** argv) -> int {
 
     app_controller_shutdown();
   } while (app_controller_should_restart() && !tui_terminal_is_interrupted() &&
-           system_state.mode != app_mode_exit);
+           linapple_get_mode() != app_mode_exit);
 
   tui_terminal_shutdown();
 

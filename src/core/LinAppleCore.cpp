@@ -39,6 +39,7 @@
 #include "apple2/peripherals/keyboard/KeyboardCommands.h"
 #include "core/Asset.h"
 #include "core/BasicLiveSync.h"
+#include "core/CoreState.h"
 #include "core/DomainPrimitives.h"
 #include "core/Log.h"
 #include "core/ProgramLoader.h"
@@ -686,7 +687,7 @@ auto linapple_speed_reset() -> uint32_t {
 auto linapple_get_frame_cycles() -> uint32_t {
   const uint32_t base_cycles = (system_state.clks_per_frame > 0)
                                    ? system_state.clks_per_frame
-                                   : default_cycles_per_frame;
+                                   : clks_per_frame_ntsc;
   if (system_state.speed == emulation_speed_normal) {
     return base_cycles;
   }
@@ -900,8 +901,15 @@ auto linapple_video_set_standard(int32_t standard) -> LinappleStatus {
       standard != linapple_video_standard_pal) {
     return linapple_err_invalid_argument;
   }
-  system_state.video_scanner_ntsc = (standard == linapple_video_standard_ntsc);
+  const bool ntsc = (standard == linapple_video_standard_ntsc);
+  system_state.video_scanner_ntsc = ntsc;
+  system_state.clks_per_frame = ntsc ? clks_per_frame_ntsc : clks_per_frame_pal;
+  current_clk_6502 = ntsc ? clock_6502_ntsc : clock_6502_pal;
   return linapple_ok;
+}
+
+auto linapple_video_get_cycles_per_frame() -> uint32_t {
+  return system_state.clks_per_frame;
 }
 
 auto linapple_video_get_monochrome_rgb() -> uint32_t { return monochrome; }
@@ -1341,7 +1349,8 @@ auto linapple_set_shift_key_mod(bool jumper_in) -> void {
   switch_inputs_set_shift_key_mod(jumper_in);
 }
 
-// Weak fallback so liblinapple_core.so and headless/C99 frontends link cleanly
-// without providing a UI status-bar refresh hook; GUI frontends override this
-// with their strong definition.
+// Weak fallbacks so liblinapple_core.so and headless/C99 frontends link
+// cleanly without the UI hooks the debugger and the drive LEDs call; GUI
+// frontends override them with their strong definitions.
 [[gnu::weak]] auto frame_refresh_status(int /*drawflags*/) -> void {}
+[[gnu::weak]] auto stretch_blt_mem_to_frame_dc() -> void {}

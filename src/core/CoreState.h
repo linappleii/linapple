@@ -1,0 +1,33 @@
+// SPDX-License-Identifier: GPL-2.0-only
+#pragma once
+
+#include <array>
+#include <cstdint>
+
+#include "apple2/Apple2Types.h"  // IWYU pragma: export
+#include "core/LinAppleCore.h"
+#include "core/Registry.h"
+
+// The core's own run state. Frontends reach it through the ABI calls in
+// LinAppleCore.h, never through these definitions.
+
+constexpr uint32_t clks_per_frame_ntsc = 17030;
+constexpr uint32_t clks_per_frame_pal = 20280;
+
+struct SystemState {
+  AppMode mode = app_mode_logo;
+  uint32_t speed = emulation_speed_normal;
+  std::array<char, path_max_len> program_dir{};
+  bool video_scanner_ntsc = true;
+  uint32_t clks_per_frame = clks_per_frame_ntsc;
+  bool disable_debugger = false;
+};
+
+extern SystemState system_state;
+
+constexpr const char* title_apple_2e_enhanced = "Enhanced Apple //e Emulator";
+
+extern const char* app_title;
+extern uint32_t emul_msec;
+extern bool full_speed;
+extern double current_clk_6502;

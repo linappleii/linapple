@@ -22,7 +22,7 @@ struct ImGuiPanelFlags {
 };
 
 struct ImGuiModelOption {
-  Apple2Type type;
+  LinappleMachineType type;
   const char* label;
 };
 
@@ -59,7 +59,7 @@ auto imgui_app_open_dialog(ImGuiDialogAction action,
 
 auto imgui_app_model_options(size_t* out_count) noexcept
     -> const ImGuiModelOption*;
-auto imgui_app_request_model_change(Apple2Type type) -> void;
+auto imgui_app_request_model_change(LinappleMachineType type) -> void;
 auto imgui_app_request_restart() -> void;
 auto imgui_app_reinit_joystick() -> void;
 auto imgui_app_save_configuration() -> bool;

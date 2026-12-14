@@ -130,9 +130,9 @@ auto sys_input() -> void {
 
 auto enter_message_loop() -> void {
   FramePacer pacer;
-  while (system_state.mode != app_mode_exit) {
+  while (linapple_get_mode() != app_mode_exit) {
     sys_input();
-    if (system_state.mode == app_mode_exit) {
+    if (linapple_get_mode() == app_mode_exit) {
       break;
     }
     joy_frontend_update();

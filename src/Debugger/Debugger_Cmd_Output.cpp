@@ -15,6 +15,7 @@
 #include "Debugger_Parser.h"
 #include "Debugger_Types.h"
 #include "Util_MemoryTextFile.h"
+#include "core/CoreState.h"
 #include "core/LinAppleCore.h"
 #include "core/Util_Text.h"
 

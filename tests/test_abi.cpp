@@ -3,6 +3,7 @@
 #include <vector>
 
 #include "Apple2Types.h"
+#include "apple2/Apple2Types.h"
 #include "apple2/peripherals/Peripheral_Types.h"
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <atomic>

@@ -7,6 +7,7 @@
 
 #include "core/LinAppleCore.h"
 #include "core/Log.h"
+#include "core/Registry.h"
 #include "core/Util_Text.h"
 #include "frontends/common/MouseFrontend.h"
 

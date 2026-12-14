@@ -77,10 +77,7 @@ auto to_video_rect(const SDL_Rect& r) noexcept -> VideoRect {
           static_cast<int>(r.h)};
 }
 
-auto reset_machine_state() -> void {
-  full_speed = false;
-  linapple_reset_hard();
-}
+auto reset_machine_state() -> void { linapple_reset_hard(); }
 
 auto set_icon() -> void {
   if (assets == nullptr || assets->icon == nullptr) {
@@ -108,18 +105,18 @@ auto frame_save_bmp() -> void {
 
 auto handle_btn_run(int mod) -> void {
   if ((mod & KMOD_LCTRL) != 0 || (mod & KMOD_RCTRL) != 0) {
-    if (system_state.mode == app_mode_logo) {
+    if (linapple_get_mode() == app_mode_logo) {
       linapple_reset_hard();
-    } else if (system_state.mode == app_mode_running) {
+    } else if (linapple_get_mode() == app_mode_running) {
       reset_machine_state();
     }
 #if ENABLE_DEBUGGER
-    if (system_state.mode == app_mode_debug ||
-        system_state.mode == app_mode_stepping) {
+    if (linapple_get_mode() == app_mode_debug ||
+        linapple_get_mode() == app_mode_stepping) {
       linapple_debug_exit();
     }
 #endif
-    system_state.mode = app_mode_running;
+    linapple_set_mode(app_mode_running);
     draw_status_area(draw_title);
     linapple_video_redraw();
     frontend_state.reset_timing = true;
@@ -165,9 +162,9 @@ auto handle_btn_drive(int drive_idx, int mod) -> void {
 
 auto handle_btn_fullscreen(int mod) -> void {
   if ((mod & KMOD_SHIFT) != 0) {
-    if ((current_language != A2LANG_US) &&
-        ((current_apple2_type == A2TYPE_APPLE2E) ||
-         (current_apple2_type == A2TYPE_APPLE2EENHANCED))) {
+    if ((linapple_get_keyboard_language() != linapple_lang_us) &&
+        ((linapple_get_machine_type() == linapple_machine_apple2e) ||
+         (linapple_get_machine_type() == linapple_machine_apple2e_enhanced))) {
       const bool local = !linapple_get_rocker_switch();
       linapple_set_rocker_switch(local);
       printf("Toggling keyboard rocker switch. Selected character set: %s...\n",
@@ -190,7 +187,7 @@ auto handle_btn_setup(int mod) -> void {
         "Configuration", "Video Emulation",
         static_cast<int>(linapple_video_get_mode()));
     Configuration::instance().set_int("Configuration", "Emulation Speed",
-                                      static_cast<int>(system_state.speed));
+                                      static_cast<int>(linapple_get_speed()));
     Configuration::instance().set_int("Configuration", "Fullscreen",
                                       frontend_state.fullscreen ? 1 : 0);
     Configuration::instance().save();
@@ -207,12 +204,12 @@ auto handle_btn_cycle(int mod) -> void {
 
   linapple_video_cycle_mode();
 
-  if (system_state.mode == app_mode_logo) {
+  if (linapple_get_mode() == app_mode_logo) {
     return;
   }
 
 #if ENABLE_DEBUGGER
-  if (system_state.mode == app_mode_debug) {
+  if (linapple_get_mode() == app_mode_debug) {
     if (linapple_debug_is_viewing_video()) {
       linapple_video_redraw();
     }
@@ -281,10 +278,10 @@ auto draw_apple_content() -> void {
 
   draw_status_area(draw_background | draw_leds);
 
-  if (system_state.mode == app_mode_logo) {
+  if (linapple_get_mode() == app_mode_logo) {
     linapple_video_display_logo();
     linapple_video_set_frame_ready(true);
-  } else if (system_state.mode == app_mode_debug) {
+  } else if (linapple_get_mode() == app_mode_debug) {
 #if ENABLE_DEBUGGER
     linapple_debug_refresh(true);
 #endif
@@ -321,7 +318,7 @@ auto draw_frame_window() -> void {
     VideoRect dst_rect =
         window_resized ? to_video_rect(new_rect) : to_video_rect(r);
 
-    if (system_state.mode != app_mode_debug) {
+    if (linapple_get_mode() != app_mode_debug) {
       const ScopedVideoFrame frame;
       if (!frame.valid()) {
         return;
@@ -589,7 +586,7 @@ auto frame_show_help_screen(int sx, int sy) -> void {
     while (SDL_PollEvent(&event) != 0) {
       if (event.type == SDL_KEYDOWN) {
         if (event.key.keysym.sym == SDLK_F12) {
-          system_state.mode = app_mode_exit;
+          linapple_set_mode(app_mode_exit);
           SDL_Event qe{};
           qe.type = SDL_QUIT;
           SDL_PushEvent(&qe);
@@ -599,7 +596,7 @@ auto frame_show_help_screen(int sx, int sy) -> void {
       }
       if (event.type == SDL_QUIT) {
         SDL_PushEvent(&event);
-        system_state.mode = app_mode_exit;
+        linapple_set_mode(app_mode_exit);
         waiting = false;
         break;
       }
@@ -693,9 +690,9 @@ auto frame_on_focus(bool gained) -> void {
     return;
   }
   keyboard_sync_host_caps(SDL_GetModState());
-  if ((system_state.mode != app_mode_debug) &&
-      (system_state.mode != app_mode_stepping) &&
-      (system_state.mode != app_mode_paused)) {
+  if ((linapple_get_mode() != app_mode_debug) &&
+      (linapple_get_mode() != app_mode_stepping) &&
+      (linapple_get_mode() != app_mode_paused)) {
     audio_mixer_set_fade(fade_in);
   }
 }
@@ -746,10 +743,10 @@ auto handle_btn_drive_swap() -> void {
 
 auto handle_btn_debug() -> void {
 #if ENABLE_DEBUGGER
-  if (system_state.disable_debugger) {
+  if (!linapple_debug_is_enabled()) {
     return;
   }
-  if (system_state.mode != app_mode_debug) {
+  if (linapple_get_mode() != app_mode_debug) {
     linapple_debug_enter();
     mouse_input_release();
     return;
@@ -835,8 +832,8 @@ auto process_button_click(int button, int mod) -> void {
       break;
   }
 
-  if (system_state.mode != app_mode_debug &&
-      system_state.mode != app_mode_paused) {
+  if (linapple_get_mode() != app_mode_debug &&
+      linapple_get_mode() != app_mode_paused) {
     audio_mixer_set_fade(fade_in);
   }
 }
@@ -853,14 +850,14 @@ auto set_fullscreen_mode() -> void {
   }
   SDL_WM_ToggleFullScreen(screen);
   screen_holds_frame = false;
-  if (system_state.mode != app_mode_debug) {
+  if (linapple_get_mode() != app_mode_debug) {
     SDL_ShowCursor(SDL_DISABLE);
   }
 }
 
 auto set_normal_mode() -> void {
   if (!is_fullscreen) {
-    if (system_state.mode != app_mode_debug) {
+    if (linapple_get_mode() != app_mode_debug) {
       return;
     }
     SDL_ShowCursor(SDL_ENABLE);
@@ -891,7 +888,7 @@ auto frame_pointer_capture(bool captured, bool relative) -> void {
     return;
   }
 
-  if (!is_fullscreen || system_state.mode == app_mode_debug) {
+  if (!is_fullscreen || linapple_get_mode() == app_mode_debug) {
     SDL_ShowCursor(SDL_ENABLE);
   }
 }
@@ -936,7 +933,7 @@ auto frame_create_window() -> int {
     return 1;
   }
 
-  SDL_WM_SetCaption(app_title, app_title);
+  SDL_WM_SetCaption(linapple_get_app_title(), linapple_get_app_title());
   set_icon();
 
   window_resized = (frontend_state.screen_width != linapple_video_width) ||
@@ -999,10 +996,11 @@ auto refresh_disk_status() -> void {
     std::array<char, disk_ui_display_name_max + 1> display_name{};
     disk_ui_format_display_name(last_disk_status.drive0_name,
                                 display_name.data(), display_name.size());
-    std::snprintf(title_buf.data(), title_buf.size(), "%s - %s", app_title,
-                  display_name.data());
+    std::snprintf(title_buf.data(), title_buf.size(), "%s - %s",
+                  linapple_get_app_title(), display_name.data());
   } else {
-    std::snprintf(title_buf.data(), title_buf.size(), "%s", app_title);
+    std::snprintf(title_buf.data(), title_buf.size(), "%s",
+                  linapple_get_app_title());
   }
   linapple_update_title(title_buf.data());
 }

@@ -22,6 +22,7 @@
 #include "apple2/peripherals/Peripheral_Types.h"
 #include "apple2/peripherals/mouse/MouseCommands.h"
 #include "apple2/peripherals/mouse/MouseRom.h"
+#include "core/CoreState.h"
 #include "core/LinAppleCore.h"
 #include "doctest.h"
 #include "frontends/common/MouseFrontend.h"

@@ -77,11 +77,11 @@ constexpr uint32_t speed_double = 20;
 
 constexpr std::array<ImGuiModelOption, 5> model_options = {
     {
-        {A2TYPE_APPLE2, "Apple ][ (Original)"},
-        {A2TYPE_APPLE2PLUS, "Apple ][+"},
-        {A2TYPE_APPLE2JPLUS, "Apple ][ J-Plus"},
-        {A2TYPE_APPLE2E, "Apple //e (Unenhanced)"},
-        {A2TYPE_APPLE2EENHANCED, "Enhanced Apple //e"},
+        {linapple_machine_apple2, "Apple ][ (Original)"},
+        {linapple_machine_apple2_plus, "Apple ][+"},
+        {linapple_machine_apple2_jplus, "Apple ][ J-Plus"},
+        {linapple_machine_apple2e, "Apple //e (Unenhanced)"},
+        {linapple_machine_apple2e_enhanced, "Enhanced Apple //e"},
     },
 };
 
@@ -185,27 +185,27 @@ auto has_extension_ci(const char* path, const char* ext) -> bool {
   return true;
 }
 
-auto apple2_short_name(Apple2Type type) noexcept -> const char* {
+auto apple2_short_name(LinappleMachineType type) noexcept -> const char* {
   switch (type) {
-    case A2TYPE_APPLE2:
+    case linapple_machine_apple2:
       return "Apple ][";
-    case A2TYPE_APPLE2PLUS:
+    case linapple_machine_apple2_plus:
       return "Apple ][+";
-    case A2TYPE_APPLE2JPLUS:
+    case linapple_machine_apple2_jplus:
       return "Apple ][ J-Plus";
-    case A2TYPE_APPLE2E:
+    case linapple_machine_apple2e:
       return "Apple //e";
-    case A2TYPE_APPLE2EENHANCED:
+    case linapple_machine_apple2e_enhanced:
       return "Apple //e+";
-    case A2TYPE_CLONE_PRAVETS82:
+    case linapple_machine_clone_pravets82:
       return "Pravets 82";
-    case A2TYPE_CLONE_PRAVETS8M:
+    case linapple_machine_clone_pravets8m:
       return "Pravets 8M";
-    case A2TYPE_CLONE_PRAVETS8C:
+    case linapple_machine_clone_pravets8c:
       return "Pravets 8C";
-    case A2TYPE_CLONE_BASE64A:
+    case linapple_machine_clone_base64a:
       return "Base 64A";
-    case A2TYPE_CLONE_TK3000E:
+    case linapple_machine_clone_tk3000e:
       return "TK-3000 //e";
     default:
       return "Apple II";
@@ -243,7 +243,7 @@ auto apply_theme(float dpi_scale) -> void {
 }
 
 auto any_panel_open() noexcept -> bool {
-  return system_state.mode == app_mode_logo || app_state.panels.show_drives ||
+  return linapple_get_mode() == app_mode_logo || app_state.panels.show_drives ||
          app_state.panels.show_save_states || app_state.panels.show_settings ||
          app_state.panels.show_shortcuts || app_state.panels.show_about;
 }
@@ -267,17 +267,17 @@ auto toggle_pause() -> void {
   if (app_state.host.release_mouse_capture != nullptr) {
     app_state.host.release_mouse_capture();
   }
-  if (system_state.mode == app_mode_running) {
-    system_state.mode = app_mode_paused;
+  if (linapple_get_mode() == app_mode_running) {
+    linapple_set_mode(app_mode_paused);
     audio_mixer_set_fade(fade_out);
     imgui_app_notify("Emulation paused");
-  } else if (system_state.mode == app_mode_paused) {
-    system_state.mode = app_mode_running;
+  } else if (linapple_get_mode() == app_mode_paused) {
+    linapple_set_mode(app_mode_running);
     audio_mixer_set_fade(fade_in);
     imgui_app_notify("Emulation resumed");
   }
-  if (system_state.mode != app_mode_logo &&
-      system_state.mode != app_mode_debug) {
+  if (linapple_get_mode() != app_mode_logo &&
+      linapple_get_mode() != app_mode_debug) {
     linapple_video_redraw();
   }
   frontend_state.reset_timing = true;
@@ -288,7 +288,7 @@ auto set_video_mode(uint32_t mode) -> void {
     return;
   }
   linapple_video_set_mode(static_cast<int32_t>(mode));
-  if (system_state.mode != app_mode_logo) {
+  if (linapple_get_mode() != app_mode_logo) {
     linapple_video_redraw();
   }
 }
@@ -413,13 +413,13 @@ auto draw_menu_bar() -> void {
     }
     ImGui::Separator();
     if (ImGui::MenuItem("Quit", "F12")) {
-      system_state.mode = app_mode_exit;
+      linapple_set_mode(app_mode_exit);
     }
     ImGui::EndMenu();
   }
 
   if (ImGui::BeginMenu("Machine")) {
-    if (system_state.mode == app_mode_logo) {
+    if (linapple_get_mode() == app_mode_logo) {
       if (ImGui::MenuItem("Boot / Start Apple II", "Ctrl+F2")) {
         imgui_app_boot_machine();
       }
@@ -427,7 +427,7 @@ auto draw_menu_bar() -> void {
         imgui_app_boot_rom_basic();
       }
     } else {
-      const bool paused = (system_state.mode == app_mode_paused);
+      const bool paused = (linapple_get_mode() == app_mode_paused);
       if (ImGui::MenuItem(paused ? "Resume" : "Pause", "Pause")) {
         toggle_pause();
       }
@@ -440,7 +440,7 @@ auto draw_menu_bar() -> void {
     }
 
     if (ImGui::MenuItem("Soft Reset", "Ctrl+F10")) {
-      peripheral_manager_reset();
+      linapple_peripheral_reset_all();
       linapple_reset_soft();
       if (app_state.host.refresh_status_leds != nullptr) {
         app_state.host.refresh_status_leds();
@@ -485,8 +485,7 @@ auto draw_menu_bar() -> void {
 
     ImGui::Separator();
     if (ImGui::BeginMenu("Apple II Model (Restarts)")) {
-      const Apple2Type cur =
-          static_cast<Apple2Type>(linapple_get_machine_type());
+      const LinappleMachineType cur = linapple_get_machine_type();
       for (const ImGuiModelOption& opt : model_options) {
         if (ImGui::MenuItem(opt.label, nullptr, cur == opt.type) &&
             opt.type != cur) {
@@ -536,7 +535,7 @@ auto draw_menu_bar() -> void {
     ImGui::MenuItem("Save States", nullptr, &app_state.panels.show_save_states);
     ImGui::MenuItem("Settings", nullptr, &app_state.panels.show_settings);
 #if ENABLE_DEBUGGER
-    if (!system_state.disable_debugger &&
+    if (linapple_debug_is_enabled() &&
         app_state.host.toggle_debugger != nullptr) {
       ImGui::Separator();
       const bool in_debug = (app_state.host.is_debugger_active != nullptr &&
@@ -585,20 +584,20 @@ auto draw_status_bar() -> void {
   if (ImGui::Begin("##LinAppleStatusBar", nullptr, flags)) {
     const char* mode_text = "IDLE";
     ImVec4 mode_color = color_idle;
-    if (linapple_get_turbo() && system_state.mode == app_mode_running) {
+    if (linapple_get_turbo() && linapple_get_mode() == app_mode_running) {
       mode_text = "TURBO";
       mode_color = color_turbo;
-    } else if (system_state.mode == app_mode_running) {
+    } else if (linapple_get_mode() == app_mode_running) {
       mode_text = "RUNNING";
       mode_color = color_running;
-    } else if (system_state.mode == app_mode_paused) {
+    } else if (linapple_get_mode() == app_mode_paused) {
       mode_text = "PAUSED";
       mode_color = color_paused;
-    } else if (system_state.mode == app_mode_debug ||
-               system_state.mode == app_mode_stepping) {
+    } else if (linapple_get_mode() == app_mode_debug ||
+               linapple_get_mode() == app_mode_stepping) {
       mode_text = "DEBUG";
       mode_color = color_debug;
-    } else if (system_state.mode == app_mode_logo) {
+    } else if (linapple_get_mode() == app_mode_logo) {
       mode_text = "READY";
       mode_color = color_idle;
     }
@@ -719,16 +718,17 @@ auto draw_status_bar() -> void {
     constexpr float compact_telemetry_width = 740.0F;
     if (ImGui::GetWindowWidth() < compact_telemetry_width) {
       std::snprintf(right_info.data(), right_info.size(), "%s | %.0f FPS",
-                    apple2_short_name(
-                        static_cast<Apple2Type>(linapple_get_machine_type())),
+                    apple2_short_name(linapple_get_machine_type()),
                     static_cast<double>(fps));
     } else {
-      std::snprintf(right_info.data(), right_info.size(),
-                    "%s  |  %s  |  %.2f MHz  |  %.0f FPS",
-                    apple2_short_name(
-                        static_cast<Apple2Type>(linapple_get_machine_type())),
-                    system_state.video_scanner_ntsc ? "NTSC" : "PAL", mhz,
-                    static_cast<double>(fps));
+      std::snprintf(
+          right_info.data(), right_info.size(),
+          "%s  |  %s  |  %.2f MHz  |  %.0f FPS",
+          apple2_short_name(linapple_get_machine_type()),
+          (linapple_video_get_standard() == linapple_video_standard_ntsc)
+              ? "NTSC"
+              : "PAL",
+          mhz, static_cast<double>(fps));
     }
 
     const float text_w = ImGui::CalcTextSize(right_info.data()).x;
@@ -989,7 +989,7 @@ auto imgui_app_handle_file_drop(const char* path) -> void {
   }
 
   if (linapple_is_supported_disk_image(path)) {
-    const bool was_logo = (system_state.mode == app_mode_logo);
+    const bool was_logo = (linapple_get_mode() == app_mode_logo);
     if (imgui_app_mount_disk(0, path, false) && was_logo) {
       imgui_app_boot_machine();
     }
@@ -1080,7 +1080,7 @@ auto imgui_app_model_options(size_t* out_count) noexcept
   return model_options.data();
 }
 
-auto imgui_app_request_model_change(Apple2Type type) -> void {
+auto imgui_app_request_model_change(LinappleMachineType type) -> void {
   Configuration::instance().set_int(cfg_sec_configuration, cfg_apple2_type,
                                     static_cast<int>(type));
   (void)Configuration::instance().save();
@@ -1134,7 +1134,7 @@ auto imgui_app_save_configuration() -> bool {
       cfg_sec_configuration, "Video Emulation",
       static_cast<int>(linapple_video_get_mode()));
   Configuration::instance().set_int(cfg_sec_configuration, "Emulation Speed",
-                                    static_cast<int>(system_state.speed));
+                                    static_cast<int>(linapple_get_speed()));
   Configuration::instance().set_int(cfg_sec_configuration, "Fullscreen",
                                     frontend_state.fullscreen ? 1 : 0);
   Configuration::instance().set_int(cfg_sec_configuration, cfg_show_leds,
@@ -1282,17 +1282,19 @@ auto imgui_app_boot_rom_basic() -> void {
   // On autostart ROMs, step frames until the ROM finishes power-on init, then
   // issue a faithful hardware soft reset so the user can enter BASIC without
   // patching guest RAM behind the 6502's back.
-  if (static_cast<Apple2Type>(linapple_get_machine_type()) != A2TYPE_APPLE2) {
+  if (linapple_get_machine_type() != linapple_machine_apple2) {
     const bool prev_disk_turbo = linapple_set_disk_turbo(false);
     constexpr int max_init_frames = 30;
     const uint32_t frame_cycles = linapple_get_frame_cycles();
-    for (int i = 0; i < max_init_frames; ++i) {
+    constexpr int slot_count = 8;
+    bool card_active = false;
+    for (int i = 0; i < max_init_frames && !card_active; ++i) {
       linapple_run_frame(frame_cycles);
-      if (peripheral_is_any_active()) {
-        break;
+      for (int slot = 0; slot < slot_count; ++slot) {
+        card_active = linapple_peripheral_poll_activity(slot) || card_active;
       }
     }
-    peripheral_manager_reset();
+    linapple_peripheral_reset_all();
     linapple_reset_soft();
     (void)linapple_set_disk_turbo(prev_disk_turbo);
     linapple_run_frame(frame_cycles);
@@ -1305,7 +1307,7 @@ auto imgui_app_boot_rom_basic() -> void {
   }
   frontend_state.reset_timing = true;
 
-  if (static_cast<Apple2Type>(linapple_get_machine_type()) == A2TYPE_APPLE2) {
+  if (linapple_get_machine_type() == linapple_machine_apple2) {
     imgui_app_notify("Booted into Apple ][ Monitor");
   } else {
     imgui_app_notify("Booted without disk (Ctrl+F10 for Soft Reset)");
@@ -1317,7 +1319,7 @@ auto imgui_app_return_to_launcher() -> void {
     app_state.host.release_mouse_capture();
   }
   audio_mixer_set_fade(fade_out);
-  system_state.mode = app_mode_logo;
+  linapple_set_mode(app_mode_logo);
   imgui_launcher_mark_dirty();
   linapple_video_display_logo();
   linapple_video_set_frame_ready(true);

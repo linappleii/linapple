@@ -9,6 +9,7 @@
 
 #include "apple2/Apple2Types.h"
 #include "apple2/peripherals/Peripheral_Audio.h"
+#include "core/CoreState.h"
 #include "core/LinAppleCore.h"
 #include "doctest.h"
 #include "frontends/common/AudioMixer.h"

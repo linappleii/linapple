@@ -554,12 +554,10 @@ set(SOURCES_FE_SDL1
 
 set(SOURCES_FE_HEADLESS
     src/frontends/headless/Main.cpp
-    src/frontends/headless/Stubs.cpp
 )
 
 set(SOURCES_FE_TUI
     src/frontends/tui/Main.cpp
-    src/frontends/tui/Stubs.cpp
     src/frontends/tui/TuiTerminal.cpp
     src/frontends/tui/TuiVideo.cpp
     src/frontends/tui/TuiShapeDetector.cpp
@@ -891,7 +889,7 @@ if(BUILD_TESTING)
 
     # Helper for adding tests
     macro(add_linapple_test name sources)
-        add_executable(test-${name} ${sources} tests/test_fixtures_core.cpp ${SOURCES_CORE} ${SOURCES_A2_MANDATORY} ${SOURCES_DBG} ${SOURCES_A2_OPTIONAL} src/frontends/headless/Stubs.cpp)
+        add_executable(test-${name} ${sources} tests/test_fixtures_core.cpp ${SOURCES_CORE} ${SOURCES_A2_MANDATORY} ${SOURCES_DBG} ${SOURCES_A2_OPTIONAL})
         add_dependencies(test-${name} generate_xpms generate_embedded_roms)
         if(PERIPHERAL_MODULES)
             add_dependencies(test-${name} ${PERIPHERAL_MODULES})
@@ -1149,7 +1147,7 @@ fi
         target_include_directories(test-frontend-abi-smoke PRIVATE src)
         target_link_libraries(test-frontend-abi-smoke PRIVATE linapple_core)
     else()
-        add_executable(test-frontend-abi-smoke tests/test_frontend_abi_smoke_c.c ${SOURCES_CORE} ${SOURCES_A2_MANDATORY} ${SOURCES_DBG_STUBS} ${SOURCES_A2_OPTIONAL} src/frontends/headless/Stubs.cpp)
+        add_executable(test-frontend-abi-smoke tests/test_frontend_abi_smoke_c.c ${SOURCES_CORE} ${SOURCES_A2_MANDATORY} ${SOURCES_DBG_STUBS} ${SOURCES_A2_OPTIONAL})
         add_dependencies(test-frontend-abi-smoke generate_xpms generate_embedded_roms)
         if(PERIPHERAL_MODULES)
             add_dependencies(test-frontend-abi-smoke ${PERIPHERAL_MODULES})
@@ -1635,7 +1633,7 @@ if(ENABLE_FUZZING)
     set(FUZZ_FLAGS "-fsanitize=fuzzer,address,undefined")
 
     macro(add_linapple_fuzzer name source)
-        add_executable(${name} ${source} ${SOURCES_CORE} ${SOURCES_A2_MANDATORY} ${SOURCES_DBG} ${SOURCES_A2_OPTIONAL} src/frontends/headless/Stubs.cpp)
+        add_executable(${name} ${source} ${SOURCES_CORE} ${SOURCES_A2_MANDATORY} ${SOURCES_DBG} ${SOURCES_A2_OPTIONAL})
         add_dependencies(${name} generate_xpms)
         target_include_directories(${name} PRIVATE ${LINAPPLE_INCLUDES})
         target_compile_definitions(${name} PRIVATE ${PERIPHERAL_DEFINITIONS} ENABLE_RIFF)

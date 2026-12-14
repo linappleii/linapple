@@ -84,7 +84,7 @@ auto sdl_handle_event(SDL_Event* event) -> void {
   switch (event->type) {
     case SDL_EVENT_QUIT:
     case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
-      system_state.mode = app_mode_exit;
+      linapple_set_mode(app_mode_exit);
       break;
 
     case SDL_EVENT_WINDOW_RESIZED:
@@ -147,13 +147,13 @@ auto sdl_handle_event(SDL_Event* event) -> void {
         keyboard_press_caps_lock(mymod);
       } else if (mysym == SDLK_PAUSE) {
         mouse_input_release();
-        switch (system_state.mode) {
+        switch (linapple_get_mode()) {
           case app_mode_running:
-            system_state.mode = app_mode_paused;
+            linapple_set_mode(app_mode_paused);
             audio_mixer_set_fade(fade_out);
             break;
           case app_mode_paused:
-            system_state.mode = app_mode_running;
+            linapple_set_mode(app_mode_running);
             audio_mixer_set_fade(fade_in);
             break;
           case app_mode_stepping:
@@ -167,17 +167,17 @@ auto sdl_handle_event(SDL_Event* event) -> void {
             break;
         }
         draw_status_area(draw_title);
-        if ((system_state.mode != app_mode_logo) &&
-            (system_state.mode != app_mode_debug)) {
+        if ((linapple_get_mode() != app_mode_logo) &&
+            (linapple_get_mode() != app_mode_debug)) {
           linapple_video_redraw();
         }
         frontend_state.reset_timing = true;
       } else if (mysym == SDLK_SCROLLLOCK) {
         const bool turbo = linapple_toggle_turbo();
         std::printf("Turbo mode: %s\n", turbo ? "ON" : "OFF");
-      } else if ((system_state.mode == app_mode_running) ||
-                 (system_state.mode == app_mode_logo) ||
-                 (system_state.mode == app_mode_stepping)) {
+      } else if ((linapple_get_mode() == app_mode_running) ||
+                 (linapple_get_mode() == app_mode_logo) ||
+                 (linapple_get_mode() == app_mode_stepping)) {
 #if ENABLE_DEBUGGER
         linapple_debug_clear_key_latch();
 #endif
@@ -190,7 +190,7 @@ auto sdl_handle_event(SDL_Event* event) -> void {
           }
         }
 #if ENABLE_DEBUGGER
-      } else if (system_state.mode == app_mode_debug) {
+      } else if (linapple_get_mode() == app_mode_debug) {
         const LinAppleKey core_key = frontend_to_core_key(mysym, mymod);
         if (core_key != linapple_key_unknown) {
           linapple_debug_send_key(core_key);

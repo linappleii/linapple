@@ -2,6 +2,7 @@
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 
 #include "apple2/peripherals/Peripheral_Internal.h"
+#include "core/CoreState.h"
 #include "core/LinAppleCore.h"
 #include "doctest.h"
 

@@ -224,6 +224,18 @@ void peripheral_load_state_by_name(int slot, const char* name,
 void peripheral_get_manifest(void* manifest);
 bool peripheral_verify_manifest(const void* manifest);
 
+void peripheral_manager_init(void);
+void peripheral_manager_reset(void);
+void peripheral_manager_shutdown(void);
+void peripheral_manager_think(uint32_t cycles);
+
+// UINT64_MAX when no card asked to be woken; the pass wakes each due card
+// once, in slot order, at every slice boundary.
+uint64_t peripheral_next_event_cycle(void);
+void peripheral_service_events(uint64_t now);
+void peripheral_manager_on_vblank(bool vblank);
+bool peripheral_is_any_active(void);
+
 #ifdef __cplusplus
 }
 #endif

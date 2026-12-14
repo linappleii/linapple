@@ -167,6 +167,13 @@ LinappleStatus frontend_abi_c_config_get_bool(const char* section,
 LinappleStatus frontend_abi_c_config_set_bool(const char* section,
                                               const char* key, bool value);
 
+double frontend_abi_c_get_clock_hz(void);
+uint32_t frontend_abi_c_video_get_cycles_per_frame(void);
+void frontend_abi_c_set_turbo(bool turbo);
+bool frontend_abi_c_set_disk_turbo(bool enabled);
+bool frontend_abi_c_is_full_speed(void);
+uint32_t frontend_abi_c_run_frame(uint32_t cycles);
+
 #ifdef __cplusplus
 }
 #endif

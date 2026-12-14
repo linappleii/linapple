@@ -565,3 +565,21 @@ LinappleStatus frontend_abi_c_config_set_bool(const char* section,
                                               const char* key, bool value) {
   return linapple_config_set_bool(section, key, value);
 }
+
+double frontend_abi_c_get_clock_hz(void) { return linapple_get_clock_hz(); }
+
+uint32_t frontend_abi_c_video_get_cycles_per_frame(void) {
+  return linapple_video_get_cycles_per_frame();
+}
+
+void frontend_abi_c_set_turbo(bool turbo) { linapple_set_turbo(turbo); }
+
+bool frontend_abi_c_set_disk_turbo(bool enabled) {
+  return linapple_set_disk_turbo(enabled);
+}
+
+bool frontend_abi_c_is_full_speed(void) { return linapple_is_full_speed(); }
+
+uint32_t frontend_abi_c_run_frame(uint32_t cycles) {
+  return linapple_run_frame(cycles);
+}

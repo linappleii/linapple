@@ -255,13 +255,13 @@ auto handle_mouse_motion(const SDL_MouseMotionEvent& motion) -> void {
 
 auto handle_pause_key() -> void {
   mouse_input_release();
-  switch (system_state.mode) {
+  switch (linapple_get_mode()) {
     case app_mode_running:
-      system_state.mode = app_mode_paused;
+      linapple_set_mode(app_mode_paused);
       audio_mixer_set_fade(fade_out);
       break;
     case app_mode_paused:
-      system_state.mode = app_mode_running;
+      linapple_set_mode(app_mode_running);
       audio_mixer_set_fade(fade_in);
       break;
     case app_mode_stepping:
@@ -275,8 +275,8 @@ auto handle_pause_key() -> void {
       break;
   }
   draw_status_area(draw_title);
-  if ((system_state.mode != app_mode_logo) &&
-      (system_state.mode != app_mode_debug)) {
+  if ((linapple_get_mode() != app_mode_logo) &&
+      (linapple_get_mode() != app_mode_debug)) {
     linapple_video_redraw();
   }
   frontend_state.reset_timing = true;
@@ -333,9 +333,9 @@ auto handle_key_down(SDLKey key_sym, SDLMod key_mod, uint8_t scancode) -> void {
     return;
   }
 
-  if ((system_state.mode == app_mode_running) ||
-      (system_state.mode == app_mode_logo) ||
-      (system_state.mode == app_mode_stepping)) {
+  if ((linapple_get_mode() == app_mode_running) ||
+      (linapple_get_mode() == app_mode_logo) ||
+      (linapple_get_mode() == app_mode_stepping)) {
 #if ENABLE_DEBUGGER
     linapple_debug_clear_key_latch();
 #endif
@@ -350,7 +350,7 @@ auto handle_key_down(SDLKey key_sym, SDLMod key_mod, uint8_t scancode) -> void {
   }
 
 #if ENABLE_DEBUGGER
-  if (system_state.mode == app_mode_debug) {
+  if (linapple_get_mode() == app_mode_debug) {
     const LinAppleKey core_key = frontend_to_core_key(key_sym, key_mod);
     if (core_key != linapple_key_unknown) {
       linapple_debug_send_key(core_key);
@@ -405,7 +405,7 @@ auto sdl_handle_event(SDL_Event* event) -> void {
 
   switch (event->type) {
     case SDL_QUIT:
-      system_state.mode = app_mode_exit;
+      linapple_set_mode(app_mode_exit);
       break;
 
     case SDL_VIDEORESIZE:

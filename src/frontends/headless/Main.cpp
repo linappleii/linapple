@@ -67,7 +67,7 @@ auto main(int argc, char** argv) -> int {
   constexpr int headless_frames = 60;
   constexpr int apple2_frame_cycles = 17030;
 
-  for (int i = 0; i < headless_frames && system_state.mode != app_mode_exit;
+  for (int i = 0; i < headless_frames && linapple_get_mode() != app_mode_exit;
        ++i) {
     linapple_run_frame(apple2_frame_cycles);
   }

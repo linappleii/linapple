@@ -3,6 +3,7 @@
 #include <vector>
 
 #include "apple2/Apple2Types.h"
+#include "core/CoreState.h"
 #include "core/LinAppleCore.h"
 #include "doctest.h"
 #include "frontends/common/FramePacer.h"

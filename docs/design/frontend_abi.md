@@ -47,6 +47,13 @@ Debugger).
      outside it, which an enum parameter would make undefined behaviour. Each
      ABI enum that restates an internal one is checked against it at compile
      time.
+   - The ABI headers declare only C ABI: no internal state or C++ entry
+     point. A frontend reads and sets mode, speed, turbo and the video
+     standard through calls. `linapple_video_set_standard` also sets the 6502
+     clock (`linapple_get_clock_hz`) and the cycles in one frame
+     (`linapple_video_get_cycles_per_frame`), which a frontend paces frames
+     by. `linapple_is_full_speed` reports whether the last frame ran at full
+     speed.
    - `linapple_set_mode` refuses `app_mode_debug` and `app_mode_stepping`, so
      the core never sits in a debugger mode with no debugger entered. Only
      `linapple_debug_enter` reaches them.
@@ -82,10 +89,10 @@ Debugger).
 | :--- | :--- |
 | `src/core/LinAppleCore.h` | Umbrella header, ABI version, lifecycle, frame execution, reset, machine/language/speed/turbo, callback registration |
 | `src/core/LinAppleCore_Types.h` | `LinappleStatus`, `AppMode`, `LinappleMachineType`, `LinappleLanguage`, `LinAppleKey`, `LinappleByteSpan`, `LinappleStringBuf`, `LinappleFrameView`, `LinappleFrontendCallbacks` |
-| `src/core/LinAppleCore_Video.h` | Video dimensions, monitor modes, NTSC/PAL, budget mode, LEDs, locked framebuffer view, TUI text-screen snapshot (`LinappleTextScreen`) |
+| `src/core/LinAppleCore_Video.h` | Video dimensions, monitor modes, NTSC/PAL and cycles per frame, budget mode, LEDs, locked framebuffer view, TUI text-screen snapshot (`LinappleTextScreen`) |
 | `src/core/LinAppleCore_Audio.h` | Planar float PCM audio callbacks & source discovery (`Peripheral_Audio.h`) |
 | `src/core/LinAppleCore_Input.h` | Keyboard events, modifiers, REPT, rocker switch, game-port switches & pulldowns |
-| `src/core/LinAppleCore_Peripheral.h` | Catalog & active slot introspection, `ByteSink` host stream binding, activity polling, command flush, synchronous command |
+| `src/core/LinAppleCore_Peripheral.h` | Catalog & active slot introspection, `ByteSink` host stream binding, activity polling, card reset, command flush, synchronous command |
 | `src/core/LinAppleCore_Snapshot.h` | Atomic file save/load and two-pass in-memory snapshot save/load |
 | `src/core/LinAppleCore_Config.h` | Core/Peripheral config get/set/load/save and Host Time Source (host, fixed, offset, custom provider) |
 | `src/core/LinAppleCore_Debug.h` | Integrated debugger availability, enable/disable, enter/exit/break/refresh, key/mouse input, XRGB8888 debug frame, 80×48 TUI debug text screen |

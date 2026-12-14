@@ -19,6 +19,7 @@
 
 #include "apple2/Apple2Types.h"
 #include "core/Asset.h"
+#include "core/CoreState.h"
 #include "core/LinAppleCore.h"
 #include "frontends/common/VideoSurface.h"
 

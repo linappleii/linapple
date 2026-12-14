@@ -9,6 +9,7 @@
 #include "Debugger_Types.h"
 #include "apple2/SnapshotTypes.h"
 #include "apple2/Video.h"
+#include "core/CoreState.h"
 #include "core/LinAppleCore.h"
 
 auto debug_display(bool bInitDisasm) -> void {

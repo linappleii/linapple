@@ -123,8 +123,8 @@ typedef enum {
   app_mode_exit,
 } AppMode;
 
-/* Matches Apple2Type numeric values without exposing internal apple2 headers.
- */
+/* Matches the core's machine type numbering without exposing internal
+   headers. */
 typedef enum {
   linapple_machine_apple2 = 0,
   linapple_machine_apple2_plus = 1,
@@ -138,7 +138,8 @@ typedef enum {
   linapple_machine_clone_tk3000e = 0x13,
 } LinappleMachineType;
 
-/* Matches Apple2Language numeric values without exposing internal headers. */
+/* Matches the core's keyboard language numbering without exposing internal
+   headers. */
 typedef enum {
   linapple_lang_us = 1,
   linapple_lang_uk = 2,
