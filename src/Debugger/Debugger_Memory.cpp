@@ -22,7 +22,7 @@
 #include "apple2/Memory.h"
 #include "apple2/Video.h"
 #include "core/CoreState.h"
-#include "core/LinAppleCore.h"
+#include "core/Registry.h"
 #include "core/Util_Path.h"
 #include "core/Util_Text.h"
 

@@ -205,11 +205,13 @@ auto apply_option(OptId id, const char* val, AppConfig* config) -> int {
           static_cast<uint16_t>(std::strtol(val, nullptr, 0));
       break;
     case opt_test_6502:
-      config->apple2_type = A2TYPE_APPLE2PLUS;
+      config->apple2_type = static_cast<decltype(config->apple2_type)>(
+          linapple_machine_apple2_plus);
       config->apple2_type_explicit = true;
       break;
     case opt_test_65c02:
-      config->apple2_type = A2TYPE_APPLE2EENHANCED;
+      config->apple2_type = static_cast<decltype(config->apple2_type)>(
+          linapple_machine_apple2e_enhanced);
       config->apple2_type_explicit = true;
       break;
     case opt_audio_dump:

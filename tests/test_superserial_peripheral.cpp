@@ -153,8 +153,7 @@ class BenchHost {
     (void)executed_cycles;
     return 0;
   }
-  static auto bench_sink_open(void* instance, int slot,
-                              PeripheralSinkKind kind) -> void* {
+  static auto bench_sink_open(void* instance, int slot, int32_t kind) -> void* {
     (void)instance;
     (void)slot;
     (void)kind;

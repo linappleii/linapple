@@ -92,7 +92,7 @@ typedef struct {
   // write is dropped and the sink is not ready, like a printer switched off; a
   // NULL token is answered the same way. Appended last for the same reason as
   // ReadFloatingBus.
-  void* (*SinkOpen)(void* instance, int slot, PeripheralSinkKind kind);
+  void* (*SinkOpen)(void* instance, int slot, int32_t kind);
   void (*SinkWrite)(void* sink, uint8_t byte);
   bool (*SinkReady)(void* sink);
   void (*SinkClose)(void* sink);

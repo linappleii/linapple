@@ -108,14 +108,19 @@ static void test_on_log(void* ctx, PeripheralLogLevel level,
 
 static void log_audio_event(FrontendAbiAudioEventLog* log, int slot,
                             const char* peripheral_id) {
-  if (log->count < frontend_abi_audio_event_capacity) {
+  if (log->count >= 0 && log->count < frontend_abi_audio_event_capacity) {
     FrontendAbiAudioEvent* event = &log->events[log->count];
     event->slot = slot;
     event->has_id = peripheral_id != NULL;
     event->id[0] = '\0';
     if (peripheral_id != NULL) {
-      strncpy(event->id, peripheral_id, sizeof(event->id) - 1);
-      event->id[sizeof(event->id) - 1] = '\0';
+      /* A byte loop rather than strncpy: GCC's fortified strncpy reports
+         false out-of-bounds errors here under -fsanitize=thread. */
+      size_t i = 0;
+      for (; i + 1 < sizeof(event->id) && peripheral_id[i] != '\0'; ++i) {
+        event->id[i] = peripheral_id[i];
+      }
+      event->id[i] = '\0';
     }
   }
   log->count += 1;

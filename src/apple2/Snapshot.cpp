@@ -14,7 +14,6 @@
 #include "apple2/peripherals/Peripheral.h"
 #include "apple2/peripherals/Peripheral_Internal.h"
 #include "apple2/peripherals/Peripheral_Types.h"
-#include "core/LinAppleCore.h"
 #include "core/Log.h"
 
 namespace {

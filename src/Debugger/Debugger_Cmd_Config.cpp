@@ -19,7 +19,6 @@
 #include "Util_MemoryTextFile.h"
 #include "apple2/Video.h"
 #include "core/CoreState.h"
-#include "core/LinAppleCore.h"
 #include "core/Util_Path.h"
 
 // Globals originally from Debug.cpp

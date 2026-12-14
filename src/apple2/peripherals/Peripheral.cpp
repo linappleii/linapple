@@ -880,7 +880,7 @@ static auto sink_attach(SinkRecord& record) -> bool {
   return true;
 }
 
-static auto sink_kind_is_known(PeripheralSinkKind kind) -> bool {
+static auto sink_kind_is_known(int32_t kind) -> bool {
   return kind == peripheral_sink_printer || kind == peripheral_sink_serial;
 }
 
@@ -901,21 +901,21 @@ auto linapple_time_get_current(HostLocalTime* out) -> bool {
   return host_get_local_time(out);
 }
 
-static auto host_sink_open(void* instance, int slot, PeripheralSinkKind kind)
-    -> void* {
+static auto host_sink_open(void* instance, int slot, int32_t kind) -> void* {
   (void)instance;
   if (slot < min_slot_with_rom || slot > max_slot_with_rom ||
       !sink_kind_is_known(kind)) {
     return nullptr;
   }
+  const auto validated_kind = static_cast<PeripheralSinkKind>(kind);
   SinkRecord& record = sink_records.at(static_cast<size_t>(slot - 1));
   // The frontend names a destination by slot, so a slot streams one kind at a
   // time: a second kind would write into the first one's file.
-  if (record.opened && record.kind != kind) {
+  if (record.opened && record.kind != validated_kind) {
     return nullptr;
   }
   record.slot = slot;
-  record.kind = kind;
+  record.kind = validated_kind;
   return &record;
 }
 

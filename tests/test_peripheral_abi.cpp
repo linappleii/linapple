@@ -2,7 +2,6 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
-#include <cstring>
 #include <string>
 
 #include "apple2/Memory.h"
@@ -605,15 +604,11 @@ TEST_CASE(
   CHECK(host->SinkOpen(instance, 0, peripheral_sink_printer) == nullptr);
   CHECK(host->SinkOpen(instance, 8, peripheral_sink_printer) == nullptr);
   CHECK(host->SinkOpen(instance, -1, peripheral_sink_printer) == nullptr);
-  CHECK(host->SinkOpen(instance, 1, static_cast<PeripheralSinkKind>(0)) ==
-        nullptr);
-  constexpr int retired_kind = 3;
-  constexpr int past_last_kind = 4;
-  PeripheralSinkKind raw_kind{};
-  std::memcpy(&raw_kind, &retired_kind, sizeof(retired_kind));
-  CHECK(host->SinkOpen(instance, 1, raw_kind) == nullptr);
-  std::memcpy(&raw_kind, &past_last_kind, sizeof(past_last_kind));
-  CHECK(host->SinkOpen(instance, 1, raw_kind) == nullptr);
+  CHECK(host->SinkOpen(instance, 1, 0) == nullptr);
+  constexpr int32_t retired_kind = 3;
+  constexpr int32_t past_last_kind = 4;
+  CHECK(host->SinkOpen(instance, 1, retired_kind) == nullptr);
+  CHECK(host->SinkOpen(instance, 1, past_last_kind) == nullptr);
   CHECK(host->SinkOpen(instance, 1, peripheral_sink_printer) != nullptr);
   CHECK(host->SinkOpen(instance, 7, peripheral_sink_serial) != nullptr);
 

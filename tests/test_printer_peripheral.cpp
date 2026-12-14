@@ -468,14 +468,14 @@ class MockHost {
     return floating_bus_marker(executed_cycles);
   }
 
-  static auto mock_sink_open(void* instance, int slot,
-                             PeripheralSinkKind kind) -> void* {
+  static auto mock_sink_open(void* instance, int slot, int32_t kind) -> void* {
     (void)instance;
-    if (active_host == nullptr || slot < 1 || slot > 7) {
+    if (active_host == nullptr || slot < 1 || slot > 7 ||
+        (kind != peripheral_sink_printer && kind != peripheral_sink_serial)) {
       return nullptr;
     }
     MockSink& record = active_host->sinks_.at(static_cast<size_t>(slot));
-    record.kind = kind;
+    record.kind = static_cast<PeripheralSinkKind>(kind);
     return &record;
   }
 

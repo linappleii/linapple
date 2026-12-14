@@ -8,7 +8,6 @@
 #include <vector>
 
 #if ENABLE_FTP
-#include "core/LinAppleCore.h"
 #include "core/Util_Path.h"
 #include "core/Util_Text.h"
 #include "frontends/common/FrontendState.h"
