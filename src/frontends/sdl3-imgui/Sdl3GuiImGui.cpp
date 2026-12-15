@@ -23,18 +23,18 @@
 #include <queue>
 #include <string>
 
-#include "core/LinAppleCore.h"
-#include "frontends/common/Frontend.h"
-#include "frontends/common/FrontendConfig.h"
-#include "frontends/common/FrontendState.h"
-#include "frontends/common/KeyboardTranslator.h"
-#include "frontends/common/SaveStateManager.h"
-#include "frontends/common/imgui/ImGuiApp.h"
-#include "frontends/common/imgui/ImGuiBackend.h"
-#include "frontends/common/sdl/JoystickFrontend.h"
-#include "frontends/common/sdl/MouseInput.h"
-#include "frontends/sdl3-imgui/Frame.h"
-#include "frontends/sdl3-imgui/Sdl3Gui.h"
+#include "common/Frontend.h"
+#include "common/FrontendConfig.h"
+#include "common/FrontendState.h"
+#include "common/KeyboardTranslator.h"
+#include "common/SaveStateManager.h"
+#include "common/imgui/ImGuiApp.h"
+#include "common/imgui/ImGuiBackend.h"
+#include "common/sdl/JoystickFrontend.h"
+#include "common/sdl/MouseInput.h"
+#include "linapple/LinAppleCore.h"
+#include "sdl3-imgui/Frame.h"
+#include "sdl3-imgui/Sdl3Gui.h"
 
 namespace {
 

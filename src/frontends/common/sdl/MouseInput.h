@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #pragma once
 
-#include "frontends/common/MouseFrontend.h"
+#include "common/MouseFrontend.h"
 
 enum class MouseHostButton : uint8_t { left, middle, right, other };
 

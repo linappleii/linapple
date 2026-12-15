@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-#include "frontends/sdl2/SDL_Video.h"
+#include "sdl2/SDL_Video.h"
 
 #include <SDL2/SDL_pixels.h>
 #include <SDL2/SDL_surface.h>

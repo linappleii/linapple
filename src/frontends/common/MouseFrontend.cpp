@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-only
-#include "frontends/common/MouseFrontend.h"
+#include "common/MouseFrontend.h"
 
 #include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
 
-#include "core/LinAppleCore.h"
-#include "frontends/common/FrontendConfig.h"
+#include "common/FrontendConfig.h"
+#include "linapple/LinAppleCore.h"
 
 namespace {
 

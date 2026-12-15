@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #include <cstdint>
 
+#include "Peripheral.h"
 #include "apple2/Apple2Types.h"
 #include "apple2/Memory.h"
-#include "apple2/peripherals/Peripheral.h"
-#include "core/LinAppleCore.h"
 #include "doctest.h"
+#include "linapple/LinAppleCore.h"
 
 namespace {
 

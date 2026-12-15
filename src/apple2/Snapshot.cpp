@@ -6,14 +6,14 @@
 #include <cstdint>
 #include <cstring>
 
+#include "Peripheral.h"
+#include "Peripheral_Types.h"
 #include "apple2/Apple2Types.h"
 #include "apple2/CPU.h"
 #include "apple2/Memory.h"
 #include "apple2/SnapshotTypes.h"
 #include "apple2/Video.h"
-#include "apple2/peripherals/Peripheral.h"
 #include "apple2/peripherals/Peripheral_Internal.h"
-#include "apple2/peripherals/Peripheral_Types.h"
 #include "core/Log.h"
 
 namespace {

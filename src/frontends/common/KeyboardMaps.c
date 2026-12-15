@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
-#include "frontends/common/KeyboardMaps.h"
+#include "common/KeyboardMaps.h"
 
 const Apple2KeyboardMap map_us = {
     "US",

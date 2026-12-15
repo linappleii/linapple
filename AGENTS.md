@@ -207,18 +207,22 @@ More on building in [BUILD.md](BUILD.md).
     `HarddiskCommands.h`, `MockingboardCommands.h`, `MouseCommands.h`) are
     included directly by consumers that send or handle those commands, rather
     than being re-exported through `Peripheral_Types.h`.
-  - The four greps below print nothing on a conforming tree; any line they
-    print is a violation:
+  - The boundary walls are enforced at compile time via isolated CMake include
+    roots (`src/abi/linapple/`, `src/util/include/util/`,
+    `src/apple2/peripherals/abi/`, `driver_abi/`, and per-layer targets without
+    `-I src`). The greps below also print nothing on a conforming tree; any
+    line they print is a violation:
 
     ```bash
     for d in src/apple2/peripherals/*/; do n=$(basename "$d")
       grep -rnE '#include\s*"apple2/peripherals/[a-z_]+/' "$d" \
         | grep -vE "\"apple2/peripherals/$n/"; done
-    grep -rnE '#include\s*"(apple2/peripherals/[a-z_]+/|core/LinAppleCore|frontends/)' \
+    grep -rnE '#include\s*"(apple2/peripherals/[a-z_]+/|core/LinAppleCore|linapple/|frontends/)' \
       src/apple2/chips src/apple2/media
-    grep -rnE '#include\s*"(apple2/|Debugger/)' src/frontends/
-    grep -rnE '#include\s*"core/' src/frontends/ | grep -vE '"core/LinAppleCore'
+    grep -rnE '#include\s*"(apple2/|Debugger/|core/)' src/frontends/
     grep -rnE '#include\s*"frontends/' src/core src/Debugger
+    grep -rnE '#include\s*"\.\./' \
+      src/abi src/util src/frontends src/apple2/chips src/apple2/media src/apple2/peripherals
     ```
 
 - **Designated initialisers** in the driver and peripheral descriptors are a

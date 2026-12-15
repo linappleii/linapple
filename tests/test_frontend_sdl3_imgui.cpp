@@ -5,13 +5,13 @@
 #include <doctest.h>
 
 #include "apple2/Video.h"
-#include "core/LinAppleCore.h"
 #include "frontends/common/Frontend.h"
 #include "frontends/common/FrontendState.h"
 #include "frontends/common/KeyboardTranslator.h"
 #include "frontends/common/imgui/ImGuiApp.h"
 #include "frontends/sdl3-imgui/Frame.h"
 #include "frontends/sdl3-imgui/Sdl3Gui.h"
+#include "linapple/LinAppleCore.h"
 
 auto sdl_handle_event(SDL_Event* event) -> void;
 

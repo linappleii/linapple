@@ -7,7 +7,7 @@
 #include <cstdint>
 #include <cstdio>
 
-#include "core/LinAppleCore.h"
+#include "linapple/LinAppleCore.h"
 
 namespace frontend_log {
 

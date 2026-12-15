@@ -8,7 +8,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "apple2/peripherals/Peripheral_Subsystems.h"
+#include "DiskFormatDriver.h"
+#include "Peripheral_Subsystems.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -26,14 +27,8 @@ enum { disk_drive_count = 2 };
 enum {
   max_disk_full_path_len = 255,
 
-  tracks_per_disk = 40,
   phases_per_track = 2,
-  // Two stepper phases a track and two half steps a phase: a whole-track
-  // format serves the same surface for all four quarter tracks of a cylinder.
-  quarter_tracks_per_cylinder = 4,
   max_disk_phases = 80,
-  nibbles_per_track = 6656,
-  sectors_per_track = 16,
 
   // One limit for every disk path the card handles, command and query alike:
   // a path that survives an insert must survive coming back out.

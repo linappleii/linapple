@@ -9,9 +9,9 @@
 
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 
-#include "apple2/peripherals/disk/DiskError.h"
-#include "apple2/peripherals/disk/DiskFormatDriver.h"
-#include "apple2/peripherals/disk/DiskLoader.h"
+#include "DiskError.h"
+#include "DiskFormatDriver.h"
+#include "DiskLoader.h"
 #include "apple2/peripherals/disk/formats/Woz1Driver.h"
 #include "apple2/peripherals/disk/formats/Woz2Driver.h"
 #include "doctest.h"

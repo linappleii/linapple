@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-#include "apple2/peripherals/harddisk/Harddisk.h"
+#include "Harddisk.h"
 
 #include <algorithm>
 #include <array>
@@ -10,14 +10,14 @@
 #include <new>
 #include <string>
 
-#include "apple2/peripherals/Peripheral.h"
-#include "apple2/peripherals/Peripheral_Storage.h"
-#include "apple2/peripherals/Peripheral_Subsystems.h"
-#include "apple2/peripherals/Peripheral_Types.h"
-#include "apple2/peripherals/harddisk/HarddiskCommands.h"
-#include "apple2/peripherals/harddisk/HarddiskError.h"
-#include "apple2/peripherals/harddisk/HarddiskFormatDriver.h"
-#include "apple2/peripherals/harddisk/HarddiskLoader.h"
+#include "HarddiskCommands.h"
+#include "HarddiskError.h"
+#include "HarddiskFormatDriver.h"
+#include "HarddiskLoader.h"
+#include "Peripheral.h"
+#include "Peripheral_Storage.h"
+#include "Peripheral_Subsystems.h"
+#include "Peripheral_Types.h"
 #include "util/Util_Text.h"
 
 namespace {

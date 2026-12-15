@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-#include "frontends/common/imgui/ImGuiPanels.h"
+#include "common/imgui/ImGuiPanels.h"
 
 #include <imgui.h>
 #include <sys/stat.h>
@@ -13,21 +13,21 @@
 #include <string>
 #include <vector>
 
-#include "core/LinAppleCore.h"
-#include "core/LinAppleCore_Controls.h"
-#include "frontends/common/ControlsFrontend.h"
-#include "frontends/common/FrontendConfig.h"
-#include "frontends/common/FrontendState.h"
-#include "frontends/common/HarddiskFrontend.h"
-#include "frontends/common/JoystickConfig.h"
-#include "frontends/common/KeyboardTranslator.h"
-#include "frontends/common/MouseFrontend.h"
-#include "frontends/common/PrinterFrontend.h"
-#include "frontends/common/SaveStateManager.h"
-#include "frontends/common/StorageFrontend.h"
-#include "frontends/common/SuperSerialFrontend.h"
-#include "frontends/common/imgui/ImGuiApp.h"
-#include "frontends/common/imgui/ImGuiBackend.h"
+#include "common/ControlsFrontend.h"
+#include "common/FrontendConfig.h"
+#include "common/FrontendState.h"
+#include "common/HarddiskFrontend.h"
+#include "common/JoystickConfig.h"
+#include "common/KeyboardTranslator.h"
+#include "common/MouseFrontend.h"
+#include "common/PrinterFrontend.h"
+#include "common/SaveStateManager.h"
+#include "common/StorageFrontend.h"
+#include "common/SuperSerialFrontend.h"
+#include "common/imgui/ImGuiApp.h"
+#include "common/imgui/ImGuiBackend.h"
+#include "linapple/LinAppleCore.h"
+#include "linapple/LinAppleCore_Controls.h"
 
 namespace {
 

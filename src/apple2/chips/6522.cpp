@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-#include "apple2/chips/6522.h"
+#include "6522.h"
 
 #include <cstdint>
 

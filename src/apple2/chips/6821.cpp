@@ -3,7 +3,7 @@
 // Hardware reference for "Datasheet Page X" citations in this file:
 // Motorola Semiconductor MC6821 NMOS Peripheral Interface Adapter (PIA)
 // https://colorcomputerarchive.com/repo/Documents/Datasheets/MC6821%20NMOS%20Peripheral%20Interface%20Adapter%20(Motorola).pdf
-#include "apple2/chips/6821.h"
+#include "6821.h"
 
 #include <cstdint>
 

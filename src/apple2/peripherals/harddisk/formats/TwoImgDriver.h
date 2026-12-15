@@ -8,8 +8,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#include "apple2/peripherals/harddisk/HarddiskError.h"
-#include "apple2/peripherals/harddisk/HarddiskFormatDriver.h"
+#include "HarddiskError.h"
+#include "HarddiskFormatDriver.h"
 
 #ifdef __cplusplus
 extern "C" {

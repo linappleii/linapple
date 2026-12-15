@@ -3,7 +3,7 @@
 
 #include <string>
 
-#include "core/LinAppleCore_Peripheral.h"
+#include "linapple/LinAppleCore_Peripheral.h"
 
 struct SuperSerialFrontendSettings {
   // A device path, a regular file that must exist, "pty" for a pseudo-terminal

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-#include "frontends/common/KeyboardTranslator.h"
+#include "common/KeyboardTranslator.h"
 
 #include <algorithm>
 #include <array>
@@ -11,9 +11,9 @@
 #include <string>
 #include <vector>
 
-#include "core/LinAppleCore.h"
-#include "frontends/common/FrontendConfig.h"
-#include "frontends/common/KeyboardMaps.h"
+#include "common/FrontendConfig.h"
+#include "common/KeyboardMaps.h"
+#include "linapple/LinAppleCore.h"
 
 namespace keyboard_translator {
 

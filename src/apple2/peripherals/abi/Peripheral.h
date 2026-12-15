@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "apple2/peripherals/Peripheral_Types.h"
+#include "Peripheral_Types.h"
 
 // NOLINTBEGIN(modernize-use-using, cppcoreguidelines-macro-usage, modernize-use-trailing-return-type, readability-identifier-naming, readability-redundant-declaration)
 
@@ -145,11 +145,11 @@ typedef struct Peripheral {
   void (*on_vblank)(void* instance, bool vblank);
   PeripheralStatus (*save_state)(void* instance, void* buffer, size_t* size);
   PeripheralStatus (*load_state)(void* instance, const void* buffer,
-                                   size_t size);
-  PeripheralStatus (*command)(void* instance, uint32_t cmd_id,
-                                const void* data, size_t size);
+                                 size_t size);
+  PeripheralStatus (*command)(void* instance, uint32_t cmd_id, const void* data,
+                              size_t size);
   PeripheralStatus (*query)(void* instance, uint32_t cmd_id, void* out,
-                              size_t* out_size);
+                            size_t* out_size);
 } Peripheral;
 
 // Export probe symbol for dynamic plugins.
@@ -157,25 +157,25 @@ typedef struct Peripheral {
 
 #ifdef BUILD_SHARED_PERIPHERAL
 #ifdef __cplusplus
-#define PERIPHERAL_REGISTER(peripheral_struct)                    \
-  extern "C" {                                                    \
+#define PERIPHERAL_REGISTER(peripheral_struct)                  \
+  extern "C" {                                                  \
   PERIPHERAL_EXPORT Peripheral linapple_peripheral_descriptor = \
-      peripheral_struct;                                          \
+      peripheral_struct;                                        \
   }
 #else
-#define PERIPHERAL_REGISTER(peripheral_struct)                    \
+#define PERIPHERAL_REGISTER(peripheral_struct)                  \
   PERIPHERAL_EXPORT Peripheral linapple_peripheral_descriptor = \
       peripheral_struct;
 #endif
 #else
 #ifdef __cplusplus
-#define PERIPHERAL_REGISTER(peripheral_struct)             \
-  namespace {                                              \
-  struct PeripheralRegistration_##peripheral_struct {      \
+#define PERIPHERAL_REGISTER(peripheral_struct)              \
+  namespace {                                               \
+  struct PeripheralRegistration_##peripheral_struct {       \
     PeripheralRegistration_##peripheral_struct() noexcept { \
-      peripheral_register_builtin(&(peripheral_struct));   \
-    }                                                      \
-  } registration_##peripheral_struct;                      \
+      peripheral_register_builtin(&(peripheral_struct));    \
+    }                                                       \
+  } registration_##peripheral_struct;                       \
   }
 #else
 #define PERIPHERAL_REGISTER(peripheral_struct)                              \
@@ -191,18 +191,18 @@ typedef struct Peripheral {
 int peripheral_register(Peripheral* api, int slot);
 void peripheral_register_builtin(Peripheral* api);
 int peripheral_unregister(int slot);
-PeripheralStatus peripheral_command(int slot, uint32_t cmd_id,
-                                      const void* data, size_t size);
+PeripheralStatus peripheral_command(int slot, uint32_t cmd_id, const void* data,
+                                    size_t size);
 PeripheralStatus peripheral_query(int slot, uint32_t cmd_id, void* out,
-                                    size_t* out_size);
+                                  size_t* out_size);
 // Send command to specific peripheral by descriptor ID (must call on emu
 // thread).
 PeripheralStatus peripheral_command_by_id(int slot, const char* peripheral_id,
-                                            uint32_t cmd_id, const void* data,
-                                            size_t size);
+                                          uint32_t cmd_id, const void* data,
+                                          size_t size);
 PeripheralStatus peripheral_query_by_id(int slot, const char* peripheral_id,
-                                          uint32_t cmd_id, void* out,
-                                          size_t* out_size);
+                                        uint32_t cmd_id, void* out,
+                                        size_t* out_size);
 int32_t peripheral_command_sync(int slot, const char* peripheral_id,
                                 uint32_t cmd_id, const void* data, size_t size,
                                 int32_t* out_result);
@@ -219,7 +219,7 @@ void peripheral_save_state(int slot, void* buffer, size_t* size);
 // peripheral_incompatible for an empty slot or a card that keeps no state,
 // so a refused frame is told apart from one nobody was there to take.
 PeripheralStatus peripheral_load_state(int slot, const void* buffer,
-                                         size_t size);
+                                       size_t size);
 void peripheral_save_state_by_name(int slot, const char* name, void* buffer,
                                    size_t* size);
 void peripheral_load_state_by_name(int slot, const char* name,

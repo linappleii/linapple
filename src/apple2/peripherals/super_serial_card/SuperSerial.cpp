@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-#include "apple2/peripherals/super_serial_card/SuperSerial.h"
+#include "SuperSerial.h"
 
 #include <cmath>
 #include <cstddef>
@@ -9,13 +9,13 @@
 #include <memory>
 #include <new>
 
-#include "apple2/chips/6551.h"
-#include "apple2/peripherals/Peripheral.h"
-#include "apple2/peripherals/Peripheral_Controls.h"
-#include "apple2/peripherals/Peripheral_Subsystems.h"
-#include "apple2/peripherals/Peripheral_Types.h"
-#include "apple2/peripherals/super_serial_card/SuperSerialCommands.h"
-#include "apple2/peripherals/super_serial_card/SuperSerialRom.h"
+#include "6551.h"
+#include "Peripheral.h"
+#include "Peripheral_Controls.h"
+#include "Peripheral_Subsystems.h"
+#include "Peripheral_Types.h"
+#include "SuperSerialCommands.h"
+#include "SuperSerialRom.h"
 
 namespace {
 

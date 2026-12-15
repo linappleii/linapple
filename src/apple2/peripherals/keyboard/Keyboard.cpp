@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
-#include "apple2/peripherals/keyboard/Keyboard.h"
+#include "Keyboard.h"
 
 #include <array>
 #include <cstddef>
@@ -9,10 +9,10 @@
 #include <memory>
 #include <new>
 
-#include "apple2/peripherals/Peripheral.h"
-#include "apple2/peripherals/Peripheral_Subsystems.h"
-#include "apple2/peripherals/Peripheral_Types.h"
-#include "apple2/peripherals/keyboard/KeyboardCommands.h"
+#include "KeyboardCommands.h"
+#include "Peripheral.h"
+#include "Peripheral_Subsystems.h"
+#include "Peripheral_Types.h"
 
 namespace {
 

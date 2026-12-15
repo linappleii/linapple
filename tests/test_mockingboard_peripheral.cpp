@@ -8,10 +8,10 @@
 #include <string>
 #include <vector>
 
-#include "apple2/peripherals/Peripheral.h"
-#include "apple2/peripherals/Peripheral_Audio.h"
+#include "Peripheral.h"
+#include "Peripheral_Audio.h"
+#include "Peripheral_Types.h"
 #include "apple2/peripherals/Peripheral_Internal.h"
-#include "apple2/peripherals/Peripheral_Types.h"
 #include "apple2/peripherals/mockingboard/MockingboardCommands.h"
 #include "doctest.h"
 

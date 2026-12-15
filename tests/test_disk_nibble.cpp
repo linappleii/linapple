@@ -12,11 +12,11 @@
 
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 
+#include "DiskEncoding.h"
+#include "DiskError.h"
+#include "DiskFormatDriver.h"
+#include "DiskLoader.h"
 #include "apple2/peripherals/disk/DiskCommands.h"
-#include "apple2/peripherals/disk/DiskEncoding.h"
-#include "apple2/peripherals/disk/DiskError.h"
-#include "apple2/peripherals/disk/DiskFormatDriver.h"
-#include "apple2/peripherals/disk/DiskLoader.h"
 #include "apple2/peripherals/disk/formats/Nb2Driver.h"
 #include "apple2/peripherals/disk/formats/NibDriver.h"
 #include "apple2/peripherals/disk/formats/NibbleDiskImage.h"

@@ -20,17 +20,17 @@
 
 #include "TuiDiskSelect.h"
 #include "TuiVideo.h"
-#include "core/LinAppleCore.h"
-#include "frontends/common/AppController.h"
-#include "frontends/common/AudioMixer.h"
-#include "frontends/common/FrontendConfig.h"
-#include "frontends/common/FrontendState.h"
-#include "frontends/common/HarddiskFrontend.h"
-#include "frontends/common/JoystickConfig.h"
-#include "frontends/common/KeyboardTranslator.h"
-#include "frontends/common/MouseFrontend.h"
-#include "frontends/common/SaveStateManager.h"
-#include "frontends/common/StorageFrontend.h"
+#include "common/AppController.h"
+#include "common/AudioMixer.h"
+#include "common/FrontendConfig.h"
+#include "common/FrontendState.h"
+#include "common/HarddiskFrontend.h"
+#include "common/JoystickConfig.h"
+#include "common/KeyboardTranslator.h"
+#include "common/MouseFrontend.h"
+#include "common/SaveStateManager.h"
+#include "common/StorageFrontend.h"
+#include "linapple/LinAppleCore.h"
 
 namespace {
 

@@ -9,11 +9,11 @@
 
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 
+#include "DiskEncoding.h"
+#include "DiskError.h"
+#include "DiskFormatDriver.h"
+#include "DiskLoader.h"
 #include "apple2/media/image_container/ImageContainer.h"
-#include "apple2/peripherals/disk/DiskEncoding.h"
-#include "apple2/peripherals/disk/DiskError.h"
-#include "apple2/peripherals/disk/DiskFormatDriver.h"
-#include "apple2/peripherals/disk/DiskLoader.h"
 #include "doctest.h"
 #include "test_fixtures.h"
 #include "util/Util_Path.h"

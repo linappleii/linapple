@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-#include "frontends/sdl3/SDL_Asset.h"
+#include "sdl3/SDL_Asset.h"
 
 #include <SDL3/SDL_error.h>
 #include <SDL3/SDL_surface.h>
@@ -7,7 +7,7 @@
 #include <cstdio>
 #include <string>
 
-#include "frontends/sdl3/SdlPtr.h"
+#include "sdl3/SdlPtr.h"
 #include "util/Util_Path.h"
 
 namespace {

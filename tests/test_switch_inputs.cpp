@@ -5,14 +5,14 @@
 #include <initializer_list>
 
 #include "HeadlessHarness.h"
+#include "Peripheral.h"
 #include "apple2/CPU.h"
 #include "apple2/Memory.h"
 #include "apple2/SwitchInputs.h"
 #include "apple2/Video.h"
-#include "apple2/peripherals/Peripheral.h"
-#include "core/LinAppleCore.h"
 #include "doctest.h"
 #include "frontends/common/JoystickConfig.h"
+#include "linapple/LinAppleCore.h"
 #include "test_fixtures.h"
 #include "test_fixtures_core.h"
 

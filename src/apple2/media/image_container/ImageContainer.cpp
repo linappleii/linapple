@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-#include "apple2/media/image_container/ImageContainer.h"
+#include "image_container/ImageContainer.h"
 
 #include <stdio.h>
 #include <stdlib.h>

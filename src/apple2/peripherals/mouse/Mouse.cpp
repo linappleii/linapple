@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-#include "apple2/peripherals/mouse/Mouse.h"
+#include "Mouse.h"
 
 #include <algorithm>
 #include <array>
@@ -9,12 +9,12 @@
 #include <memory>
 #include <new>
 
-#include "apple2/chips/6821.h"
-#include "apple2/peripherals/Peripheral.h"
-#include "apple2/peripherals/Peripheral_Subsystems.h"
-#include "apple2/peripherals/Peripheral_Types.h"
-#include "apple2/peripherals/mouse/MouseCommands.h"
-#include "apple2/peripherals/mouse/MouseRom.h"
+#include "6821.h"
+#include "MouseCommands.h"
+#include "MouseRom.h"
+#include "Peripheral.h"
+#include "Peripheral_Subsystems.h"
+#include "Peripheral_Types.h"
 
 namespace {
 

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
-#include "apple2/peripherals/disk/Disk.h"
+#include "Disk.h"
 
 #include <algorithm>
 #include <array>
@@ -12,15 +12,15 @@
 #include <string>
 #include <vector>
 
+#include "DiskCommands.h"
+#include "DiskError.h"
+#include "DiskFormatDriver.h"
+#include "DiskLoader.h"
 #include "EmbeddedRoms.h"
-#include "apple2/peripherals/Peripheral.h"
-#include "apple2/peripherals/Peripheral_Storage.h"
-#include "apple2/peripherals/Peripheral_Subsystems.h"
-#include "apple2/peripherals/Peripheral_Types.h"
-#include "apple2/peripherals/disk/DiskCommands.h"
-#include "apple2/peripherals/disk/DiskError.h"
-#include "apple2/peripherals/disk/DiskFormatDriver.h"
-#include "apple2/peripherals/disk/DiskLoader.h"
+#include "Peripheral.h"
+#include "Peripheral_Storage.h"
+#include "Peripheral_Subsystems.h"
+#include "Peripheral_Types.h"
 #include "util/Util_Text.h"
 
 namespace {

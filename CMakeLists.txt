@@ -389,12 +389,18 @@ add_custom_target(generate_embedded_roms DEPENDS ${EMBEDDED_ROMS_H} ${EMBEDDED_R
 # --- Include Paths ---
 set(LINAPPLE_INCLUDES
     "${CMAKE_CURRENT_SOURCE_DIR}/src"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/abi"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/util/include"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/core"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/apple2"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/apple2/chips"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/apple2/media"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/apple2/peripherals"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/apple2/peripherals/abi"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/apple2/peripherals/disk"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/apple2/peripherals/disk/driver_abi"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/apple2/peripherals/harddisk"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/apple2/peripherals/harddisk/driver_abi"
     "${GEN_RES_DIR}"
     "${GEN_ROMS_DIR}"
     "${RES_DIR}"
@@ -404,11 +410,12 @@ if(ENABLE_DEBUGGER)
     list(APPEND LINAPPLE_INCLUDES "${CMAKE_CURRENT_SOURCE_DIR}/src/Debugger")
 endif()
 
-# Without src/apple2 and src/Debugger a frontend can reach the emulator only
-# through the headers under core/ and the peripheral ABI paths spelled from src.
+# Frontends never see src/, src/core/, src/apple2/, or src/Debugger/: any
+# accidental include of emulator internals fails at compile time.
 set(FRONTEND_INCLUDES
-    "${CMAKE_CURRENT_SOURCE_DIR}/src"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/core"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/abi"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/util/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/frontends"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/frontends/common"
     "${GEN_RES_DIR}"
     "${RES_DIR}"
@@ -587,6 +594,7 @@ set(SOURCES_FE_TUI
 set(PERIPHERAL_DEFINITIONS "")
 set(PERIPHERAL_MODULES "")
 set(SOURCES_A2_OPTIONAL "")
+set(SOURCES_A2_OPTIONAL_RAW "")
 
 # A media library is code two or more cards share, such as a parser of
 # untrusted input. Declaring one only records it; the target is created by
@@ -637,10 +645,23 @@ function(add_peripheral name desc sources extra_libs libs force_builtin)
             endif()
             set(PERIPHERAL_LIBRARIES_WANTED "${PERIPHERAL_LIBRARIES_WANTED};${lib}" CACHE INTERNAL "Media libraries an enabled peripheral needs" FORCE)
         endforeach()
+        set(PERIPHERAL_CARD_INCLUDES
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/apple2/peripherals/abi"
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/apple2/peripherals/${source_dir}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/apple2/chips"
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/apple2/media"
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/util/include"
+            "${GEN_ROMS_DIR}"
+        )
+        if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/apple2/peripherals/${source_dir}/driver_abi")
+            list(APPEND PERIPHERAL_CARD_INCLUDES
+                "${CMAKE_CURRENT_SOURCE_DIR}/src/apple2/peripherals/${source_dir}/driver_abi")
+        endif()
         if(BUILD_SHARED_PERIPHERALS AND NOT force_builtin)
             add_library(peripheral-${name} SHARED ${sources})
+            add_dependencies(peripheral-${name} generate_embedded_roms)
             target_compile_definitions(peripheral-${name} PRIVATE BUILD_SHARED_PERIPHERAL)
-            target_include_directories(peripheral-${name} PRIVATE ${LINAPPLE_INCLUDES})
+            target_include_directories(peripheral-${name} PRIVATE ${PERIPHERAL_CARD_INCLUDES})
             if(extra_libs)
                 target_link_libraries(peripheral-${name} PRIVATE ${extra_libs})
             endif()
@@ -658,9 +679,16 @@ function(add_peripheral name desc sources extra_libs libs force_builtin)
             list(APPEND PERIPHERAL_MODULES peripheral-${name})
             set(PERIPHERAL_MODULES "${PERIPHERAL_MODULES}" PARENT_SCOPE)
         else()
-            list(APPEND SOURCES_A2_OPTIONAL ${sources})
+            add_library(peripheral-${name}-obj OBJECT ${sources})
+            add_dependencies(peripheral-${name}-obj generate_embedded_roms)
+            target_include_directories(peripheral-${name}-obj PRIVATE ${PERIPHERAL_CARD_INCLUDES})
+            set_target_properties(peripheral-${name}-obj PROPERTIES
+                POSITION_INDEPENDENT_CODE ON)
+            list(APPEND SOURCES_A2_OPTIONAL $<TARGET_OBJECTS:peripheral-${name}-obj>)
+            list(APPEND SOURCES_A2_OPTIONAL_RAW ${sources})
             list(APPEND PERIPHERAL_DEFINITIONS -DENABLE_PERIPHERAL_${upper_name})
             set(SOURCES_A2_OPTIONAL "${SOURCES_A2_OPTIONAL}" PARENT_SCOPE)
+            set(SOURCES_A2_OPTIONAL_RAW "${SOURCES_A2_OPTIONAL_RAW}" PARENT_SCOPE)
             set(PERIPHERAL_DEFINITIONS "${PERIPHERAL_DEFINITIONS}" PARENT_SCOPE)
         endif()
     endif()
@@ -673,7 +701,12 @@ endfunction()
 # out of any plugin's, so two copies can never interpose on each other.
 function(add_media_target target lib)
     add_library(${target} STATIC ${PERIPHERAL_LIBRARY_${lib}_SOURCES})
-    target_include_directories(${target} PUBLIC ${LINAPPLE_INCLUDES})
+    target_include_directories(${target}
+        PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src/apple2/media"
+        PRIVATE
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/apple2/peripherals/abi"
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/util/include"
+    )
     set_target_properties(${target} PROPERTIES
         CXX_VISIBILITY_PRESET hidden
         VISIBILITY_INLINES_HIDDEN ON
@@ -742,7 +775,26 @@ set(DISK_BACKEND_SOURCES
     src/apple2/peripherals/disk/formats/SectorDiskImage.cpp
     src/apple2/peripherals/disk/formats/NibbleDiskImage.cpp)
 
-add_peripheral(disk "Disk II" "src/apple2/peripherals/disk/Disk.cpp;src/apple2/peripherals/disk/DiskLoader.cpp;${DISK_BACKEND_SOURCES};${DISK_FORMAT_SOURCES}" "" "image-container" TRUE)
+add_peripheral(disk "Disk II" "src/apple2/peripherals/disk/Disk.cpp;src/apple2/peripherals/disk/DiskLoader.cpp;src/apple2/peripherals/disk/DiskEncoding.cpp" "" "image-container" TRUE)
+if(ENABLE_PERIPHERAL_DISK)
+    # Format drivers see only driver_abi/, formats/, and util/ — never Disk.h,
+    # DiskCommands.h, Peripheral.h, media/, or core/.
+    add_library(disk-formats-obj OBJECT
+        src/apple2/peripherals/disk/formats/SectorDiskImage.cpp
+        src/apple2/peripherals/disk/formats/NibbleDiskImage.cpp
+        ${DISK_FORMAT_SOURCES})
+    target_include_directories(disk-formats-obj PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/apple2/peripherals/disk/driver_abi"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/apple2/peripherals/disk/formats"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/util/include")
+    set_target_properties(disk-formats-obj PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    list(APPEND SOURCES_A2_OPTIONAL $<TARGET_OBJECTS:disk-formats-obj>)
+    list(APPEND SOURCES_A2_OPTIONAL_RAW
+        src/apple2/peripherals/disk/formats/SectorDiskImage.cpp
+        src/apple2/peripherals/disk/formats/NibbleDiskImage.cpp
+        ${DISK_FORMAT_SOURCES})
+endif()
+
 # The hard disk's drivers register themselves the same way, over the one
 # block-image backend they share.
 file(GLOB HARDDISK_FORMAT_SOURCES CONFIGURE_DEPENDS
@@ -752,7 +804,21 @@ list(LENGTH HARDDISK_FORMAT_SOURCES HARDDISK_FORMAT_DRIVER_COUNT)
 set(HARDDISK_BACKEND_SOURCES
     src/apple2/peripherals/harddisk/formats/BlockDiskImage.cpp)
 
-add_peripheral(harddisk "Harddisk (ProDOS block device)" "src/apple2/peripherals/harddisk/Harddisk.cpp;src/apple2/peripherals/harddisk/HarddiskLoader.cpp;${HARDDISK_BACKEND_SOURCES};${HARDDISK_FORMAT_SOURCES}" "" "image-container" TRUE)
+add_peripheral(harddisk "Harddisk (ProDOS block device)" "src/apple2/peripherals/harddisk/Harddisk.cpp;src/apple2/peripherals/harddisk/HarddiskLoader.cpp" "" "image-container" TRUE)
+if(ENABLE_PERIPHERAL_HARDDISK)
+    add_library(harddisk-formats-obj OBJECT
+        ${HARDDISK_BACKEND_SOURCES}
+        ${HARDDISK_FORMAT_SOURCES})
+    target_include_directories(harddisk-formats-obj PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/apple2/peripherals/harddisk/driver_abi"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/apple2/peripherals/harddisk/formats"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/util/include")
+    set_target_properties(harddisk-formats-obj PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    list(APPEND SOURCES_A2_OPTIONAL $<TARGET_OBJECTS:harddisk-formats-obj>)
+    list(APPEND SOURCES_A2_OPTIONAL_RAW
+        ${HARDDISK_BACKEND_SOURCES}
+        ${HARDDISK_FORMAT_SOURCES})
+endif()
 add_peripheral(mouse "Mouse Interface" "src/apple2/peripherals/mouse/Mouse.cpp;src/apple2/chips/6821.cpp" "" "" FALSE)
 add_peripheral(mockingboard "Mockingboard" "src/apple2/peripherals/mockingboard/Mockingboard.cpp;src/apple2/chips/AY8910.cpp;src/apple2/chips/6522.cpp" "" "" FALSE)
 add_peripheral(super_serial "Super Serial Card" "src/apple2/peripherals/super_serial_card/SuperSerial.cpp;src/apple2/chips/6551.cpp" "" "" FALSE)
@@ -780,7 +846,10 @@ if(BUILD_SHARED_CORE)
         ${SOURCES_A2_OPTIONAL}
     )
     add_dependencies(linapple_core generate_xpms generate_embedded_roms)
-    target_include_directories(linapple_core PRIVATE ${LINAPPLE_INCLUDES})
+    target_include_directories(linapple_core
+        PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src/abi"
+        PRIVATE ${LINAPPLE_INCLUDES}
+    )
     target_link_libraries(linapple_core PRIVATE ${COMMON_LIBS} ${MEDIA_TARGETS})
     target_compile_definitions(linapple_core PRIVATE
         ASSET_DIR="${CMAKE_INSTALL_FULL_DATADIR}/linapple"
@@ -925,20 +994,20 @@ if(BUILD_TESTING)
 
     # Refactored tests
     add_executable(test-app-config tests/test_app_config.cpp src/core/Registry.cpp src/core/Log.cpp)
-    target_include_directories(test-app-config PRIVATE src src/core tests ${DOCTEST_INCLUDE_DIR})
+    target_include_directories(test-app-config PRIVATE src src/abi src/util/include src/frontends src/core src/apple2/peripherals/abi src/apple2/peripherals/disk/driver_abi tests ${DOCTEST_INCLUDE_DIR})
     add_test(NAME AppConfig COMMAND test-app-config)
 
     add_executable(test-joystick-hat tests/test_joystick_hat.cpp)
-    target_include_directories(test-joystick-hat PRIVATE src ${DOCTEST_INCLUDE_DIR})
+    target_include_directories(test-joystick-hat PRIVATE src src/abi src/util/include src/frontends ${DOCTEST_INCLUDE_DIR})
     add_test(NAME test-joystick-hat COMMAND test-joystick-hat)
     set_tests_properties(test-joystick-hat PROPERTIES TIMEOUT 5)
 
     add_executable(test-app-args tests/test_app_args.cpp src/frontends/common/AppArgs.cpp src/core/Registry.cpp src/core/Log.cpp)
-    target_include_directories(test-app-args PRIVATE src src/core tests ${DOCTEST_INCLUDE_DIR})
+    target_include_directories(test-app-args PRIVATE src src/abi src/util/include src/frontends src/core src/apple2/peripherals/abi src/apple2/peripherals/disk/driver_abi tests ${DOCTEST_INCLUDE_DIR})
     add_test(NAME AppArgs COMMAND test-app-args)
 
     add_executable(test-changed-rows tests/test_changed_rows.cpp src/frontends/common/ChangedRows.cpp src/util/VideoStretch.cpp src/util/VideoSurface.cpp)
-    target_include_directories(test-changed-rows PRIVATE src tests ${DOCTEST_INCLUDE_DIR})
+    target_include_directories(test-changed-rows PRIVATE src src/util/include src/frontends tests ${DOCTEST_INCLUDE_DIR})
     add_test(NAME test-changed-rows COMMAND test-changed-rows)
 
     add_executable(test-fixtures tests/test_fixtures.cpp)
@@ -1088,19 +1157,19 @@ fi
         set_tests_properties(test-ssc-rom-pinned PROPERTIES TIMEOUT 5)
     endif()
     add_executable(test-via6522 tests/test_via6522.cpp src/apple2/chips/6522.cpp)
-    target_include_directories(test-via6522 PRIVATE src ${DOCTEST_INCLUDE_DIR})
+    target_include_directories(test-via6522 PRIVATE src src/apple2/chips src/apple2/peripherals/abi ${DOCTEST_INCLUDE_DIR})
     add_test(NAME test-via6522 COMMAND test-via6522)
 
     add_executable(test-ay8910 tests/test_ay8910.cpp src/apple2/chips/AY8910.cpp)
-    target_include_directories(test-ay8910 PRIVATE src ${DOCTEST_INCLUDE_DIR})
+    target_include_directories(test-ay8910 PRIVATE src src/apple2/chips src/apple2/peripherals/abi ${DOCTEST_INCLUDE_DIR})
     add_test(NAME test-ay8910 COMMAND test-ay8910)
 
     add_executable(test-6821 tests/test_6821.cpp src/apple2/chips/6821.cpp)
-    target_include_directories(test-6821 PRIVATE src ${DOCTEST_INCLUDE_DIR})
+    target_include_directories(test-6821 PRIVATE src src/apple2/chips src/apple2/peripherals/abi ${DOCTEST_INCLUDE_DIR})
     add_test(NAME test-6821 COMMAND test-6821)
 
     add_executable(test-acia6551 tests/test_acia6551.cpp src/apple2/chips/6551.cpp)
-    target_include_directories(test-acia6551 PRIVATE src ${DOCTEST_INCLUDE_DIR})
+    target_include_directories(test-acia6551 PRIVATE src src/apple2/chips src/apple2/peripherals/abi ${DOCTEST_INCLUDE_DIR})
     add_test(NAME test-acia6551 COMMAND test-acia6551)
     set_tests_properties(test-acia6551 PROPERTIES TIMEOUT 5)
 
@@ -1165,7 +1234,6 @@ fi
     set_source_files_properties(tests/test_frontend_abi_smoke_c.c PROPERTIES COMPILE_OPTIONS "-std=c99;-Wall;-Wextra;-Wpedantic;-Werror")
     if(BUILD_SHARED_CORE)
         add_executable(test-frontend-abi-smoke tests/test_frontend_abi_smoke_c.c)
-        target_include_directories(test-frontend-abi-smoke PRIVATE src)
         target_link_libraries(test-frontend-abi-smoke PRIVATE linapple_core)
     else()
         add_executable(test-frontend-abi-smoke tests/test_frontend_abi_smoke_c.c ${SOURCES_CORE} ${SOURCES_A2_MANDATORY} ${SOURCES_DBG_STUBS} ${SOURCES_A2_OPTIONAL})
@@ -1183,8 +1251,8 @@ fi
         add_test(NAME test-core-exports COMMAND sh
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/check_core_exports.sh
             ${CMAKE_NM} $<TARGET_FILE:linapple_core> ${CMAKE_C_COMPILER}
-            ${CMAKE_CURRENT_SOURCE_DIR}/src
-            core/LinAppleCore.h)
+            ${CMAKE_CURRENT_SOURCE_DIR}/src/abi
+            linapple/LinAppleCore.h)
         set_tests_properties(test-core-exports PROPERTIES TIMEOUT 30)
     endif()
 
@@ -1207,20 +1275,20 @@ fi
         add_linapple_test(disk-abi "tests/test_disk_abi.cpp;tests/test_disk_abi_c.c")
 
         add_executable(test-disk-gcr tests/test_disk_gcr.cpp src/apple2/peripherals/disk/DiskEncoding.cpp)
-        target_include_directories(test-disk-gcr PRIVATE src ${DOCTEST_INCLUDE_DIR})
+        target_include_directories(test-disk-gcr PRIVATE src src/apple2/peripherals/disk src/apple2/peripherals/disk/driver_abi src/apple2/peripherals/abi ${DOCTEST_INCLUDE_DIR})
         add_test(NAME test-disk-gcr COMMAND test-disk-gcr)
 
         add_executable(test-disk-adapter tests/test_disk_adapter.cpp src/apple2/peripherals/disk/DiskEncoding.cpp)
-        target_include_directories(test-disk-adapter PRIVATE src ${DOCTEST_INCLUDE_DIR})
+        target_include_directories(test-disk-adapter PRIVATE src src/apple2/peripherals/disk src/apple2/peripherals/disk/driver_abi src/apple2/peripherals/abi ${DOCTEST_INCLUDE_DIR})
         add_test(NAME test-disk-adapter COMMAND test-disk-adapter)
 
         add_executable(test-disk-drivers tests/test_disk_drivers.cpp src/core/Log.cpp src/apple2/peripherals/disk/DiskLoader.cpp ${DISK_BACKEND_SOURCES} ${DISK_FORMAT_SOURCES})
-        target_include_directories(test-disk-drivers PRIVATE src ${DOCTEST_INCLUDE_DIR})
+        target_include_directories(test-disk-drivers PRIVATE src src/apple2/peripherals/disk src/apple2/peripherals/disk/driver_abi src/apple2/peripherals/abi src/apple2/media src/util/include ${DOCTEST_INCLUDE_DIR})
         target_link_libraries(test-disk-drivers PRIVATE ${COMMON_LIBS} ${MEDIA_TARGETS})
         add_test(NAME test-disk-drivers COMMAND test-disk-drivers)
 
         add_executable(test-disk-registry tests/test_disk_registry.cpp src/apple2/peripherals/disk/DiskLoader.cpp ${DISK_BACKEND_SOURCES} ${DISK_FORMAT_SOURCES})
-        target_include_directories(test-disk-registry PRIVATE src ${DOCTEST_INCLUDE_DIR})
+        target_include_directories(test-disk-registry PRIVATE src src/apple2/peripherals/disk src/apple2/peripherals/disk/driver_abi src/apple2/peripherals/abi src/apple2/media src/util/include ${DOCTEST_INCLUDE_DIR})
         target_compile_definitions(test-disk-registry PRIVATE DISK_FORMAT_DRIVER_COUNT=${DISK_FORMAT_DRIVER_COUNT})
         target_link_libraries(test-disk-registry PRIVATE ${COMMON_LIBS} ${MEDIA_TARGETS})
         add_test(NAME test-disk-registry COMMAND test-disk-registry)
@@ -1293,11 +1361,11 @@ done
     add_linapple_test(file-browser tests/test_file_browser.cpp)
 
     add_executable(test-util-hash tests/test_util_hash.cpp src/frontends/common/Util_Hash.cpp)
-    target_include_directories(test-util-hash PRIVATE src src/core src/frontends/common ${DOCTEST_INCLUDE_DIR})
+    target_include_directories(test-util-hash PRIVATE src src/util/include src/frontends src/frontends/common ${DOCTEST_INCLUDE_DIR})
     add_test(NAME test-util-hash COMMAND test-util-hash)
 
     add_executable(test-util-path tests/test_util_path.cpp)
-    target_include_directories(test-util-path PRIVATE src src/core ${DOCTEST_INCLUDE_DIR})
+    target_include_directories(test-util-path PRIVATE src/util/include ${DOCTEST_INCLUDE_DIR})
     target_compile_definitions(test-util-path PRIVATE
         ASSET_DIR="/opt/linapple-test-assets"
         SYSCONF_DIR="/etc/linapple-test-conf"
@@ -1305,15 +1373,15 @@ done
     add_test(NAME test-util-path COMMAND test-util-path)
 
     add_executable(test-util-text tests/test_util_text.cpp)
-    target_include_directories(test-util-text PRIVATE src src/core ${DOCTEST_INCLUDE_DIR})
+    target_include_directories(test-util-text PRIVATE src/util/include ${DOCTEST_INCLUDE_DIR})
     add_test(NAME test-util-text COMMAND test-util-text)
 
     add_executable(test-util-endian tests/test_util_endian.cpp)
-    target_include_directories(test-util-endian PRIVATE src src/core ${DOCTEST_INCLUDE_DIR})
+    target_include_directories(test-util-endian PRIVATE src/util/include ${DOCTEST_INCLUDE_DIR})
     add_test(NAME test-util-endian COMMAND test-util-endian)
 
     add_executable(test-util-crc32 tests/test_util_crc32.cpp)
-    target_include_directories(test-util-crc32 PRIVATE src src/core ${DOCTEST_INCLUDE_DIR})
+    target_include_directories(test-util-crc32 PRIVATE src/util/include ${DOCTEST_INCLUDE_DIR})
     add_test(NAME test-util-crc32 COMMAND test-util-crc32)
 
     add_linapple_test(video-stretch "tests/test_main.cpp;tests/test_video_stretch.cpp")
@@ -1333,12 +1401,12 @@ done
     endif()
 
     add_executable(test-audio-dumper tests/test_audio_dumper.cpp src/frontends/common/AudioDumper.cpp)
-    target_include_directories(test-audio-dumper PRIVATE src src/core src/frontends/common ${DOCTEST_INCLUDE_DIR})
+    target_include_directories(test-audio-dumper PRIVATE src src/util/include src/frontends src/frontends/common ${DOCTEST_INCLUDE_DIR})
     target_link_libraries(test-audio-dumper PRIVATE Threads::Threads)
     add_test(NAME test-audio-dumper COMMAND test-audio-dumper)
 
     add_executable(test-tui-shape-detector tests/test_tui_shape_detector.cpp src/frontends/tui/TuiShapeDetector.cpp)
-    target_include_directories(test-tui-shape-detector PRIVATE src src/core src/frontends/tui ${DOCTEST_INCLUDE_DIR})
+    target_include_directories(test-tui-shape-detector PRIVATE src src/util/include src/frontends src/frontends/tui ${DOCTEST_INCLUDE_DIR})
     add_test(NAME test-tui-shape-detector COMMAND test-tui-shape-detector)
 
     add_linapple_test(tui-disk-select "tests/test_main.cpp;tests/test_tui_disk_select.cpp;src/frontends/tui/TuiDiskSelect.cpp;src/frontends/tui/TuiVideo.cpp;src/frontends/tui/TuiShapeDetector.cpp")
@@ -1408,8 +1476,10 @@ violations=$(
   for d in src/apple2/peripherals/*/; do n=$(basename "$d")
     grep -rnE '#include\s*"apple2/peripherals/[a-z_]+/' "$d" \
       | grep -vE "\"apple2/peripherals/$n/"; done
-  grep -rnE '#include\s*"(apple2/peripherals/[a-z_]+/|core/LinAppleCore|frontends/)' \
+  grep -rnE '#include\s*"(apple2/peripherals/[a-z_]+/|core/LinAppleCore|linapple/|frontends/)' \
     src/apple2/chips src/apple2/media
+  grep -rnE '#include\s*"\.\./' \
+    src/abi src/util src/frontends src/apple2/chips src/apple2/media src/apple2/peripherals
 )
 if [ -n "$violations" ]; then
   echo "$violations"
@@ -1652,7 +1722,7 @@ if(ENABLE_FUZZING)
     set(FUZZ_FLAGS "-fsanitize=fuzzer,address,undefined")
 
     macro(add_linapple_fuzzer name source)
-        add_executable(${name} ${source} ${SOURCES_FE_COMMON} ${SOURCES_CORE} ${SOURCES_A2_MANDATORY} ${SOURCES_DBG} ${SOURCES_A2_OPTIONAL})
+        add_executable(${name} ${source} ${SOURCES_FE_COMMON} ${SOURCES_CORE} ${SOURCES_A2_MANDATORY} ${SOURCES_DBG} ${SOURCES_A2_OPTIONAL_RAW})
         add_dependencies(${name} generate_xpms)
         target_include_directories(${name} PRIVATE ${LINAPPLE_TEST_INCLUDES})
         target_compile_definitions(${name} PRIVATE ${PERIPHERAL_DEFINITIONS} ENABLE_RIFF)

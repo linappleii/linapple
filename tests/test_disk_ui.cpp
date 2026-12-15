@@ -3,7 +3,7 @@
 #include <array>
 #include <cstring>
 
-#include "apple2/peripherals/disk/DiskError.h"
+#include "DiskError.h"
 #include "doctest.h"
 #include "frontends/common/sdl/DiskUI.h"
 

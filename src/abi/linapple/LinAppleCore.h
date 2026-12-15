@@ -8,16 +8,16 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "core/LinAppleCore_Audio.h"      /* IWYU pragma: export */
-#include "core/LinAppleCore_Config.h"     /* IWYU pragma: export */
-#include "core/LinAppleCore_Controls.h"   /* IWYU pragma: export */
-#include "core/LinAppleCore_Debug.h"      /* IWYU pragma: export */
-#include "core/LinAppleCore_Input.h"      /* IWYU pragma: export */
-#include "core/LinAppleCore_Peripheral.h" /* IWYU pragma: export */
-#include "core/LinAppleCore_Snapshot.h"   /* IWYU pragma: export */
-#include "core/LinAppleCore_Storage.h"    /* IWYU pragma: export */
-#include "core/LinAppleCore_Types.h"      /* IWYU pragma: export */
-#include "core/LinAppleCore_Video.h"      /* IWYU pragma: export */
+#include "linapple/LinAppleCore_Audio.h"      /* IWYU pragma: export */
+#include "linapple/LinAppleCore_Config.h"     /* IWYU pragma: export */
+#include "linapple/LinAppleCore_Controls.h"   /* IWYU pragma: export */
+#include "linapple/LinAppleCore_Debug.h"      /* IWYU pragma: export */
+#include "linapple/LinAppleCore_Input.h"      /* IWYU pragma: export */
+#include "linapple/LinAppleCore_Peripheral.h" /* IWYU pragma: export */
+#include "linapple/LinAppleCore_Snapshot.h"   /* IWYU pragma: export */
+#include "linapple/LinAppleCore_Storage.h"    /* IWYU pragma: export */
+#include "linapple/LinAppleCore_Types.h"      /* IWYU pragma: export */
+#include "linapple/LinAppleCore_Video.h"      /* IWYU pragma: export */
 
 #ifdef __cplusplus
 extern "C" {

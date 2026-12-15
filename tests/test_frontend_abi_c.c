@@ -8,27 +8,27 @@
 #include <stdint.h>
 #include <string.h>
 
-#include "apple2/peripherals/Peripheral_Audio.h"
-#include "apple2/peripherals/Peripheral_Controls.h"     /* IWYU pragma: keep */
-#include "apple2/peripherals/Peripheral_Storage.h"      /* IWYU pragma: keep */
-#include "apple2/peripherals/Peripheral_Subsystems.h"   /* IWYU pragma: keep */
-#include "apple2/peripherals/Peripheral_Types.h"        /* IWYU pragma: keep */
+#include "DiskError.h"     /* IWYU pragma: keep */
+#include "HarddiskError.h" /* IWYU pragma: keep */
+#include "Peripheral_Audio.h"
+#include "Peripheral_Controls.h"                        /* IWYU pragma: keep */
+#include "Peripheral_Storage.h"                         /* IWYU pragma: keep */
+#include "Peripheral_Subsystems.h"                      /* IWYU pragma: keep */
+#include "Peripheral_Types.h"                           /* IWYU pragma: keep */
 #include "apple2/peripherals/clock/ClockCardCommands.h" /* IWYU pragma: keep */
 #include "apple2/peripherals/disk/DiskCommands.h"
-#include "apple2/peripherals/disk/DiskError.h" /* IWYU pragma: keep */
 #include "apple2/peripherals/harddisk/HarddiskCommands.h" /* IWYU pragma: keep */
-#include "apple2/peripherals/harddisk/HarddiskError.h" /* IWYU pragma: keep */
 #include "apple2/peripherals/joystick/JoystickCommands.h" /* IWYU pragma: keep */
 #include "apple2/peripherals/keyboard/KeyboardCommands.h" /* IWYU pragma: keep */
 #include "apple2/peripherals/mockingboard/MockingboardCommands.h" /* IWYU pragma: keep */
 #include "apple2/peripherals/mouse/MouseCommands.h"     /* IWYU pragma: keep */
 #include "apple2/peripherals/printer/PrinterCommands.h" /* IWYU pragma: keep */
 #include "apple2/peripherals/super_serial_card/SuperSerialCommands.h" /* IWYU pragma: keep */
-#include "core/LinAppleCore.h"
-#include "core/LinAppleCore_Config.h"
-#include "core/LinAppleCore_Peripheral.h"
-#include "core/LinAppleCore_Snapshot.h"
-#include "core/LinAppleCore_Types.h"
+#include "linapple/LinAppleCore.h"
+#include "linapple/LinAppleCore_Config.h"
+#include "linapple/LinAppleCore_Peripheral.h"
+#include "linapple/LinAppleCore_Snapshot.h"
+#include "linapple/LinAppleCore_Types.h"
 
 enum {
   test_bad_abi_offset = 99,

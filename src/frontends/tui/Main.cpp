@@ -7,13 +7,13 @@
 #include "TuiInput.h"
 #include "TuiTerminal.h"
 #include "TuiVideo.h"
-#include "core/LinAppleCore.h"
-#include "frontends/common/AppConfig.h"
-#include "frontends/common/AppArgs.h"
-#include "frontends/common/AppController.h"
-#include "frontends/common/AudioMixer.h"
-#include "frontends/common/FramePacer.h"
-#include "frontends/common/MouseFrontend.h"
+#include "common/AppArgs.h"
+#include "common/AppConfig.h"
+#include "common/AppController.h"
+#include "common/AudioMixer.h"
+#include "common/FramePacer.h"
+#include "common/MouseFrontend.h"
+#include "linapple/LinAppleCore.h"
 
 namespace {
 

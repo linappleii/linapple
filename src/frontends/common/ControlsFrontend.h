@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-#include "core/LinAppleCore_Controls.h"
+#include "linapple/LinAppleCore_Controls.h"
 
 struct ControlDeviceEntry {
   int slot;

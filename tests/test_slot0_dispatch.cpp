@@ -7,19 +7,19 @@
 #include <initializer_list>
 #include <ostream>
 
+#include "Peripheral.h"
+#include "Peripheral_Audio.h"
+#include "Peripheral_Subsystems.h"
+#include "Peripheral_Types.h"
 #include "apple2/Apple2Types.h"
 #include "apple2/CPU.h"
 #include "apple2/Memory.h"
 #include "apple2/SwitchInputs.h"
-#include "apple2/peripherals/Peripheral.h"
-#include "apple2/peripherals/Peripheral_Audio.h"
 #include "apple2/peripherals/Peripheral_Internal.h"
-#include "apple2/peripherals/Peripheral_Subsystems.h"
-#include "apple2/peripherals/Peripheral_Types.h"
 #include "apple2/peripherals/joystick/JoystickCommands.h"
 #include "apple2/peripherals/keyboard/KeyboardCommands.h"
-#include "core/LinAppleCore.h"
 #include "doctest.h"
+#include "linapple/LinAppleCore.h"
 
 namespace {
 

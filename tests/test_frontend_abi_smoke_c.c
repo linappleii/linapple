@@ -8,7 +8,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "core/LinAppleCore.h"
+#include "linapple/LinAppleCore.h"
 
 typedef struct SmokeState {
   int title_events;

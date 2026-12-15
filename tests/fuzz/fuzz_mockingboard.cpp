@@ -6,7 +6,7 @@
 #include <cstring>
 #include <vector>
 
-#include "apple2/peripherals/Peripheral.h"
+#include "Peripheral.h"
 #include "apple2/peripherals/mockingboard/Mockingboard.h"
 #include "apple2/peripherals/mockingboard/MockingboardCommands.h"
 

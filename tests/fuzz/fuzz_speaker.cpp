@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <cstring>
 
-#include "apple2/peripherals/Peripheral.h"
+#include "Peripheral.h"
 #include "apple2/peripherals/speaker/Speaker.h"
 
 namespace {

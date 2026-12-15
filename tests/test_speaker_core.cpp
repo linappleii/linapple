@@ -5,12 +5,12 @@
 #include <string>
 #include <vector>
 
+#include "Peripheral.h"
+#include "Peripheral_Audio.h"
 #include "apple2/Memory.h"
-#include "apple2/peripherals/Peripheral.h"
-#include "apple2/peripherals/Peripheral_Audio.h"
-#include "core/LinAppleCore.h"
 #include "doctest.h"
 #include "frontends/common/AudioMixer.h"
+#include "linapple/LinAppleCore.h"
 #include "test_fixtures_core.h"
 
 namespace {

@@ -6,10 +6,10 @@
 
 #include <vector>
 
-#include "apple2/peripherals/Peripheral.h"
-#include "apple2/peripherals/Peripheral_Types.h"
-#include "core/LinAppleCore_Config.h"
-#include "core/LinAppleCore_Peripheral.h"
+#include "Peripheral.h"
+#include "Peripheral_Types.h"
+#include "linapple/LinAppleCore_Config.h"
+#include "linapple/LinAppleCore_Peripheral.h"
 
 #ifdef __cplusplus
 extern "C" {

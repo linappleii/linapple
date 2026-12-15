@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: GPL-2.0-only
-#include "frontends/common/sdl/JoystickFrontend.h"
+#include "common/sdl/JoystickFrontend.h"
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
 
 #include "SdlBackend.h"
-#include "core/LinAppleCore.h"
-#include "frontends/common/FrontendConfig.h"
-#include "frontends/common/JoystickConfig.h"
-#include "frontends/common/JoystickHat.h"
+#include "common/FrontendConfig.h"
+#include "common/JoystickConfig.h"
+#include "common/JoystickHat.h"
+#include "linapple/LinAppleCore.h"
 
 namespace {
 

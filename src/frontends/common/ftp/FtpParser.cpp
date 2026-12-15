@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0-only
-#include "frontends/common/ftp/FtpParser.h"
+#include "common/ftp/FtpParser.h"
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <ctime>
 
-#include "frontends/common/ftp/FtpTypes.h"
+#include "common/ftp/FtpTypes.h"
 
 namespace {
 

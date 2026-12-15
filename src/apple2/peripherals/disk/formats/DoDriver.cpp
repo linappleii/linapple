@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: GPL-2.0-only
-#include "apple2/peripherals/disk/formats/DoDriver.h"
+#include "DoDriver.h"
 
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
 
-#include "apple2/peripherals/disk/DiskError.h"
-#include "apple2/peripherals/disk/DiskFormatDriver.h"
-#include "apple2/peripherals/disk/formats/DiskFormatRegistration.h"
-#include "apple2/peripherals/disk/formats/SectorDiskImage.h"
+#include "DiskError.h"
+#include "DiskFormatDriver.h"
+#include "DiskFormatRegistration.h"
+#include "SectorDiskImage.h"
 
 // Justification: Format drivers utilize a procedural C-compatible handle system
 // and standardized probing signatures mandated by the Disk subsystem ABI.

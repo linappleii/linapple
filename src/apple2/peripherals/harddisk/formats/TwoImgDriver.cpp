@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-#include "apple2/peripherals/harddisk/formats/TwoImgDriver.h"
+#include "TwoImgDriver.h"
 
 #include <array>
 #include <cstddef>
@@ -7,10 +7,10 @@
 #include <cstdio>
 #include <cstring>
 
-#include "apple2/peripherals/harddisk/HarddiskError.h"
-#include "apple2/peripherals/harddisk/HarddiskFormatDriver.h"
-#include "apple2/peripherals/harddisk/formats/BlockDiskImage.h"
-#include "apple2/peripherals/harddisk/formats/HarddiskFormatRegistration.h"
+#include "BlockDiskImage.h"
+#include "HarddiskError.h"
+#include "HarddiskFormatDriver.h"
+#include "HarddiskFormatRegistration.h"
 #include "util/Util_Endian.h"
 #include "util/Util_Path.h"
 

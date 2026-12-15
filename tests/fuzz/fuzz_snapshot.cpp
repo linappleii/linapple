@@ -5,12 +5,12 @@
 #include <cstring>
 #include <memory>
 
+#include "Peripheral.h"
 #include "apple2/CPU.h"
 #include "apple2/Memory.h"
 #include "apple2/Snapshot.h"
 #include "apple2/SnapshotTypes.h"
-#include "apple2/peripherals/Peripheral.h"
-#include "core/LinAppleCore.h"
+#include "linapple/LinAppleCore.h"
 
 // Disable LeakSanitizer leak detection: snapshot deserialization fuzzing
 // exercises the entire emulator core via linapple_init(). Full static

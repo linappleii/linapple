@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-#include "frontends/common/AppController.h"
+#include "common/AppController.h"
 
 #include <unistd.h>
 
@@ -11,21 +11,21 @@
 #include <string>
 #include <vector>
 
-#include "core/LinAppleCore.h"
-#include "frontends/common/AppArgs.h"
-#include "frontends/common/AppConfig.h"
-#include "frontends/common/AppEnvironment.h"
-#include "frontends/common/FrontendConfig.h"
-#include "frontends/common/FrontendLog.h"
-#include "frontends/common/FrontendState.h"
-#include "frontends/common/HarddiskFrontend.h"
-#include "frontends/common/HostSink.h"
-#include "frontends/common/JoystickConfig.h"
-#include "frontends/common/KeyboardTranslator.h"
-#include "frontends/common/PrinterFrontend.h"
-#include "frontends/common/SaveStateManager.h"
-#include "frontends/common/StorageFrontend.h"
-#include "frontends/common/SuperSerialFrontend.h"
+#include "common/AppArgs.h"
+#include "common/AppConfig.h"
+#include "common/AppEnvironment.h"
+#include "common/FrontendConfig.h"
+#include "common/FrontendLog.h"
+#include "common/FrontendState.h"
+#include "common/HarddiskFrontend.h"
+#include "common/HostSink.h"
+#include "common/JoystickConfig.h"
+#include "common/KeyboardTranslator.h"
+#include "common/PrinterFrontend.h"
+#include "common/SaveStateManager.h"
+#include "common/StorageFrontend.h"
+#include "common/SuperSerialFrontend.h"
+#include "linapple/LinAppleCore.h"
 #include "util/Util_Path.h"
 #include "util/Util_Text.h"
 

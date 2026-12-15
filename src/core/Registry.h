@@ -10,7 +10,7 @@
 #include "apple2/Apple2Types.h"
 #include "apple2/CPU.h"
 #include "apple2/peripherals/disk/DiskCommands.h"
-#include "core/LinAppleCore.h"
+#include "linapple/LinAppleCore.h"
 
 constexpr size_t path_max_len = 260;
 

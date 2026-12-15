@@ -5,13 +5,13 @@
 #include <string>
 #include <vector>
 
+#include "Peripheral.h"
 #include "apple2/Memory.h"
 #include "apple2/Video.h"
-#include "apple2/peripherals/Peripheral.h"
 #include "apple2/peripherals/disk/DiskCommands.h"
-#include "core/LinAppleCore.h"
 #include "core/Registry.h"
 #include "doctest.h"
+#include "linapple/LinAppleCore.h"
 #include "test_fixtures.h"
 #include "test_fixtures_core.h"
 #include "util/Util_Text.h"

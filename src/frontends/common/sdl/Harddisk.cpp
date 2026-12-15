@@ -2,18 +2,18 @@
 #include <cstring>
 #include <string>
 
-#include "frontends/common/FrontendConfig.h"
-#include "frontends/common/FrontendLog.h"
-#include "frontends/common/FrontendState.h"
-#include "frontends/common/HarddiskFrontend.h"
-#include "frontends/common/sdl/DiskChoose_Decl.h"
+#include "common/FrontendConfig.h"
+#include "common/FrontendLog.h"
+#include "common/FrontendState.h"
+#include "common/HarddiskFrontend.h"
+#include "common/sdl/DiskChoose_Decl.h"
 #include "util/Util_Path.h"
 #include "util/Util_Text.h"
 
 #if ENABLE_FTP
-#include "frontends/common/ftp/FtpClient.h"
-#include "frontends/common/ftp/FtpTypes.h"
-#include "frontends/common/FtpDialog.h"
+#include "common/FtpDialog.h"
+#include "common/ftp/FtpClient.h"
+#include "common/ftp/FtpTypes.h"
 #endif
 
 namespace {

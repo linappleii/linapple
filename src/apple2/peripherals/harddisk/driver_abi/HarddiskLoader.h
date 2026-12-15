@@ -4,7 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "apple2/peripherals/harddisk/HarddiskFormatDriver.h"
+#include "HarddiskFormatDriver.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -36,8 +36,8 @@ void harddisk_loader_reset(void);
 /* Reports one driver the loader refused, or one note about an image it
    opened: the subject is the driver's name, the text says what happened. */
 typedef void (*HarddiskDriverRejectionFn)(void* context,
-                                            const char* driver_name,
-                                            const char* reason);
+                                          const char* driver_name,
+                                          const char* reason);
 
 /* Hands over every refusal and note recorded so far and forgets them.
    Registration runs during static initialisation, when no host exists to be
@@ -55,8 +55,8 @@ void harddisk_loader_note(const char* subject, const char* text);
    first. A file no driver claims is harddisk_err_invalid_format; a file that
    does not exist harddisk_err_not_found. */
 HarddiskError harddisk_loader_open(const char* image_path,
-                                     const HarddiskFormatDriver** out_driver,
-                                     void** out_instance);
+                                   const HarddiskFormatDriver** out_driver,
+                                   void** out_instance);
 
 /* Lists the extensions the registered drivers accept and then the container
    layer's, each once, joined by ';' and without dots (2mg;...;gz;zip).

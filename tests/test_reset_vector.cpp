@@ -7,8 +7,8 @@
 #include "apple2/Apple2Types.h"
 #include "apple2/CPU.h"
 #include "apple2/Memory.h"
-#include "core/LinAppleCore.h"
 #include "doctest.h"
+#include "linapple/LinAppleCore.h"
 #include "test_fixtures.h"
 #include "test_fixtures_core.h"
 

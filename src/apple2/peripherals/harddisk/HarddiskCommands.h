@@ -10,7 +10,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#include "apple2/peripherals/Peripheral_Subsystems.h"
+#include "Peripheral_Subsystems.h"
 
 #ifdef __cplusplus
 extern "C" {

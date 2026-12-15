@@ -5,8 +5,8 @@
 #include <cstddef>
 #include <cstdint>
 
-#include "core/LinAppleCore.h"
-#include "frontends/common/FrontendConfig.h"
+#include "common/FrontendConfig.h"
+#include "linapple/LinAppleCore.h"
 
 enum AppIntent : uint8_t {
   INTENT_RUN,

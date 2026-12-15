@@ -9,8 +9,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "apple2/peripherals/disk/DiskError.h"
-#include "apple2/peripherals/disk/DiskFormatDriver.h"
+#include "DiskError.h"
+#include "DiskFormatDriver.h"
 
 #ifdef __cplusplus
 extern "C" {

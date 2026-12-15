@@ -11,8 +11,8 @@
 
 #include <cstdint>
 
-#include "frontends/common/JoystickHat.h"
-#include "frontends/sdl1/SdlPtr.h"
+#include "common/JoystickHat.h"
+#include "sdl1/SdlPtr.h"
 
 using SdlKeycode = SDLKey;
 using SdlKeymod = SDLMod;

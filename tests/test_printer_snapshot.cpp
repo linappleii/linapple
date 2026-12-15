@@ -12,13 +12,13 @@
 #include <memory>
 #include <string>
 
+#include "Peripheral.h"
 #include "apple2/Memory.h"
 #include "apple2/SnapshotTypes.h"
-#include "apple2/peripherals/Peripheral.h"
 #include "apple2/peripherals/printer/PrinterCommands.h"
-#include "core/LinAppleCore.h"
 #include "doctest.h"
 #include "frontends/common/SaveStateManager.h"
+#include "linapple/LinAppleCore.h"
 #include "test_fixtures.h"
 #include "test_fixtures_core.h"
 

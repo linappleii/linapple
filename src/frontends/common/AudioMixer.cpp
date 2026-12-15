@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-#include "frontends/common/AudioMixer.h"
+#include "common/AudioMixer.h"
 
 #include <algorithm>
 #include <array>
@@ -10,9 +10,9 @@
 #include <memory>
 #include <vector>
 
-#include "core/LinAppleCore.h"
-#include "core/LinAppleCore_Audio.h"
-#include "frontends/common/FrontendLog.h"
+#include "common/FrontendLog.h"
+#include "linapple/LinAppleCore.h"
+#include "linapple/LinAppleCore_Audio.h"
 
 namespace {
 

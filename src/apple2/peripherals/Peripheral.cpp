@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-#include "apple2/peripherals/Peripheral.h"
+#include "Peripheral.h"
 
 // Central peripheral dispatch manager, slot memory map bridging, and C variadic
 // host callbacks
@@ -15,17 +15,17 @@
 #include <stdexcept>
 #include <vector>
 
+#include "Peripheral_Audio.h"
 #include "apple2/Apple2Types.h"
 #include "apple2/CPU.h"
 #include "apple2/Memory.h"
 #include "apple2/SnapshotTypes.h"
-#include "apple2/peripherals/Peripheral_Audio.h"
 #include "apple2/peripherals/Peripheral_Internal.h"
 #include "core/CoreState.h"
 #include "core/DomainPrimitives.h"
-#include "core/LinAppleCore.h"
 #include "core/Log.h"
 #include "core/Registry.h"
+#include "linapple/LinAppleCore.h"
 #include "util/Util_Text.h"
 
 auto peripheral_get_builtin_registry() -> std::vector<Peripheral*>& {

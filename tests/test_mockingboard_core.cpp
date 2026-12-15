@@ -4,8 +4,8 @@
 #include <cstdint>
 #include <vector>
 
+#include "Peripheral.h"
 #include "apple2/CPU.h"
-#include "apple2/peripherals/Peripheral.h"
 #include "doctest.h"
 #include "test_fixtures_core.h"
 

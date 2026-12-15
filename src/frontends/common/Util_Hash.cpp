@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-#include "frontends/common/Util_Hash.h"
+#include "common/Util_Hash.h"
 
 #include <array>
 #include <cstdint>

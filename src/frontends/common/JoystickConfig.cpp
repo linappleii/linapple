@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-only
-#include "frontends/common/JoystickConfig.h"
+#include "common/JoystickConfig.h"
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
 
-#include "frontends/common/FrontendConfig.h"
+#include "common/FrontendConfig.h"
 
 namespace {
 

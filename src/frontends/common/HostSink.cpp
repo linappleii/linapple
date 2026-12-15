@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-only
-#include "frontends/common/HostSink.h"
+#include "common/HostSink.h"
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
 
-#include "core/LinAppleCore_Peripheral.h"
-#include "frontends/common/PrinterFrontend.h"
-#include "frontends/common/SuperSerialFrontend.h"
+#include "common/PrinterFrontend.h"
+#include "common/SuperSerialFrontend.h"
+#include "linapple/LinAppleCore_Peripheral.h"
 
 namespace {
 

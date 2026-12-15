@@ -2,8 +2,8 @@
 #include <cstdint>
 #include <cstring>
 
-#include "core/LinAppleCore_Debug.h"
-#include "core/LinAppleCore_Types.h"
+#include "linapple/LinAppleCore_Debug.h"
+#include "linapple/LinAppleCore_Types.h"
 #include "util/VideoSurface.h"
 
 // Dummy coordinates and configurations for

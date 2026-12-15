@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
-#include "frontends/common/ChangedRows.h"
+#include "common/ChangedRows.h"
 
 #include <algorithm>
 #include <cstddef>

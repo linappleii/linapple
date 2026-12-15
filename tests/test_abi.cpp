@@ -3,17 +3,17 @@
 #include <vector>
 
 #include "Apple2Types.h"
+#include "Peripheral_Types.h"
 #include "apple2/Apple2Types.h"
-#include "apple2/peripherals/Peripheral_Types.h"
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <atomic>
 #include <cstring>
 #include <thread>
 
+#include "Peripheral.h"
 #include "apple2/Memory.h"
-#include "apple2/peripherals/Peripheral.h"
-#include "core/LinAppleCore.h"
 #include "doctest.h"
+#include "linapple/LinAppleCore.h"
 
 // --- Dummy Peripheral Implementation ---
 

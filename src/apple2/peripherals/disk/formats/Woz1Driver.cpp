@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-#include "apple2/peripherals/disk/formats/Woz1Driver.h"
+#include "Woz1Driver.h"
 
 #include <array>
 #include <cerrno>
@@ -8,10 +8,10 @@
 #include <cstring>
 #include <memory>
 
-#include "apple2/peripherals/disk/DiskError.h"
-#include "apple2/peripherals/disk/DiskFormatDriver.h"
-#include "apple2/peripherals/disk/formats/DiskFormatRegistration.h"
-#include "apple2/peripherals/disk/formats/WozChunk.h"
+#include "DiskError.h"
+#include "DiskFormatDriver.h"
+#include "DiskFormatRegistration.h"
+#include "WozChunk.h"
 #include "util/Util_Endian.h"
 #include "util/Util_Path.h"
 

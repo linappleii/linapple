@@ -8,13 +8,20 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "apple2/peripherals/disk/DiskError.h"
+#include "DiskError.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
 enum { disk_format_abi_version = 0 };
+
+enum {
+  tracks_per_disk = 40,
+  quarter_tracks_per_cylinder = 4,
+  nibbles_per_track = 6656,
+  sectors_per_track = 16,
+};
 
 /* The longest medium a driver may hand over: seventeen 512-byte WOZ TRKS
    blocks, 17 x 512 x 8. A synthesised track is at worst 6656 nibbles at ten
@@ -61,14 +68,14 @@ typedef struct DiskFormatDriver {
      lowercase extension with its leading dot (".dsk"), or "" when the name
      has none, so a driver compares it with strcmp. */
   DiskProbe (*probe)(const uint8_t* header_data, size_t header_size,
-                       uint32_t file_size, const char* ext_hint);
+                     uint32_t file_size, const char* ext_hint);
 
   /* read_only is the drive's answer before the medium is even read: a file
      the host will not let us write, or one the loader made and will delete.
      The driver folds it into is_write_protected rather than handing the same
      fact back a second way. */
   DiskError (*open)(const char* path, uint32_t file_offset, bool read_only,
-                      void** out_instance);
+                    void** out_instance);
 
   void (*close)(void* instance);
 
@@ -82,9 +89,9 @@ typedef struct DiskFormatDriver {
      noise to the read amplifier rather than a refusal. A track longer than
      max_bits is refused with disk_err_unsupported and never truncated. */
   DiskError (*read_track_bits)(void* instance, uint32_t quarter_track,
-                                 uint8_t* bits, uint32_t max_bits,
-                                 uint32_t* out_bit_count,
-                                 uint8_t* out_bit_timing);
+                               uint8_t* bits, uint32_t max_bits,
+                               uint32_t* out_bit_count,
+                               uint8_t* out_bit_timing);
 
   /* The write-back guarantee: the cells are decoded into the track's image
      form before any byte reaches the file, the track's fixed-length slot is
@@ -93,7 +100,7 @@ typedef struct DiskFormatDriver {
      file is complete. There is no temp-and-rename, so a crash between the
      write and the flush can leave one slot torn and never more. */
   DiskError (*write_track_bits)(void* instance, uint32_t quarter_track,
-                                  const uint8_t* bits, uint32_t bit_count);
+                                const uint8_t* bits, uint32_t bit_count);
 
   DiskError (*create)(const char* path);
 } DiskFormatDriver;

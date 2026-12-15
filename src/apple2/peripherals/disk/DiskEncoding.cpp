@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-only
-#include "apple2/peripherals/disk/DiskEncoding.h"
+#include "DiskEncoding.h"
 
 #include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
 
-#include "apple2/peripherals/disk/DiskCommands.h"
-#include "apple2/peripherals/disk/DiskError.h"
+#include "DiskFormatDriver.h"
+#include "DiskError.h"
 
 namespace {
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-#include "frontends/common/PrinterFrontend.h"
+#include "common/PrinterFrontend.h"
 
 #include <array>
 #include <cerrno>
@@ -10,8 +10,8 @@
 #include <cstring>
 #include <string>
 
-#include "core/LinAppleCore_Peripheral.h"
-#include "frontends/common/FrontendLog.h"
+#include "common/FrontendLog.h"
+#include "linapple/LinAppleCore_Peripheral.h"
 #include "util/Util_Path.h"
 
 namespace {

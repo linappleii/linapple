@@ -4,10 +4,10 @@
 #include <cstdint>
 #include <vector>
 
+#include "DiskEncoding.h"
+#include "DiskError.h"
+#include "DiskFormatDriver.h"
 #include "apple2/peripherals/disk/DiskCommands.h"
-#include "apple2/peripherals/disk/DiskEncoding.h"
-#include "apple2/peripherals/disk/DiskError.h"
-#include "apple2/peripherals/disk/DiskFormatDriver.h"
 
 extern "C" const char* __asan_default_options() { return "detect_leaks=1"; }
 

@@ -7,7 +7,7 @@
 
 #include <cstdint>
 
-#include "frontends/sdl1/SdlPtr.h"
+#include "sdl1/SdlPtr.h"
 
 auto frontend_translate_key(SDLKey key, SDLMod mod) -> uint8_t;
 auto frontend_handle_key_event(SDLKey key, bool is_down) -> bool;

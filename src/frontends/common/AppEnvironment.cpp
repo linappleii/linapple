@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: GPL-2.0-only
-#include "frontends/common/AppEnvironment.h"
+#include "common/AppEnvironment.h"
 
 #include <cstdint>
 #include <exception>
 #include <string>
 #include <vector>
 
-#include "core/LinAppleCore.h"
-#include "frontends/common/AppConfig.h"
-#include "frontends/common/FrontendConfig.h"
+#include "common/AppConfig.h"
+#include "common/FrontendConfig.h"
+#include "linapple/LinAppleCore.h"
 #include "util/Util_Path.h"
 #include "util/Util_Text.h"
 

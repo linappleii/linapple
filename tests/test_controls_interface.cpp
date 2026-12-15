@@ -7,11 +7,11 @@
 #include <string>
 #include <vector>
 
-#include "apple2/peripherals/Peripheral_Types.h"
-#include "core/LinAppleCore.h"
-#include "core/LinAppleCore_Controls.h"
+#include "Peripheral_Types.h"
 #include "doctest.h"
 #include "frontends/common/ControlsFrontend.h"
+#include "linapple/LinAppleCore.h"
+#include "linapple/LinAppleCore_Controls.h"
 
 namespace {
 

@@ -4,10 +4,10 @@
 #include <array>
 #include <cstdint>
 
+#include "Peripheral_Audio.h"
 #include "apple2/Apple2Types.h"  // IWYU pragma: export
-#include "apple2/peripherals/Peripheral_Audio.h"
-#include "core/LinAppleCore.h"
 #include "core/Registry.h"
+#include "linapple/LinAppleCore.h"
 
 // The core's own run state. Frontends reach it through the ABI calls in
 // LinAppleCore.h, never through these definitions.

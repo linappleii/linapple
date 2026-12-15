@@ -6,7 +6,7 @@
 #include <cstddef>
 #include <string>
 
-#include "frontends/sdl1/SdlPtr.h"
+#include "sdl1/SdlPtr.h"
 
 struct FileList;
 struct FileListGenerator;

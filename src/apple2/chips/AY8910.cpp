@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-#include "apple2/chips/AY8910.h"
+#include "AY8910.h"
 
 #include <array>
 #include <cstddef>

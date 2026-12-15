@@ -20,10 +20,10 @@
 #include <vector>
 
 #include "HeadlessHarness.h"
+#include "Peripheral.h"
+#include "Peripheral_Types.h"
 #include "apple2/Memory.h"
-#include "apple2/peripherals/Peripheral.h"
 #include "apple2/peripherals/Peripheral_Internal.h"
-#include "apple2/peripherals/Peripheral_Types.h"
 #include "doctest.h"
 #include "frontends/common/SuperSerialFrontend.h"
 #include "test_fixtures.h"

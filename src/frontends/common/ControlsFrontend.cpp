@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: GPL-2.0-only
-#include "frontends/common/ControlsFrontend.h"
+#include "common/ControlsFrontend.h"
 
 #include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
 
-#include "core/LinAppleCore.h"
-#include "core/LinAppleCore_Controls.h"
-#include "core/LinAppleCore_Peripheral.h"
-#include "core/LinAppleCore_Types.h"
+#include "linapple/LinAppleCore.h"
+#include "linapple/LinAppleCore_Controls.h"
+#include "linapple/LinAppleCore_Peripheral.h"
+#include "linapple/LinAppleCore_Types.h"
 
 auto controls_frontend_list_devices() -> std::vector<ControlDeviceEntry> {
   std::vector<ControlDeviceEntry> devices;

@@ -15,10 +15,10 @@
 
 #include "HeadlessHarness.h"
 #include "apple2/Memory.h"
-#include "core/LinAppleCore.h"
 #include "doctest.h"
 #include "frontends/common/FrontendState.h"
 #include "frontends/common/PrinterFrontend.h"
+#include "linapple/LinAppleCore.h"
 #include "test_fixtures.h"
 #include "test_fixtures_core.h"
 

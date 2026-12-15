@@ -8,7 +8,7 @@
 
 #include "Debugger_Types.h"
 #include "Util_MemoryTextFile.h"
-#include "core/LinAppleCore.h"
+#include "linapple/LinAppleCore.h"
 #include "util/Util_Path.h"
 
 // Globals

@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-#include "core/LinAppleCore.h"
+#include "linapple/LinAppleCore.h"
 
 constexpr const char* storage_disk_ii_id = "linapple.disk_II";
 constexpr const char* storage_harddisk_id = "linapple.harddisk";

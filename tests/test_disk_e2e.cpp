@@ -9,15 +9,15 @@
 #include <cstdlib>
 #include <vector>
 
+#include "DiskEncoding.h"
+#include "DiskError.h"
+#include "DiskFormatDriver.h"
+#include "DiskLoader.h"
+#include "Peripheral.h"
 #include "apple2/Memory.h"
-#include "apple2/peripherals/Peripheral.h"
 #include "apple2/peripherals/disk/DiskCommands.h"
-#include "apple2/peripherals/disk/DiskEncoding.h"
-#include "apple2/peripherals/disk/DiskError.h"
-#include "apple2/peripherals/disk/DiskFormatDriver.h"
-#include "apple2/peripherals/disk/DiskLoader.h"
-#include "core/LinAppleCore.h"
 #include "doctest.h"
+#include "linapple/LinAppleCore.h"
 #include "test_fixtures.h"
 #include "util/Util_Text.h"
 

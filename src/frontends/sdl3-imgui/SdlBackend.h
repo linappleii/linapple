@@ -13,8 +13,8 @@
 
 #include <cstdint>
 
-#include "frontends/common/JoystickHat.h"
-#include "frontends/sdl3-imgui/Frame.h"
+#include "common/JoystickHat.h"
+#include "sdl3-imgui/Frame.h"
 
 using SdlKeycode = SDL_Keycode;
 using SdlKeymod = SDL_Keymod;

@@ -4,7 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "apple2/peripherals/Peripheral.h"
+#include "Peripheral.h"
 
 #ifdef __cplusplus
 extern "C" {

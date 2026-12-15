@@ -10,18 +10,18 @@
 #include <string>
 #include <vector>
 
-#include "core/LinAppleCore.h"
-#include "frontends/common/AppConfig.h"
-#include "frontends/common/AppArgs.h"
-#include "frontends/common/AppController.h"
-#include "frontends/common/AudioDumper.h"
-#include "frontends/common/AudioMixer.h"
-#include "frontends/common/FramePacer.h"
-#include "frontends/common/Frontend.h"
-#include "frontends/common/FrontendState.h"
-#include "frontends/common/sdl/JoystickFrontend.h"
-#include "frontends/sdl3/Frame.h"
-#include "frontends/sdl3/SdlPtr.h"
+#include "common/AppArgs.h"
+#include "common/AppConfig.h"
+#include "common/AppController.h"
+#include "common/AudioDumper.h"
+#include "common/AudioMixer.h"
+#include "common/FramePacer.h"
+#include "common/Frontend.h"
+#include "common/FrontendState.h"
+#include "common/sdl/JoystickFrontend.h"
+#include "linapple/LinAppleCore.h"
+#include "sdl3/Frame.h"
+#include "sdl3/SdlPtr.h"
 
 namespace {
 

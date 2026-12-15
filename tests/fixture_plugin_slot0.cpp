@@ -6,7 +6,7 @@
 
 #include <memory>
 
-#include "apple2/peripherals/Peripheral.h"
+#include "Peripheral.h"
 
 // A motherboard-internal device that exists only as a shared object. The
 // loader's slot-0 path can be reached no other way: a builtin never travels

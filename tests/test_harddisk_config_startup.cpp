@@ -12,19 +12,19 @@
 #include <utility>
 #include <vector>
 
+#include "Peripheral.h"
+#include "Peripheral_Types.h"
 #include "apple2/Apple2Types.h"
 #include "apple2/CPU.h"
-#include "apple2/peripherals/Peripheral.h"
-#include "apple2/peripherals/Peripheral_Types.h"
 #include "apple2/peripherals/harddisk/HarddiskCommands.h"
 #include "core/CoreState.h"
-#include "core/LinAppleCore.h"
 #include "core/Log.h"
 #include "core/Registry.h"
 #include "doctest.h"
 #include "frontends/common/AppArgs.h"
 #include "frontends/common/AppConfig.h"
 #include "frontends/common/AppController.h"
+#include "linapple/LinAppleCore.h"
 #include "test_fixtures.h"
 #include "test_fixtures_core.h"
 #include "util/Util_Text.h"

@@ -9,6 +9,8 @@
 #include <cstdint>
 #include <string>
 
+#include "Peripheral.h"
+#include "Peripheral_Types.h"
 #include "SDL_active.h"
 #include "SDL_events.h"
 #include "SDL_keyboard.h"
@@ -20,13 +22,10 @@
 #include "apple2/CPU.h"
 #include "apple2/Memory.h"
 #include "apple2/Video.h"
-#include "apple2/peripherals/Peripheral.h"
-#include "apple2/peripherals/Peripheral_Types.h"
 #include "apple2/peripherals/harddisk/HarddiskCommands.h"
 #include "apple2/peripherals/mouse/MouseCommands.h"
 #include "core/Asset.h"
 #include "core/CoreState.h"
-#include "core/LinAppleCore.h"
 #include "core/Registry.h"
 #include "doctest.h"
 #include "frontends/common/AppConfig.h"
@@ -42,6 +41,7 @@
 #include "frontends/sdl1/DiskChoose.h"
 #include "frontends/sdl1/Frame.h"
 #include "frontends/sdl1/SdlBackend.h"
+#include "linapple/LinAppleCore.h"
 #include "test_fixtures.h"
 #include "test_fixtures_core.h"
 

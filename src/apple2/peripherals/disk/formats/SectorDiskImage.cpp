@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-#include "apple2/peripherals/disk/formats/SectorDiskImage.h"
+#include "SectorDiskImage.h"
 
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -14,10 +14,9 @@
 #include <memory>
 #include <utility>
 
-#include "apple2/peripherals/disk/DiskCommands.h"
-#include "apple2/peripherals/disk/DiskEncoding.h"
-#include "apple2/peripherals/disk/DiskError.h"
-#include "apple2/peripherals/disk/DiskFormatDriver.h"
+#include "DiskEncoding.h"
+#include "DiskError.h"
+#include "DiskFormatDriver.h"
 #include "util/Util_Endian.h"
 #include "util/Util_Path.h"
 

@@ -8,11 +8,11 @@
 #include <vector>
 
 #include "HeadlessHarness.h"
-#include "apple2/peripherals/Peripheral.h"
-#include "apple2/peripherals/Peripheral_Types.h"
+#include "Peripheral.h"
+#include "Peripheral_Types.h"
 #include "apple2/peripherals/harddisk/HarddiskCommands.h"
-#include "core/LinAppleCore.h"
 #include "doctest.h"
+#include "linapple/LinAppleCore.h"
 #include "test_fixtures.h"
 
 namespace {

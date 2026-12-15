@@ -3,11 +3,11 @@
 #include <initializer_list>
 #include <utility>
 
-#include "core/LinAppleCore.h"
 #include "core/Registry.h"
 #include "doctest.h"
 #include "frontends/common/KeyboardMaps.h"
 #include "frontends/common/KeyboardTranslator.h"
+#include "linapple/LinAppleCore.h"
 
 namespace {
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #pragma once
 
-#include "apple2/peripherals/disk/DiskFormatDriver.h"
+#include "DiskFormatDriver.h"
 
 /* Announces a driver to the loader before main() runs. Survives
    disk_loader_reset, which is what separates a driver compiled into the binary

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #pragma once
 
-#include "apple2/peripherals/harddisk/HarddiskFormatDriver.h"
+#include "HarddiskFormatDriver.h"
 
 #ifdef __cplusplus
 extern "C" {

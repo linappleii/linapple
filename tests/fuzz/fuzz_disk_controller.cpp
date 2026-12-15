@@ -10,13 +10,13 @@
 #include <cstring>
 #include <vector>
 
-#include "apple2/peripherals/Peripheral.h"
+#include "DiskEncoding.h"
+#include "DiskError.h"
+#include "DiskFormatDriver.h"
+#include "DiskLoader.h"
+#include "Peripheral.h"
 #include "apple2/peripherals/disk/Disk.h"
 #include "apple2/peripherals/disk/DiskCommands.h"
-#include "apple2/peripherals/disk/DiskEncoding.h"
-#include "apple2/peripherals/disk/DiskError.h"
-#include "apple2/peripherals/disk/DiskFormatDriver.h"
-#include "apple2/peripherals/disk/DiskLoader.h"
 
 extern "C" const char* __asan_default_options() { return "detect_leaks=1"; }
 

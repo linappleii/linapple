@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #pragma once
 
-#include "apple2/peripherals/disk/DiskFormatDriver.h"
+#include "DiskFormatDriver.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -32,7 +32,7 @@ void disk_loader_reset(void);
 
 /* Reports one driver the loader refused. */
 typedef void (*DiskDriverRejectionFn)(void* context, const char* driver_name,
-                                        const char* reason);
+                                      const char* reason);
 
 /* Hands over every refusal recorded so far and forgets them. Registration runs
    during static initialisation, when no host exists to be told, so the loader
@@ -40,8 +40,8 @@ typedef void (*DiskDriverRejectionFn)(void* context, const char* driver_name,
 void disk_loader_drain_rejections(DiskDriverRejectionFn sink, void* context);
 
 DiskError disk_loader_open(const char* image_path,
-                             const DiskFormatDriver** out_driver,
-                             void** out_instance);
+                           const DiskFormatDriver** out_driver,
+                           void** out_instance);
 
 /* Lists the extensions the registered drivers accept and then the container
    layer's, each once, joined by ';' and without dots (do;dsk;...;gz;zip).

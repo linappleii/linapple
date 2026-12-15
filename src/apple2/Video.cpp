@@ -20,7 +20,7 @@
 #include "apple2/Apple2Types.h"
 #include "core/Asset.h"
 #include "core/CoreState.h"
-#include "core/LinAppleCore.h"
+#include "linapple/LinAppleCore.h"
 #include "util/VideoSurface.h"
 
 // Unavoidable hardware architectural constraints for Apple II CRT rendering,

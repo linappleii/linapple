@@ -11,10 +11,10 @@
 #include <cstring>
 #include <string>
 
+#include "HarddiskError.h"
+#include "HarddiskFormatDriver.h"
+#include "HarddiskLoader.h"
 #include "apple2/media/image_container/ImageContainer.h"
-#include "apple2/peripherals/harddisk/HarddiskError.h"
-#include "apple2/peripherals/harddisk/HarddiskFormatDriver.h"
-#include "apple2/peripherals/harddisk/HarddiskLoader.h"
 
 extern "C" const char* __asan_default_options() { return "detect_leaks=1"; }
 

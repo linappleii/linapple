@@ -2,11 +2,11 @@
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <cstring>
 
-#include "core/LinAppleCore.h"
 #include "doctest.h"
 #include "frontends/common/AppArgs.h"
 #include "frontends/common/AppConfig.h"
 #include "frontends/common/KeyboardTranslator.h"
+#include "linapple/LinAppleCore.h"
 
 TEST_CASE("AppArgs: Basic Parsing") {
   char* argv[] = {

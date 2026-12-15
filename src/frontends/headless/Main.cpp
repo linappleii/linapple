@@ -2,12 +2,12 @@
 #include <cstddef>
 #include <iostream>
 
-#include "core/LinAppleCore.h"
-#include "core/LinAppleCore_Audio.h"
-#include "core/LinAppleCore_Types.h"
-#include "frontends/common/AppArgs.h"
-#include "frontends/common/AppConfig.h"
-#include "frontends/common/AppController.h"
+#include "common/AppArgs.h"
+#include "common/AppConfig.h"
+#include "common/AppController.h"
+#include "linapple/LinAppleCore.h"
+#include "linapple/LinAppleCore_Audio.h"
+#include "linapple/LinAppleCore_Types.h"
 
 namespace {
 

@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: GPL-2.0-only
-#include "frontends/common/SaveStateManager.h"
+#include "common/SaveStateManager.h"
 
 #include <unistd.h>
 
 #include <array>
 
-#include "core/LinAppleCore.h"
-#include "frontends/common/FrontendConfig.h"
-#include "frontends/common/FrontendLog.h"
-#include "frontends/common/MouseFrontend.h"
+#include "common/FrontendConfig.h"
+#include "common/FrontendLog.h"
+#include "common/MouseFrontend.h"
+#include "linapple/LinAppleCore.h"
 #include "util/Util_Text.h"
 
 static constexpr const char* default_snapshot_name = "SaveState.aws";

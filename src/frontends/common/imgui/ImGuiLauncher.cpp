@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-#include "frontends/common/imgui/ImGuiLauncher.h"
+#include "common/imgui/ImGuiLauncher.h"
 
 #include <dirent.h>
 #include <imgui.h>
@@ -16,12 +16,12 @@
 #include <string>
 #include <vector>
 
-#include "core/LinAppleCore.h"
-#include "frontends/common/FileBrowser.h"
-#include "frontends/common/FrontendState.h"
-#include "frontends/common/StorageFrontend.h"
-#include "frontends/common/imgui/ImGuiApp.h"
-#include "frontends/common/imgui/ImGuiBackend.h"
+#include "common/FileBrowser.h"
+#include "common/FrontendState.h"
+#include "common/StorageFrontend.h"
+#include "common/imgui/ImGuiApp.h"
+#include "common/imgui/ImGuiBackend.h"
+#include "linapple/LinAppleCore.h"
 #include "util/Util_Path.h"
 
 namespace {

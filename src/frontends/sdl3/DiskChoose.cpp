@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-#include "frontends/sdl3/DiskChoose.h"
+#include "sdl3/DiskChoose.h"
 
 #include <SDL3/SDL_blendmode.h>
 #include <SDL3/SDL_events.h>
@@ -18,13 +18,13 @@
 #include <cstring>
 #include <string>
 
-#include "core/LinAppleCore.h"
-#include "frontends/common/FileBrowser.h"
-#include "frontends/common/FrontendState.h"
-#include "frontends/common/ScopedVideoFrame.h"
-#include "frontends/sdl3/Frame.h"
-#include "frontends/sdl3/SDL_Video.h"
-#include "frontends/sdl3/SdlPtr.h"
+#include "common/FileBrowser.h"
+#include "common/FrontendState.h"
+#include "common/ScopedVideoFrame.h"
+#include "linapple/LinAppleCore.h"
+#include "sdl3/Frame.h"
+#include "sdl3/SDL_Video.h"
+#include "sdl3/SdlPtr.h"
 #include "util/VideoStretch.h"
 #include "util/VideoSurface.h"
 

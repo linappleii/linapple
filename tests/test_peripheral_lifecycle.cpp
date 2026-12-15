@@ -9,20 +9,20 @@
 #include <string>
 #include <vector>
 
-#include "apple2/peripherals/Peripheral_Types.h"
+#include "Peripheral_Types.h"
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
+#include "Peripheral.h"
 #include "apple2/Apple2Types.h"
 #include "apple2/Memory.h"
 #include "apple2/SnapshotTypes.h"
 #include "apple2/Video.h"
-#include "apple2/peripherals/Peripheral.h"
 #include "apple2/peripherals/Peripheral_Internal.h"
 #include "apple2/peripherals/clock/ClockCardCommands.h"
-#include "core/LinAppleCore.h"
 #include "core/Log.h"
 #include "core/Registry.h"
 #include "doctest.h"
 #include "fixture_plugin_slot0.h"
+#include "linapple/LinAppleCore.h"
 #include "test_fixtures.h"
 #include "test_fixtures_core.h"
 

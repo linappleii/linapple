@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-#include "frontends/common/FileBrowser.h"
+#include "common/FileBrowser.h"
 
 #include <dirent.h>
 #include <strings.h>
@@ -15,12 +15,12 @@
 #include <string>
 #include <vector>
 
-#include "core/LinAppleCore.h"
-#include "frontends/common/AppController.h"
-#include "frontends/common/FrontendConfig.h"
-#include "frontends/common/FrontendState.h"
-#include "frontends/common/HarddiskFrontend.h"
-#include "frontends/common/StorageFrontend.h"
+#include "common/AppController.h"
+#include "common/FrontendConfig.h"
+#include "common/FrontendState.h"
+#include "common/HarddiskFrontend.h"
+#include "common/StorageFrontend.h"
+#include "linapple/LinAppleCore.h"
 #include "util/Util_Path.h"
 #include "util/Util_Text.h"
 

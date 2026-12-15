@@ -23,7 +23,7 @@
 #include "apple2/Video.h"
 #include "charset40.xpm"  // US/default
 #include "core/CoreState.h"
-#include "core/LinAppleCore.h"
+#include "linapple/LinAppleCore.h"
 #include "util/Util_Text.h"
 #include "util/VideoStretch.h"
 #include "util/VideoSurface.h"

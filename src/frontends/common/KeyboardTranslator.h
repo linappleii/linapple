@@ -3,7 +3,7 @@
 
 #include <cstdint>
 
-#include "core/LinAppleCore.h"
+#include "linapple/LinAppleCore.h"
 
 enum CapsLockMode : uint8_t {
   caps_mode_host = 0,

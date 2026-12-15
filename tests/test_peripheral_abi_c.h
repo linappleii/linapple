@@ -3,8 +3,8 @@
 
 #include <stdint.h>
 
-#include "apple2/peripherals/Peripheral.h"
-#include "apple2/peripherals/Peripheral_Types.h"
+#include "Peripheral.h"
+#include "Peripheral_Types.h"
 
 #ifdef __cplusplus
 extern "C" {

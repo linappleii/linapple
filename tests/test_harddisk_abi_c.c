@@ -10,10 +10,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "HarddiskError.h"
+#include "HarddiskFormatDriver.h"
+#include "HarddiskLoader.h"
 #include "apple2/peripherals/harddisk/HarddiskCommands.h"
-#include "apple2/peripherals/harddisk/HarddiskError.h"
-#include "apple2/peripherals/harddisk/HarddiskFormatDriver.h"
-#include "apple2/peripherals/harddisk/HarddiskLoader.h"
 /* NOLINTEND(misc-include-cleaner) */
 
 unsigned harddisk_abi_c_frame_size(void) {

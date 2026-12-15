@@ -5,8 +5,8 @@
 #include <cstddef>
 #include <cstdint>
 
-#include "core/LinAppleCore.h"
-#include "frontends/common/FrontendConfig.h"
+#include "common/FrontendConfig.h"
+#include "linapple/LinAppleCore.h"
 
 constexpr size_t ftp_user_pass_max_len = 512;
 

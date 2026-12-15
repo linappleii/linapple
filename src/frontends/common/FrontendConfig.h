@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-#include "core/LinAppleCore.h"
+#include "linapple/LinAppleCore.h"
 
 namespace frontend_config {
 

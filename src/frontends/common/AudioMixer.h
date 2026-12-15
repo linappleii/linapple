@@ -4,8 +4,8 @@
 #include <cstddef>
 #include <cstdint>
 
-#include "core/LinAppleCore_Audio.h"
-#include "core/LinAppleCore_Types.h"
+#include "linapple/LinAppleCore_Audio.h"
+#include "linapple/LinAppleCore_Types.h"
 
 enum FadeType : uint8_t { fade_out = 0, fade_in = 1 };
 

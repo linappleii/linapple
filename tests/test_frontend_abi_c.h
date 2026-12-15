@@ -8,7 +8,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "core/LinAppleCore.h"
+#include "linapple/LinAppleCore.h"
 
 #ifdef __cplusplus
 extern "C" {

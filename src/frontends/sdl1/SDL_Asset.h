@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #pragma once
 
-#include "frontends/sdl1/SdlPtr.h"
+#include "sdl1/SdlPtr.h"
 
 auto sdl_asset_load_bmp(const char* filename) -> SdlSurfacePtr;
 auto sdl_asset_load_icon() -> void;

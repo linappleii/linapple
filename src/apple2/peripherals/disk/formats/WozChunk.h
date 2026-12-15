@@ -7,7 +7,7 @@
 #include <cstdio>
 #include <cstring>
 
-#include "apple2/peripherals/disk/DiskError.h"
+#include "DiskError.h"
 #include "util/Util_Crc32.h"
 #include "util/Util_Endian.h"
 #include "util/Util_Path.h"

@@ -4,7 +4,7 @@
 #include <cstddef>
 #include <string>
 
-#include "frontends/common/ftp/FtpTypes.h"
+#include "common/ftp/FtpTypes.h"
 
 auto ftp_parse_line(const char* line, size_t length, FtpFileEntry& out_entry)
     -> bool;

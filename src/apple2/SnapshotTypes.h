@@ -9,7 +9,7 @@
 #include "apple2/chips/AY8910.h"
 #include "apple2/chips/SSI263.h"
 #include "apple2/peripherals/speaker/Speaker.h"
-#include "core/LinAppleCore.h"
+#include "linapple/LinAppleCore.h"
 
 constexpr uint32_t byte3_shift = 24;
 constexpr uint32_t byte2_shift = 16;

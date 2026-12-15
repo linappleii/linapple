@@ -2,7 +2,7 @@
 // Justification: the probe window is walked by pointer, as the C99 driver
 // entry points take it, and the drivers' extension lists are C arrays.
 
-#include "apple2/peripherals/harddisk/HarddiskLoader.h"
+#include "HarddiskLoader.h"
 
 #include <unistd.h>
 
@@ -14,11 +14,11 @@
 #include <string>
 #include <vector>
 
-#include "apple2/media/image_container/ImageContainer.h"
-#include "apple2/peripherals/harddisk/HarddiskCommands.h"
-#include "apple2/peripherals/harddisk/HarddiskError.h"
-#include "apple2/peripherals/harddisk/HarddiskFormatDriver.h"
-#include "apple2/peripherals/harddisk/formats/HarddiskFormatRegistration.h"
+#include "HarddiskCommands.h"
+#include "HarddiskError.h"
+#include "HarddiskFormatDriver.h"
+#include "formats/HarddiskFormatRegistration.h"
+#include "image_container/ImageContainer.h"
 #include "util/Util_Path.h"
 #include "util/Util_Text.h"
 

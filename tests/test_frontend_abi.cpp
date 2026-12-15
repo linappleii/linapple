@@ -23,16 +23,16 @@
 #include <utility>
 #include <vector>
 
+#include "Peripheral_Types.h"
 #include "apple2/CPU.h"
 #include "apple2/Memory.h"
-#include "apple2/peripherals/Peripheral_Types.h"
-#include "core/LinAppleCore.h"
-#include "core/LinAppleCore_Config.h"
-#include "core/LinAppleCore_Debug.h"
-#include "core/LinAppleCore_Peripheral.h"
-#include "core/LinAppleCore_Types.h"
-#include "core/LinAppleCore_Video.h"
 #include "doctest.h"
+#include "linapple/LinAppleCore.h"
+#include "linapple/LinAppleCore_Config.h"
+#include "linapple/LinAppleCore_Debug.h"
+#include "linapple/LinAppleCore_Peripheral.h"
+#include "linapple/LinAppleCore_Types.h"
+#include "linapple/LinAppleCore_Video.h"
 #include "test_fixtures.h"
 #include "test_fixtures_core.h"
 #include "test_frontend_abi_c.h"

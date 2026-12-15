@@ -12,8 +12,8 @@
 
 #include <cstdint>
 
-#include "frontends/common/JoystickHat.h"
-#include "frontends/sdl2/Frame.h"
+#include "common/JoystickHat.h"
+#include "sdl2/Frame.h"
 
 using SdlKeycode = SDL_Keycode;
 using SdlKeymod = SDL_Keymod;

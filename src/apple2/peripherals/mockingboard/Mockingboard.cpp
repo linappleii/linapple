@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
-#include "apple2/peripherals/mockingboard/Mockingboard.h"
+#include "Mockingboard.h"
 
 #include <array>
 #include <cstddef>
@@ -9,12 +9,12 @@
 #include <memory>
 #include <new>
 
-#include "apple2/chips/6522.h"
-#include "apple2/chips/AY8910.h"
-#include "apple2/peripherals/Peripheral.h"
-#include "apple2/peripherals/Peripheral_Audio.h"
-#include "apple2/peripherals/Peripheral_Types.h"
-#include "apple2/peripherals/mockingboard/MockingboardCommands.h"
+#include "6522.h"
+#include "AY8910.h"
+#include "MockingboardCommands.h"
+#include "Peripheral.h"
+#include "Peripheral_Audio.h"
+#include "Peripheral_Types.h"
 
 namespace {
 

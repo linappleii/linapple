@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
-#include "frontends/common/sdl/MouseInput.h"
+#include "common/sdl/MouseInput.h"
 
-#include "core/LinAppleCore.h"
-#include "frontends/common/MouseFrontend.h"
-#include "frontends/common/sdl/JoystickFrontend.h"
+#include "common/MouseFrontend.h"
+#include "common/sdl/JoystickFrontend.h"
+#include "linapple/LinAppleCore.h"
 
 namespace {
 

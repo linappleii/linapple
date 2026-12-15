@@ -2,9 +2,9 @@
 #include <cstdint>
 
 #include "SdlBackend.h"
-#include "core/LinAppleCore.h"
-#include "frontends/common/Frontend.h"
-#include "frontends/common/KeyboardTranslator.h"
+#include "common/Frontend.h"
+#include "common/KeyboardTranslator.h"
+#include "linapple/LinAppleCore.h"
 
 // NOLINTBEGIN(misc-include-cleaner) : Keycodes (SDLK_*) are provided across SDL1/2/3 backends via SdlBackend.h
 auto frontend_to_core_key(int key, uint32_t mod) -> LinAppleKey {

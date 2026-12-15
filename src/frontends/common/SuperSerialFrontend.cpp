@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-#include "frontends/common/SuperSerialFrontend.h"
+#include "common/SuperSerialFrontend.h"
 
 #include <fcntl.h>
 #include <stdlib.h>
@@ -19,9 +19,9 @@
 #include <cstring>
 #include <string>
 
-#include "core/LinAppleCore.h"
-#include "core/LinAppleCore_Peripheral.h"
-#include "frontends/common/FrontendLog.h"
+#include "common/FrontendLog.h"
+#include "linapple/LinAppleCore.h"
+#include "linapple/LinAppleCore_Peripheral.h"
 #include "util/Util_Path.h"
 
 namespace {

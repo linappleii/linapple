@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-#include "core/LinAppleCore.h"
+#include "linapple/LinAppleCore.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -24,6 +24,11 @@
 #include <vector>
 
 #include "Debugger/Debug.h"
+#include "Peripheral.h"
+#include "Peripheral_Audio.h"
+#include "Peripheral_Controls.h"
+#include "Peripheral_Storage.h"
+#include "Peripheral_Types.h"
 #include "apple2/Apple2Types.h"
 #include "apple2/CPU.h"
 #include "apple2/Memory.h"
@@ -31,12 +36,7 @@
 #include "apple2/SnapshotTypes.h"
 #include "apple2/SwitchInputs.h"
 #include "apple2/Video.h"
-#include "apple2/peripherals/Peripheral.h"
-#include "apple2/peripherals/Peripheral_Audio.h"
-#include "apple2/peripherals/Peripheral_Controls.h"
 #include "apple2/peripherals/Peripheral_Internal.h"
-#include "apple2/peripherals/Peripheral_Storage.h"
-#include "apple2/peripherals/Peripheral_Types.h"
 #include "apple2/peripherals/disk/DiskCommands.h"
 #include "apple2/peripherals/harddisk/HarddiskCommands.h"
 #include "apple2/peripherals/joystick/JoystickCommands.h"

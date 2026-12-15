@@ -10,14 +10,14 @@
 #include <cstdint>
 #include <cstdio>
 
-#include "core/LinAppleCore.h"
-#include "frontends/common/AudioMixer.h"
-#include "frontends/common/Frontend.h"
-#include "frontends/common/FrontendState.h"
-#include "frontends/common/KeyboardTranslator.h"
-#include "frontends/common/sdl/JoystickFrontend.h"
-#include "frontends/common/sdl/MouseInput.h"
-#include "frontends/sdl2/Frame.h"
+#include "common/AudioMixer.h"
+#include "common/Frontend.h"
+#include "common/FrontendState.h"
+#include "common/KeyboardTranslator.h"
+#include "common/sdl/JoystickFrontend.h"
+#include "common/sdl/MouseInput.h"
+#include "linapple/LinAppleCore.h"
+#include "sdl2/Frame.h"
 
 namespace {
 

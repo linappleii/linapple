@@ -3,7 +3,7 @@
 
 #include <cstdint>
 
-#include "frontends/common/MouseFrontend.h"
+#include "common/MouseFrontend.h"
 
 enum TuiVideoMode : uint8_t {
   tui_render_smart = 0,

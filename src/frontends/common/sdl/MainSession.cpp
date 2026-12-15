@@ -3,21 +3,21 @@
 #include <memory>
 #include <new>
 
-#include "frontends/common/ftp/FtpClient.h"
+#include "common/ftp/FtpClient.h"
 #endif
 
 #include <cstdint>
 
 #include "Frame.h"
 #include "SdlBackend.h"
-#include "core/LinAppleCore.h"
-#include "core/LinAppleCore_Types.h"
-#include "frontends/common/AppController.h"
-#include "frontends/common/AudioMixer.h"
-#include "frontends/common/Frontend.h"
-#include "frontends/common/FrontendLog.h"
-#include "frontends/common/MouseFrontend.h"
-#include "frontends/common/sdl/JoystickFrontend.h"
+#include "common/AppController.h"
+#include "common/AudioMixer.h"
+#include "common/Frontend.h"
+#include "common/FrontendLog.h"
+#include "common/MouseFrontend.h"
+#include "common/sdl/JoystickFrontend.h"
+#include "linapple/LinAppleCore.h"
+#include "linapple/LinAppleCore_Types.h"
 
 using frontend_log::error;
 

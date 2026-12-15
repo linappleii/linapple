@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <string>
 
-#include "core/LinAppleCore.h"
+#include "linapple/LinAppleCore.h"
 
 struct AppConfig;
 

@@ -4,13 +4,13 @@
 #include <cstdint>
 #include <string>
 
+#include "Peripheral.h"
+#include "Peripheral_Types.h"
 #include "apple2/Memory.h"
-#include "apple2/peripherals/Peripheral.h"
-#include "apple2/peripherals/Peripheral_Types.h"
 #include "core/CoreState.h"
-#include "core/LinAppleCore.h"
 #include "core/Log.h"
 #include "doctest.h"
+#include "linapple/LinAppleCore.h"
 #include "test_peripheral_abi_c.h"
 
 TEST_CASE("Peripheral ABI: Registration and I/O") {

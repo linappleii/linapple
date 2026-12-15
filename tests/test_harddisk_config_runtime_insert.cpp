@@ -4,14 +4,14 @@
 #include <vector>
 
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
-#include "apple2/peripherals/Peripheral.h"
-#include "apple2/peripherals/Peripheral_Types.h"
+#include "HarddiskError.h"
+#include "Peripheral.h"
+#include "Peripheral_Types.h"
 #include "apple2/peripherals/harddisk/HarddiskCommands.h"
-#include "apple2/peripherals/harddisk/HarddiskError.h"
-#include "core/LinAppleCore.h"
 #include "core/Registry.h"
 #include "doctest.h"
 #include "frontends/common/HarddiskFrontend.h"
+#include "linapple/LinAppleCore.h"
 #include "test_fixtures.h"
 #include "test_fixtures_core.h"
 

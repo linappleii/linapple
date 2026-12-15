@@ -6,7 +6,7 @@
 #include <string>
 #include <type_traits>
 
-#include "LinAppleCore.h"
+#include "linapple/LinAppleCore.h"
 #include "apple2/Apple2Types.h"
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include "core/Registry.h"

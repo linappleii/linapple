@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-only
-#include "frontends/common/HarddiskFrontend.h"
+#include "common/HarddiskFrontend.h"
 
 #include <cstdint>
 #include <string>
 
-#include "core/LinAppleCore.h"
-#include "frontends/common/AppController.h"
-#include "frontends/common/FrontendLog.h"
-#include "frontends/common/StorageFrontend.h"
+#include "common/AppController.h"
+#include "common/FrontendLog.h"
+#include "common/StorageFrontend.h"
+#include "linapple/LinAppleCore.h"
 
 namespace {
 

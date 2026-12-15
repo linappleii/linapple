@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-#include "frontends/common/ftp/FtpClient.h"
+#include "common/ftp/FtpClient.h"
 
 #if ENABLE_FTP
 #include <curl/curl.h>
@@ -16,8 +16,8 @@
 #include <utility>
 #include <vector>
 
-#include "frontends/common/ftp/FtpParser.h"
-#include "frontends/common/ftp/FtpTypes.h"
+#include "common/ftp/FtpParser.h"
+#include "common/ftp/FtpTypes.h"
 #include "util/Util_Path.h"
 
 #if ENABLE_FTP

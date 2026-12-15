@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-#include "frontends/sdl1/SDL_Asset.h"
+#include "sdl1/SDL_Asset.h"
 
 #include <SDL/SDL_error.h>
 #include <SDL/SDL_video.h>
@@ -7,7 +7,7 @@
 #include <cstdio>
 #include <string>
 
-#include "frontends/sdl1/SdlPtr.h"
+#include "sdl1/SdlPtr.h"
 #include "util/Util_Path.h"
 
 auto sdl_asset_load_bmp(const char* filename) -> SdlSurfacePtr {

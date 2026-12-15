@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-#include "apple2/peripherals/clock/ClockCard.h"
+#include "ClockCard.h"
 
 #include <algorithm>
 #include <array>
@@ -11,10 +11,10 @@
 #include <memory>
 #include <new>
 
-#include "apple2/peripherals/Peripheral.h"
-#include "apple2/peripherals/Peripheral_Controls.h"
-#include "apple2/peripherals/Peripheral_Types.h"
-#include "apple2/peripherals/clock/ClockCardCommands.h"
+#include "ClockCardCommands.h"
+#include "Peripheral.h"
+#include "Peripheral_Controls.h"
+#include "Peripheral_Types.h"
 
 namespace {
 

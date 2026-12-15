@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
-#include "frontends/sdl1/Frame.h"
+#include "sdl1/Frame.h"
 
 #include <SDL/SDL.h>
 #include <SDL/SDL_error.h>
@@ -20,25 +20,25 @@
 #include <cstring>
 #include <string>
 
-#include "core/LinAppleCore.h"
-#include "frontends/common/AppController.h"
-#include "frontends/common/AudioMixer.h"
-#include "frontends/common/ChangedRows.h"
-#include "frontends/common/Frontend.h"
-#include "frontends/common/FrontendConfig.h"
-#include "frontends/common/FrontendState.h"
-#include "frontends/common/HarddiskFrontend.h"
-#include "frontends/common/HelpText.h"
-#include "frontends/common/MouseFrontend.h"
-#include "frontends/common/SaveStateManager.h"
-#include "frontends/common/ScopedVideoFrame.h"
-#include "frontends/common/StorageFrontend.h"
-#include "frontends/common/sdl/DiskUI.h"
-#include "frontends/common/sdl/MouseInput.h"
-#include "frontends/sdl1/DiskChoose.h"
-#include "frontends/sdl1/SDL_Asset.h"
-#include "frontends/sdl1/SDL_Video.h"
-#include "frontends/sdl1/SdlPtr.h"
+#include "common/AppController.h"
+#include "common/AudioMixer.h"
+#include "common/ChangedRows.h"
+#include "common/Frontend.h"
+#include "common/FrontendConfig.h"
+#include "common/FrontendState.h"
+#include "common/HarddiskFrontend.h"
+#include "common/HelpText.h"
+#include "common/MouseFrontend.h"
+#include "common/SaveStateManager.h"
+#include "common/ScopedVideoFrame.h"
+#include "common/StorageFrontend.h"
+#include "common/sdl/DiskUI.h"
+#include "common/sdl/MouseInput.h"
+#include "linapple/LinAppleCore.h"
+#include "sdl1/DiskChoose.h"
+#include "sdl1/SDL_Asset.h"
+#include "sdl1/SDL_Video.h"
+#include "sdl1/SdlPtr.h"
 #include "util/VideoStretch.h"
 #include "util/VideoSurface.h"
 

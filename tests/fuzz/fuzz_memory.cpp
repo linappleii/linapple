@@ -7,7 +7,7 @@
 #include "apple2/CPU.h"
 #include "apple2/Memory.h"
 #include "apple2/Video.h"
-#include "core/LinAppleCore.h"
+#include "linapple/LinAppleCore.h"
 
 extern "C" const char* __asan_default_options() { return "detect_leaks=1"; }
 

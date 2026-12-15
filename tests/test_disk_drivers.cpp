@@ -11,13 +11,13 @@
 #include <utility>
 #include <vector>
 
-#include "apple2/peripherals/disk/DiskFormatDriver.h"
+#include "DiskFormatDriver.h"
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 
+#include "DiskEncoding.h"
+#include "DiskError.h"
+#include "DiskLoader.h"
 #include "apple2/peripherals/disk/DiskCommands.h"
-#include "apple2/peripherals/disk/DiskEncoding.h"
-#include "apple2/peripherals/disk/DiskError.h"
-#include "apple2/peripherals/disk/DiskLoader.h"
 #include "apple2/peripherals/disk/formats/DoDriver.h"
 #include "apple2/peripherals/disk/formats/IieDriver.h"
 #include "apple2/peripherals/disk/formats/Nb2Driver.h"

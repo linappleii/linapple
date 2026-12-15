@@ -3,11 +3,11 @@
  * C99-compatible. */
 #include "test_disk_abi_c.h"
 
+#include "DiskFormatDriver.h"
+#include "DiskLoader.h"
 #include "apple2/media/image_container/ImageContainer.h"
 #include "apple2/peripherals/disk/Disk.h"
 #include "apple2/peripherals/disk/DiskCommands.h"
-#include "apple2/peripherals/disk/DiskFormatDriver.h"
-#include "apple2/peripherals/disk/DiskLoader.h"
 
 void disk_abi_c_smoke(void) {
   ImageContainerError container_error = image_container_ok;

@@ -3,8 +3,8 @@
 
 #include <cstddef>
 
-#include "core/LinAppleCore.h"
-#include "frontends/common/imgui/ImGuiBackend.h"
+#include "common/imgui/ImGuiBackend.h"
+#include "linapple/LinAppleCore.h"
 
 struct ImGuiViewportRect {
   float x;

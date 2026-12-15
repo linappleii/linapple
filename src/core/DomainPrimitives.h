@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <cstring>
 
-#include "core/LinAppleCore_Types.h"
+#include "linapple/LinAppleCore_Types.h"
 
 namespace core {
 

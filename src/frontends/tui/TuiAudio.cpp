@@ -8,7 +8,7 @@
 #include <cstdint>
 #include <thread>
 
-#include "frontends/common/AudioMixer.h"
+#include "common/AudioMixer.h"
 
 #ifdef HAVE_PULSE_SIMPLE
 #include <pulse/def.h>

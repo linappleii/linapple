@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-#include "frontends/common/AppArgs.h"
+#include "common/AppArgs.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -7,10 +7,10 @@
 #include <cstdlib>
 #include <cstring>
 
-#include "core/LinAppleCore.h"
-#include "frontends/common/AppConfig.h"
-#include "frontends/common/FrontendConfig.h"
-#include "frontends/common/KeyboardTranslator.h"
+#include "common/AppConfig.h"
+#include "common/FrontendConfig.h"
+#include "common/KeyboardTranslator.h"
+#include "linapple/LinAppleCore.h"
 #include "util/Util_Text.h"
 
 namespace {

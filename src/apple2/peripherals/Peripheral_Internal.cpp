@@ -13,9 +13,9 @@
 
 #include "apple2/Apple2Types.h"
 #include "apple2/SnapshotTypes.h"
-#include "core/LinAppleCore.h"
 #include "core/Log.h"
 #include "core/Registry.h"
+#include "linapple/LinAppleCore.h"
 #include "util/Util_Path.h"
 #include "util/Util_Text.h"
 

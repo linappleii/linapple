@@ -14,17 +14,17 @@
 #include <string>
 #include <vector>
 
+#include "Peripheral.h"
 #include "apple2/Apple2Types.h"
 #include "apple2/CPU.h"
 #include "apple2/Memory.h"
-#include "apple2/peripherals/Peripheral.h"
-#include "core/LinAppleCore.h"
 #include "doctest.h"
 #include "frontends/common/KeyboardTranslator.h"
 #include "frontends/common/MouseFrontend.h"
 #include "frontends/tui/TuiInput.h"
 #include "frontends/tui/TuiTerminal.h"
 #include "frontends/tui/TuiVideo.h"
+#include "linapple/LinAppleCore.h"
 #include "test_fixtures.h"
 #include "test_fixtures_core.h"
 

@@ -3,7 +3,7 @@
 
 #include <cstddef>
 
-#include "frontends/common/FileBrowser.h"
+#include "common/FileBrowser.h"
 
 namespace {
 DiskBrowser browser{};

@@ -4,7 +4,7 @@
 #include <memory>
 #include <string>
 
-#include "apple2/peripherals/Peripheral.h"
+#include "Peripheral.h"
 #include "apple2/peripherals/disk/DiskCommands.h"
 #include "core/Log.h"
 #include "core/Registry.h"

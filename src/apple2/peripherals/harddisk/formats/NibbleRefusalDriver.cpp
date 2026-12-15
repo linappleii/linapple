@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-only
-#include "apple2/peripherals/harddisk/formats/NibbleRefusalDriver.h"
+#include "NibbleRefusalDriver.h"
 
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
 
-#include "apple2/peripherals/harddisk/HarddiskError.h"
-#include "apple2/peripherals/harddisk/HarddiskFormatDriver.h"
-#include "apple2/peripherals/harddisk/formats/HarddiskFormatRegistration.h"
+#include "HarddiskError.h"
+#include "HarddiskFormatDriver.h"
+#include "HarddiskFormatRegistration.h"
 
 // Justification: a C-compatible driver descriptor; its entry points share the
 // ABI's signatures and its extension list is a C array.

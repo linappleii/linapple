@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-#include "frontends/common/AudioDumper.h"
+#include "common/AudioDumper.h"
 
 #include <cstddef>
 #include <cstdint>

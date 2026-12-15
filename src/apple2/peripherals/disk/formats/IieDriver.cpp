@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-#include "apple2/peripherals/disk/formats/IieDriver.h"
+#include "IieDriver.h"
 
 #include <array>
 #include <cerrno>
@@ -8,12 +8,11 @@
 #include <cstring>
 #include <memory>
 
-#include "apple2/peripherals/disk/DiskCommands.h"
-#include "apple2/peripherals/disk/DiskEncoding.h"
-#include "apple2/peripherals/disk/DiskError.h"
-#include "apple2/peripherals/disk/DiskFormatDriver.h"
-#include "apple2/peripherals/disk/formats/DiskFormatRegistration.h"
-#include "apple2/peripherals/disk/formats/SectorDiskImage.h"
+#include "DiskEncoding.h"
+#include "DiskError.h"
+#include "DiskFormatDriver.h"
+#include "DiskFormatRegistration.h"
+#include "SectorDiskImage.h"
 #include "util/Util_Endian.h"
 #include "util/Util_Path.h"
 

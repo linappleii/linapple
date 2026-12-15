@@ -3,8 +3,8 @@
 
 #include "apple2/peripherals/Peripheral_Internal.h"
 #include "core/CoreState.h"
-#include "core/LinAppleCore.h"
 #include "doctest.h"
+#include "linapple/LinAppleCore.h"
 
 TEST_CASE("Core: Emulation Speed Controls and Multipliers") {
   linapple_set_speed(emulation_speed_normal);

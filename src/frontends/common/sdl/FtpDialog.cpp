@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-#include "frontends/common/FtpDialog.h"
+#include "common/FtpDialog.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -8,15 +8,15 @@
 #include <vector>
 
 #if ENABLE_FTP
-#include "frontends/common/FrontendState.h"
-#include "frontends/common/ftp/FtpClient.h"
-#include "frontends/common/ftp/FtpTypes.h"
-#include "frontends/common/sdl/DiskChoose_Decl.h"
+#include "common/FrontendState.h"
+#include "common/ftp/FtpClient.h"
+#include "common/ftp/FtpTypes.h"
+#include "common/sdl/DiskChoose_Decl.h"
 #include "util/Util_Path.h"
 #include "util/Util_Text.h"
 #endif
 
-#include "frontends/common/FileBrowser.h"
+#include "common/FileBrowser.h"
 
 namespace {
 

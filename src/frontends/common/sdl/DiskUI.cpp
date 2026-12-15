@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-#include "frontends/common/sdl/DiskUI.h"
+#include "common/sdl/DiskUI.h"
 
 #include <algorithm>
 #include <cctype>
@@ -7,7 +7,7 @@
 #include <cstring>
 #include <string>
 
-#include "core/LinAppleCore_Storage.h"
+#include "linapple/LinAppleCore_Storage.h"
 
 auto disk_ui_get_error_message(int error_code) noexcept -> const char* {
   switch (static_cast<LinappleStorageError>(error_code)) {

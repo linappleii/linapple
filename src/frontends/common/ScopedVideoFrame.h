@@ -3,7 +3,7 @@
 
 #include <cstdint>
 
-#include "core/LinAppleCore.h"
+#include "linapple/LinAppleCore.h"
 #include "util/VideoSurface.h"
 
 using VideoFrameAcquire = LinappleStatus (*)(LinappleFrameView*);

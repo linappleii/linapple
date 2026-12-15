@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-#include "apple2/peripherals/speaker/Speaker.h"
+#include "Speaker.h"
 
 #include <array>
 #include <cmath>
@@ -9,9 +9,9 @@
 #include <memory>
 #include <new>
 
-#include "apple2/peripherals/Peripheral.h"
-#include "apple2/peripherals/Peripheral_Audio.h"
-#include "apple2/peripherals/Peripheral_Types.h"
+#include "Peripheral.h"
+#include "Peripheral_Audio.h"
+#include "Peripheral_Types.h"
 
 namespace {
 

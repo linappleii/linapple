@@ -18,7 +18,7 @@
 #include "Debugger_Types.h"
 #include "apple2/Video.h"
 #include "core/CoreState.h"
-#include "core/LinAppleCore.h"
+#include "linapple/LinAppleCore.h"
 #include "util/Util_Text.h"
 
 // Globals originally from Debug.cpp

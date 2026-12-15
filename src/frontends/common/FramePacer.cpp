@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-only
-#include "frontends/common/FramePacer.h"
+#include "common/FramePacer.h"
 
 #include <chrono>
 #include <cstdint>
 #include <thread>
 
-#include "core/LinAppleCore.h"
+#include "linapple/LinAppleCore.h"
 
 namespace {
 

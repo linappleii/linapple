@@ -7,12 +7,12 @@
 #include <string>
 #include <type_traits>
 
-#include "apple2/peripherals/Peripheral.h"
-#include "apple2/peripherals/Peripheral_Storage.h"
-#include "apple2/peripherals/Peripheral_Types.h"
-#include "core/LinAppleCore.h"
+#include "Peripheral.h"
+#include "Peripheral_Storage.h"
+#include "Peripheral_Types.h"
 #include "doctest.h"
 #include "frontends/common/StorageFrontend.h"
+#include "linapple/LinAppleCore.h"
 #include "test_fixtures.h"
 #include "test_fixtures_core.h"
 

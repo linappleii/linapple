@@ -9,7 +9,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "core/LinAppleCore_Audio.h"
+#include "linapple/LinAppleCore_Audio.h"
 
 #ifdef __cplusplus
 extern "C" {

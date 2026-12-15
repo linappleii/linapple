@@ -11,16 +11,16 @@
 #include <string>
 #include <vector>
 
+#include "Peripheral.h"
+#include "Peripheral_Audio.h"
+#include "Peripheral_Subsystems.h"
+#include "Peripheral_Types.h"
 #include "apple2/CPU.h"
 #include "apple2/Video.h"
-#include "apple2/peripherals/Peripheral.h"
-#include "apple2/peripherals/Peripheral_Audio.h"
 #include "apple2/peripherals/Peripheral_Internal.h"
-#include "apple2/peripherals/Peripheral_Subsystems.h"
-#include "apple2/peripherals/Peripheral_Types.h"
 #include "apple2/peripherals/joystick/JoystickCommands.h"
-#include "core/LinAppleCore.h"
 #include "doctest.h"
+#include "linapple/LinAppleCore.h"
 #include "test_fixtures.h"
 #include "test_fixtures_core.h"
 #include "test_joystick_abi_c.h"

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-#include "frontends/common/imgui/ImGuiApp.h"
+#include "common/imgui/ImGuiApp.h"
 
 #include <imgui.h>
 
@@ -12,18 +12,18 @@
 #include <cstring>
 #include <string>
 
-#include "core/LinAppleCore.h"
-#include "frontends/common/AppController.h"
-#include "frontends/common/AudioMixer.h"
-#include "frontends/common/FrontendConfig.h"
-#include "frontends/common/FrontendState.h"
-#include "frontends/common/HarddiskFrontend.h"
-#include "frontends/common/KeyboardTranslator.h"
-#include "frontends/common/SaveStateManager.h"
-#include "frontends/common/StorageFrontend.h"
-#include "frontends/common/imgui/ImGuiBackend.h"
-#include "frontends/common/imgui/ImGuiLauncher.h"
-#include "frontends/common/imgui/ImGuiPanels.h"
+#include "common/AppController.h"
+#include "common/AudioMixer.h"
+#include "common/FrontendConfig.h"
+#include "common/FrontendState.h"
+#include "common/HarddiskFrontend.h"
+#include "common/KeyboardTranslator.h"
+#include "common/SaveStateManager.h"
+#include "common/StorageFrontend.h"
+#include "common/imgui/ImGuiBackend.h"
+#include "common/imgui/ImGuiLauncher.h"
+#include "common/imgui/ImGuiPanels.h"
+#include "linapple/LinAppleCore.h"
 #include "util/Util_Text.h"
 
 namespace {

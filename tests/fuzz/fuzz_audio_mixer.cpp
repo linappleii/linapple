@@ -6,9 +6,9 @@
 #include <vector>
 
 #include "core/CoreState.h"
-#include "core/LinAppleCore.h"
-#include "core/LinAppleCore_Audio.h"
 #include "frontends/common/AudioMixer.h"
+#include "linapple/LinAppleCore.h"
+#include "linapple/LinAppleCore_Audio.h"
 
 namespace {
 

@@ -10,14 +10,14 @@
 #include <string>
 #include <vector>
 
+#include "Peripheral.h"
+#include "Peripheral_Audio.h"
 #include "apple2/CPU.h"
 #include "apple2/Memory.h"
-#include "apple2/peripherals/Peripheral.h"
-#include "apple2/peripherals/Peripheral_Audio.h"
 #include "apple2/peripherals/Peripheral_Internal.h"
-#include "core/LinAppleCore.h"
-#include "core/LinAppleCore_Video.h"
 #include "core/Log.h"
+#include "linapple/LinAppleCore.h"
+#include "linapple/LinAppleCore_Video.h"
 #include "test_fixtures.h"
 
 namespace TestFixtures {
