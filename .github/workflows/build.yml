@@ -336,7 +336,7 @@ jobs:
 
       - name: Build & Analyze
         run: |
-          run-clang-tidy -p build -j$(nproc) -quiet "src/.*"
+          run-clang-tidy -p build -j$(nproc) -quiet "/src/.*"
 
   # 6. Fuzzing Smoke Test (libFuzzer + ASan/UBSan)
   fuzz-smoke:

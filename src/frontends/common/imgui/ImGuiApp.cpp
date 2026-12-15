@@ -15,7 +15,6 @@
 #include "core/LinAppleCore.h"
 #include "frontends/common/AppController.h"
 #include "frontends/common/AudioMixer.h"
-#include "frontends/common/Frontend.h"
 #include "frontends/common/FrontendConfig.h"
 #include "frontends/common/FrontendState.h"
 #include "frontends/common/HarddiskFrontend.h"
