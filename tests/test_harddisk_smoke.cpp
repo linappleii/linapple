@@ -82,9 +82,9 @@ TEST_CASE(
 #include <cstdint>
 
 #include "apple2/Memory.h"
-#include "core/Util_Path.h"
 #include "frontends/common/SaveStateManager.h"
 #include "test_fixtures_core.h"
+#include "util/Util_Path.h"
 
 // ProDOS 2.4.2 is the user's own image, named at configure time and checked
 // there against the digest these cases were written against; it is a 140 K

@@ -19,7 +19,7 @@
 #include "Util_MemoryTextFile.h"
 #include "apple2/Video.h"
 #include "core/CoreState.h"
-#include "core/Util_Path.h"
+#include "util/Util_Path.h"
 
 // Globals originally from Debug.cpp
 bool config_disasm_address_view = true;

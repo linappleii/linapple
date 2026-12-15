@@ -18,8 +18,8 @@
 #include "Debugger_Types.h"
 #include "apple2/Apple2Types.h"
 #include "core/CoreState.h"
-#include "core/Util_Path.h"
-#include "core/Util_Text.h"
+#include "util/Util_Path.h"
+#include "util/Util_Text.h"
 
 // 2.6.2.13 Added: Can now enable/disable selected symbol table(s) !
 // Allow the user to disable/enable symbol tables

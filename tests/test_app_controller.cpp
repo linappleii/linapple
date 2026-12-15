@@ -18,8 +18,6 @@
 #include "core/LinAppleCore.h"
 #include "core/LinAppleCore_Video.h"
 #include "core/Registry.h"
-#include "core/Util_Path.h"
-#include "core/Util_Text.h"
 #include "doctest.h"
 #include "frontends/common/AppConfig.h"
 #include "frontends/common/AppController.h"
@@ -27,6 +25,8 @@
 #include "frontends/common/FrontendState.h"
 #include "test_fixtures.h"
 #include "test_fixtures_core.h"
+#include "util/Util_Path.h"
+#include "util/Util_Text.h"
 #ifdef ENABLE_PERIPHERAL_KEYBOARD
 #include "apple2/peripherals/keyboard/KeyboardCommands.h"
 #endif

@@ -24,10 +24,10 @@
 #include "apple2/peripherals/harddisk/HarddiskLoader.h"
 #include "core/CoreState.h"
 #include "core/LinAppleCore.h"
-#include "core/Util_Path.h"
 #include "doctest.h"
 #include "test_fixtures.h"
 #include "test_fixtures_core.h"
+#include "util/Util_Path.h"
 #if ENABLE_DEBUGGER
 #include "Debugger/Debugger_Assembler.h"
 #include "Debugger/Debugger_Types.h"

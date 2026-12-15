@@ -2,13 +2,13 @@
 #include <cstring>
 #include <string>
 
-#include "frontends/common/FrontendLog.h"
 #include "frontends/common/FrontendConfig.h"
-#include "core/Util_Path.h"
-#include "core/Util_Text.h"
+#include "frontends/common/FrontendLog.h"
 #include "frontends/common/FrontendState.h"
 #include "frontends/common/HarddiskFrontend.h"
 #include "frontends/common/sdl/DiskChoose_Decl.h"
+#include "util/Util_Path.h"
+#include "util/Util_Text.h"
 
 #if ENABLE_FTP
 #include "frontends/common/ftp/FtpClient.h"

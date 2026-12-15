@@ -6,7 +6,6 @@
 #include <cstdint>
 
 #include "SdlBackend.h"
-#include "apple2/peripherals/joystick/JoystickCommands.h"
 #include "core/LinAppleCore.h"
 #include "frontends/common/FrontendConfig.h"
 #include "frontends/common/JoystickConfig.h"
@@ -205,13 +204,8 @@ auto flush_switch_queues() -> void {
 auto send_axis(uint8_t joy_num, uint8_t axis, int position) -> void {
   const int trimmed =
       clamp_val(position + (axis == 0 ? trim_x : trim_y), pdl_min, pdl_max);
-  const JoystickAxisPayload payload = {
-      joy_num,
-      axis,
-      static_cast<uint8_t>(trimmed),
-      0,
-  };
-  linapple_peripheral_command(0, JOYSTICK_CMD_SET_AXIS, &payload, sizeof(payload));
+  (void)linapple_joystick_set_axis(joy_num, axis,
+                                   static_cast<uint8_t>(trimmed));
 }
 
 auto keypad_joystick() -> int {

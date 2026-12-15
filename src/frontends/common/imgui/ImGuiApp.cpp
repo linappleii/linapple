@@ -12,22 +12,20 @@
 #include <cstring>
 #include <string>
 
-#include "apple2/peripherals/Peripheral_Types.h"
-#include "apple2/peripherals/disk/DiskCommands.h"
-#include "apple2/peripherals/harddisk/HarddiskCommands.h"
 #include "core/LinAppleCore.h"
-#include "frontends/common/FrontendConfig.h"
-#include "core/Util_Text.h"
 #include "frontends/common/AppController.h"
 #include "frontends/common/AudioMixer.h"
 #include "frontends/common/Frontend.h"
+#include "frontends/common/FrontendConfig.h"
 #include "frontends/common/FrontendState.h"
 #include "frontends/common/HarddiskFrontend.h"
 #include "frontends/common/KeyboardTranslator.h"
 #include "frontends/common/SaveStateManager.h"
+#include "frontends/common/StorageFrontend.h"
 #include "frontends/common/imgui/ImGuiBackend.h"
 #include "frontends/common/imgui/ImGuiLauncher.h"
 #include "frontends/common/imgui/ImGuiPanels.h"
+#include "util/Util_Text.h"
 
 namespace {
 
@@ -333,11 +331,12 @@ auto draw_menu_bar() -> void {
   }
   app_state.top_bar_height = ImGui::GetWindowSize().y;
 
-  DiskStatus disk_status{};
-  size_t dsize = sizeof(disk_status);
+  const int disk_slot = storage_frontend_disk_slot();
+  LinappleStorageUnitStatus d0{};
+  LinappleStorageUnitStatus d1{};
   const bool has_disk =
-      (linapple_peripheral_query(disk_default_slot, disk_query_status, &disk_status,
-                        &dsize) == peripheral_ok);
+      storage_frontend_query_unit(disk_slot, storage_disk_ii_id, 0, &d0) &&
+      storage_frontend_query_unit(disk_slot, storage_disk_ii_id, 1, &d1);
   const int hd_slot = harddisk_frontend_slot();
 
   if (ImGui::BeginMenu("File")) {
@@ -345,14 +344,14 @@ auto draw_menu_bar() -> void {
       imgui_app_open_dialog(imgui_dialog_open_disk1);
     }
     if (ImGui::MenuItem("Eject Disk 1", "Ctrl+F3", false,
-                        has_disk && disk_status.drive0_loaded != 0)) {
+                        has_disk && d0.loaded != 0)) {
       imgui_app_eject_disk(0);
     }
     if (ImGui::MenuItem("Insert Disk 2...", "F4")) {
       imgui_app_open_dialog(imgui_dialog_open_disk2);
     }
     if (ImGui::MenuItem("Eject Disk 2", "Ctrl+F4", false,
-                        has_disk && disk_status.drive1_loaded != 0)) {
+                        has_disk && d1.loaded != 0)) {
       imgui_app_eject_disk(1);
     }
     if (ImGui::MenuItem("Swap Drives", "F5", false, has_disk)) {
@@ -622,16 +621,17 @@ auto draw_status_bar() -> void {
     ImGui::TextDisabled("|");
     ImGui::SameLine();
 
-    DiskStatus dstatus{};
-    size_t dsize = sizeof(dstatus);
-    if (linapple_peripheral_query(disk_default_slot, disk_query_status, &dstatus,
-                         &dsize) == peripheral_ok) {
+    const int disk_slot = storage_frontend_disk_slot();
+    LinappleStorageUnitStatus d0{};
+    LinappleStorageUnitStatus d1{};
+    if (storage_frontend_query_unit(disk_slot, storage_disk_ii_id, 0, &d0) &&
+        storage_frontend_query_unit(disk_slot, storage_disk_ii_id, 1, &d1)) {
       ImVec4 d1_col = color_led_off;
-      if (dstatus.drive0_spinning != 0) {
-        d1_col =
-            (dstatus.drive0_writing != 0) ? color_led_write : color_led_read;
-      } else if (dstatus.drive0_loaded != 0 &&
-                 dstatus.drive0_write_protected != 0) {
+      if (d0.activity == linapple_storage_activity_write) {
+        d1_col = color_led_write;
+      } else if (d0.activity == linapple_storage_activity_read) {
+        d1_col = color_led_read;
+      } else if (d0.loaded != 0 && d0.write_protected != 0) {
         d1_col = color_led_prot;
       }
 
@@ -645,17 +645,16 @@ auto draw_status_bar() -> void {
       const size_t max_drive_chars =
           (win_w < narrow_status_width) ? narrow_name_max : compact_name_max;
       std::array<char, compact_buf_len> d1_buf{};
-      const char* d1_name = format_compact_name(
-          dstatus.drive0_loaded != 0 ? dstatus.drive0_name : nullptr,
-          d1_buf.data(), d1_buf.size(), max_drive_chars);
+      const char* d1_name =
+          format_compact_name(d0.loaded != 0 ? d0.display_name : nullptr,
+                              d1_buf.data(), d1_buf.size(), max_drive_chars);
       ImGui::Text("D1: %s", d1_name);
       if (ImGui::IsItemClicked()) {
         app_state.panels.show_drives = true;
       }
       if (ImGui::IsItemHovered()) {
         ImGui::SetTooltip("Drive 1: %s\nClick to open Disk & Drives Manager",
-                          dstatus.drive0_loaded != 0 ? dstatus.drive0_full_path
-                                                     : "No disk inserted");
+                          d0.loaded != 0 ? d0.full_path : "No disk inserted");
       }
 
       ImGui::SameLine();
@@ -663,44 +662,51 @@ auto draw_status_bar() -> void {
       ImGui::SameLine();
 
       ImVec4 d2_col = color_led_off;
-      if (dstatus.drive1_spinning != 0) {
-        d2_col =
-            (dstatus.drive1_writing != 0) ? color_led_write : color_led_read;
-      } else if (dstatus.drive1_loaded != 0 &&
-                 dstatus.drive1_write_protected != 0) {
+      if (d1.activity == linapple_storage_activity_write) {
+        d2_col = color_led_write;
+      } else if (d1.activity == linapple_storage_activity_read) {
+        d2_col = color_led_read;
+      } else if (d1.loaded != 0 && d1.write_protected != 0) {
         d2_col = color_led_prot;
       }
 
       draw_led_dot(d2_col);
       ImGui::SameLine(0.0F, 0.0F);
       std::array<char, compact_buf_len> d2_buf{};
-      const char* d2_name = format_compact_name(
-          dstatus.drive1_loaded != 0 ? dstatus.drive1_name : nullptr,
-          d2_buf.data(), d2_buf.size(), max_drive_chars);
+      const char* d2_name =
+          format_compact_name(d1.loaded != 0 ? d1.display_name : nullptr,
+                              d2_buf.data(), d2_buf.size(), max_drive_chars);
       ImGui::Text("D2: %s", d2_name);
       if (ImGui::IsItemClicked()) {
         app_state.panels.show_drives = true;
       }
       if (ImGui::IsItemHovered()) {
         ImGui::SetTooltip("Drive 2: %s\nClick to open Disk & Drives Manager",
-                          dstatus.drive1_loaded != 0 ? dstatus.drive1_full_path
-                                                     : "No disk inserted");
+                          d1.loaded != 0 ? d1.full_path : "No disk inserted");
       }
     }
 
     const int hd_slot = harddisk_frontend_slot();
     if (hd_slot != harddisk_frontend_no_card) {
-      HarddiskStatus hstatus{};
-      size_t hsize = sizeof(hstatus);
-      if (linapple_peripheral_query(hd_slot, harddisk_query_status, &hstatus, &hsize) ==
-          peripheral_ok) {
+      LinappleStorageUnitStatus h0{};
+      LinappleStorageUnitStatus h1{};
+      if (storage_frontend_query_unit(hd_slot, storage_harddisk_id, 0, &h0) &&
+          storage_frontend_query_unit(hd_slot, storage_harddisk_id, 1, &h1)) {
         ImGui::SameLine();
         ImGui::TextDisabled("|");
         ImGui::SameLine();
+        const uint8_t hd_act =
+            (h0.activity == linapple_storage_activity_write ||
+             h1.activity == linapple_storage_activity_write)
+                ? static_cast<uint8_t>(linapple_storage_activity_write)
+            : (h0.activity == linapple_storage_activity_read ||
+               h1.activity == linapple_storage_activity_read)
+                ? static_cast<uint8_t>(linapple_storage_activity_read)
+                : static_cast<uint8_t>(linapple_storage_activity_idle);
         ImVec4 hd_col = color_led_off;
-        if (hstatus.activity_status == harddisk_status_write) {
+        if (hd_act == linapple_storage_activity_write) {
           hd_col = color_led_write;
-        } else if (hstatus.activity_status == harddisk_status_read) {
+        } else if (hd_act == linapple_storage_activity_read) {
           hd_col = color_led_read;
         }
         draw_led_dot(hd_col);
@@ -940,12 +946,10 @@ auto imgui_app_handle_dialog_result(ImGuiDialogAction action, const char* path,
       }
       break;
     case imgui_dialog_create_disk: {
-      DiskCreateImageCmd cmd{};
-      util_safe_strcpy(cmd.path, path, sizeof(cmd.path));
-      util_safe_strcpy(cmd.format_name, extra != nullptr ? extra : "",
-                       sizeof(cmd.format_name));
-      if (linapple_peripheral_command(disk_default_slot, disk_cmd_create_image, &cmd,
-                             sizeof(cmd)) == peripheral_ok) {
+      if (storage_frontend_create_image(storage_frontend_disk_slot(),
+                                        storage_disk_ii_id,
+                                        extra != nullptr ? extra : "",
+                                        path) == linapple_storage_err_none) {
         std::array<char, 256> msg{};
         std::snprintf(msg.data(), msg.size(), "Created blank disk: %s",
                       extract_basename(path));
@@ -1165,18 +1169,13 @@ auto imgui_app_save_configuration() -> bool {
 
 auto imgui_app_mount_disk(int drive, const char* path, bool write_protected)
     -> bool {
-  if (drive < 0 || drive >= disk_drive_count || path == nullptr ||
-      path[0] == '\0') {
+  if (drive < 0 || drive >= 2 || path == nullptr || path[0] == '\0') {
     return false;
   }
 
-  DiskInsertCmd cmd{};
-  cmd.drive = static_cast<uint8_t>(drive);
-  cmd.write_protected = write_protected ? 1 : 0;
-  util_safe_strcpy(cmd.path, path, sizeof(cmd.path));
-
-  if (linapple_peripheral_command(disk_default_slot, disk_cmd_insert, &cmd,
-                         sizeof(cmd)) == peripheral_ok) {
+  if (storage_frontend_mount(storage_frontend_disk_slot(), storage_disk_ii_id,
+                             static_cast<uint8_t>(drive), path,
+                             write_protected) == linapple_storage_err_none) {
     app_controller_save_disk_config(drive);
     if (app_state.host.refresh_status_leds != nullptr) {
       app_state.host.refresh_status_leds();
@@ -1193,13 +1192,12 @@ auto imgui_app_mount_disk(int drive, const char* path, bool write_protected)
 }
 
 auto imgui_app_eject_disk(int drive) -> void {
-  if (drive < 0 || drive >= disk_drive_count) {
+  if (drive < 0 || drive >= 2) {
     return;
   }
-  DiskEjectCmd cmd{};
-  cmd.drive = static_cast<uint8_t>(drive);
-  if (linapple_peripheral_command(disk_default_slot, disk_cmd_eject, &cmd,
-                         sizeof(cmd)) == peripheral_ok) {
+  if (storage_frontend_eject(storage_frontend_disk_slot(), storage_disk_ii_id,
+                             static_cast<uint8_t>(drive)) ==
+      linapple_storage_err_none) {
     app_controller_save_disk_config(drive);
     if (app_state.host.refresh_status_leds != nullptr) {
       app_state.host.refresh_status_leds();
@@ -1211,8 +1209,9 @@ auto imgui_app_eject_disk(int drive) -> void {
 }
 
 auto imgui_app_swap_drives() -> void {
-  if (linapple_peripheral_command(disk_default_slot, disk_cmd_swap_drives, nullptr, 0) ==
-      peripheral_ok) {
+  if (storage_frontend_swap_units(storage_frontend_disk_slot(),
+                                  storage_disk_ii_id, 0,
+                                  1) == linapple_storage_err_none) {
     app_controller_save_disk_config(0);
     app_controller_save_disk_config(1);
     if (app_state.host.refresh_status_leds != nullptr) {
@@ -1224,8 +1223,7 @@ auto imgui_app_swap_drives() -> void {
 
 auto imgui_app_mount_harddisk(int drive, const char* path, bool write_protected)
     -> bool {
-  if (drive < 0 || drive >= harddisk_drive_count || path == nullptr ||
-      path[0] == '\0') {
+  if (drive < 0 || drive >= 2 || path == nullptr || path[0] == '\0') {
     return false;
   }
   if (harddisk_frontend_insert(drive, path, write_protected) == 0) {
@@ -1242,7 +1240,7 @@ auto imgui_app_mount_harddisk(int drive, const char* path, bool write_protected)
 }
 
 auto imgui_app_eject_harddisk(int drive) -> void {
-  if (drive < 0 || drive >= harddisk_drive_count) {
+  if (drive < 0 || drive >= 2) {
     return;
   }
   if (harddisk_frontend_eject(drive) == 0) {
@@ -1270,10 +1268,8 @@ auto imgui_app_boot_rom_basic() -> void {
 
   // Eject Drive 1 in memory without overwriting the user's saved Drive 1 path
   // in linapple.conf.
-  DiskEjectCmd ecmd{};
-  ecmd.drive = 0;
-  (void)linapple_peripheral_command(disk_default_slot, disk_cmd_eject, &ecmd,
-                           sizeof(ecmd));
+  (void)storage_frontend_eject(storage_frontend_disk_slot(), storage_disk_ii_id,
+                               0);
 
   if (app_state.host.boot_or_reset != nullptr) {
     app_state.host.boot_or_reset();

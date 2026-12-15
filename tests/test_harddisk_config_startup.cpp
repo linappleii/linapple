@@ -21,13 +21,13 @@
 #include "core/LinAppleCore.h"
 #include "core/Log.h"
 #include "core/Registry.h"
-#include "core/Util_Text.h"
 #include "doctest.h"
-#include "frontends/common/AppConfig.h"
 #include "frontends/common/AppArgs.h"
+#include "frontends/common/AppConfig.h"
 #include "frontends/common/AppController.h"
 #include "test_fixtures.h"
 #include "test_fixtures_core.h"
+#include "util/Util_Text.h"
 
 namespace {
 

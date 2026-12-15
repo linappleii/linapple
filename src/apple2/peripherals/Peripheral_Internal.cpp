@@ -16,8 +16,8 @@
 #include "core/LinAppleCore.h"
 #include "core/Log.h"
 #include "core/Registry.h"
-#include "core/Util_Path.h"
-#include "core/Util_Text.h"
+#include "util/Util_Path.h"
+#include "util/Util_Text.h"
 
 namespace {
 struct LoadedPlugin {
@@ -297,57 +297,6 @@ auto peripheral_register_internal() -> void {
   // After the table and the keys, so the request takes only a slot nothing
   // else claimed and the mouse key's slot is simply not free.
   apply_run_request(run_request);
-}
-
-auto linapple_list_hardware() -> void {
-  peripheral_plugins_init();
-
-  printf("Built-in Peripherals:\n");
-  printf("---------------------\n");
-  for (auto const& p : peripheral_get_builtin_registry()) {
-    if (p != nullptr) {
-      printf("- %-24s [%s] v%s\n", p->name, p->id, p->version);
-      printf("  Author: %s\n", p->author);
-      printf("  Desc:   %s\n", p->description);
-      printf("  Slots:  ");
-      bool first = true;
-      for (int i = 0; i < num_slots; ++i) {
-        if ((p->compatible_slots & (1U << static_cast<uint32_t>(i))) != 0U) {
-          if (!first) {
-            printf(", ");
-          }
-          printf("%d", i);
-          first = false;
-        }
-      }
-      printf("\n\n");
-    }
-  }
-
-  if (!loaded_plugins.empty()) {
-    printf("Dynamically Loaded Peripherals:\n");
-    printf("-------------------------------\n");
-    for (auto const& plugin : loaded_plugins) {
-      printf("- %-24s [%s] v%s\n", plugin.p->name, plugin.p->id,
-             plugin.p->version);
-      printf("  Path:   %s\n", plugin.path.c_str());
-      printf("  Author: %s\n", plugin.p->author);
-      printf("  Desc:   %s\n", plugin.p->description);
-      printf("  Slots:  ");
-      bool first = true;
-      for (int i = 0; i < num_slots; ++i) {
-        if ((plugin.p->compatible_slots & (1U << static_cast<uint32_t>(i))) !=
-            0U) {
-          if (!first) {
-            printf(", ");
-          }
-          printf("%d", i);
-          first = false;
-        }
-      }
-      printf("\n\n");
-    }
-  }
 }
 
 auto peripheral_plugins_init(const char* plugin_dir) -> void {

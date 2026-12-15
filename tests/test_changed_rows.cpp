@@ -5,10 +5,10 @@
 #include <random>
 #include <vector>
 
-#include "core/VideoStretch.h"
-#include "core/VideoSurface.h"
 #include "doctest.h"
 #include "frontends/common/ChangedRows.h"
+#include "util/VideoStretch.h"
+#include "util/VideoSurface.h"
 
 namespace {
 

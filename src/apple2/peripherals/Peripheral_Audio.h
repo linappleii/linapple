@@ -49,8 +49,8 @@ typedef struct PeripheralAudioChannelInfo {
  * legitimately exceeds full scale says so.
  */
 typedef struct PeripheralAudioInfo {
-  PeripheralAudioTimeBase time_base; /**< Which of the two forms below is
-                                          meaningful */
+  uint32_t time_base; /* PeripheralAudioTimeBase */ /**< Which of the two forms
+                                          below is meaningful */
   uint32_t cycle_divisor; /**< CPU-clocked form: 6502 cycles per sample */
   uint32_t sample_rate;   /**< Absolute form: native synthesis rate in Hz */
   uint32_t num_channels;  /**< Number of planar audio channels */

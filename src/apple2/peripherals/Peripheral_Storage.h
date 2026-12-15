@@ -71,7 +71,7 @@ typedef enum {
 } StorageError;
 
 typedef struct PeripheralStorageInfo {
-  int abi_version;
+  int32_t abi_version;
   uint32_t unit_count;
   uint32_t capabilities;
   uint32_t reserved;
@@ -132,7 +132,7 @@ typedef struct PeripheralStorageCreateCmd {
   char path[peripheral_storage_create_path_max];
 } PeripheralStorageCreateCmd;
 
-static inline const char* storage_error_message(StorageError err) {
+static inline const char* storage_error_message(int32_t err) {
   switch (err) {
     case storage_err_none:
       return "OK";

@@ -11,17 +11,12 @@
 #include <string>
 #include <vector>
 
-#include "apple2/peripherals/Peripheral_Types.h"
-#include "apple2/peripherals/disk/DiskCommands.h"
-#include "apple2/peripherals/harddisk/HarddiskCommands.h"
 #include "core/LinAppleCore.h"
-#include "frontends/common/FrontendLog.h"
-#include "frontends/common/AppConfig.h"
-#include "frontends/common/FrontendConfig.h"
-#include "core/Util_Path.h"
-#include "core/Util_Text.h"
 #include "frontends/common/AppArgs.h"
+#include "frontends/common/AppConfig.h"
 #include "frontends/common/AppEnvironment.h"
+#include "frontends/common/FrontendConfig.h"
+#include "frontends/common/FrontendLog.h"
 #include "frontends/common/FrontendState.h"
 #include "frontends/common/HarddiskFrontend.h"
 #include "frontends/common/HostSink.h"
@@ -29,7 +24,10 @@
 #include "frontends/common/KeyboardTranslator.h"
 #include "frontends/common/PrinterFrontend.h"
 #include "frontends/common/SaveStateManager.h"
+#include "frontends/common/StorageFrontend.h"
 #include "frontends/common/SuperSerialFrontend.h"
+#include "util/Util_Path.h"
+#include "util/Util_Text.h"
 
 static bool initialized = false;
 
@@ -225,22 +223,17 @@ static auto autoload_startup_disks(const AppConfig* config) -> void {
     return;
   }
 
-  DiskInsertCmd cmd{};
-  cmd.drive = disk_drive_0;
-  util_safe_strcpy(cmd.path, disk1.c_str(), disk_insert_path_max);
-  cmd.write_protected = 0;
-  linapple_peripheral_command(disk_default_slot, disk_cmd_insert, &cmd, sizeof(cmd));
+  const int disk_slot = storage_frontend_disk_slot();
+  (void)storage_frontend_mount(disk_slot, storage_disk_ii_id, 0, disk1.c_str(),
+                               false);
 
   std::string disk2;
   if ((frontend_config::load_string("Slots", frontend_config::key_disk_image2, &disk2) ||
        frontend_config::load_string("Configuration", frontend_config::key_disk_image2, &disk2) ||
        frontend_config::load_string("Preferences", frontend_config::key_disk_image2, &disk2)) &&
       (!disk2.empty())) {
-    DiskInsertCmd cmd2{};
-    cmd2.drive = disk_drive_1;
-    util_safe_strcpy(cmd2.path, disk2.c_str(), disk_insert_path_max);
-    cmd2.write_protected = 0;
-    linapple_peripheral_command(disk_default_slot, disk_cmd_insert, &cmd2, sizeof(cmd2));
+    (void)storage_frontend_mount(disk_slot, storage_disk_ii_id, 1,
+                                 disk2.c_str(), false);
   }
 }
 
@@ -380,7 +373,44 @@ auto app_controller_handle_diagnostic_commands(const AppConfig* config)
   }
 
   if (config->is_list_hardware) {
-    linapple_list_hardware();
+    const size_t count = linapple_peripheral_count();
+    auto print_group = [&](bool want_plugin, const char* header,
+                           const char* underline) -> void {
+      bool printed_header = false;
+      for (size_t idx = 0; idx < count; ++idx) {
+        LinapplePeripheralInfo card{};
+        if (linapple_peripheral_get_info(idx, &card) != linapple_ok ||
+            (card.is_plugin != 0) != want_plugin) {
+          continue;
+        }
+        if (!printed_header) {
+          printf("%s\n%s\n", header, underline);
+          printed_header = true;
+        }
+        printf("- %-24s [%s] v%s\n", card.name, card.id, card.version);
+        if (want_plugin && card.plugin_path[0] != '\0') {
+          printf("  Path:   %s\n", card.plugin_path);
+        }
+        printf("  Author: %s\n", card.author);
+        printf("  Desc:   %s\n", card.description);
+        printf("  Slots:  ");
+        bool first = true;
+        for (int i = 0; i < slot_count; ++i) {
+          if ((card.compatible_slots & (1U << static_cast<uint32_t>(i))) !=
+              0U) {
+            if (!first) {
+              printf(", ");
+            }
+            printf("%d", i);
+            first = false;
+          }
+        }
+        printf("\n\n");
+      }
+    };
+    print_group(false, "Built-in Peripherals:", "---------------------");
+    print_group(true, "Dynamically Loaded Peripherals:",
+                "-------------------------------");
     return true;
   }
 
@@ -443,11 +473,9 @@ static auto load_initial_disk(int drive, const char* path) -> void {
     return;
   }
 
-  DiskInsertCmd cmd{};
-  cmd.drive = static_cast<uint8_t>(drive);
-  util_safe_strcpy(&cmd.path[0], actual_path.c_str(), disk_insert_path_max);
-  if (linapple_peripheral_command(disk_default_slot, disk_cmd_insert, &cmd,
-                         sizeof(cmd)) == peripheral_ok) {
+  if (storage_frontend_mount(storage_frontend_disk_slot(), storage_disk_ii_id,
+                             static_cast<uint8_t>(drive), actual_path.c_str(),
+                             false) == linapple_storage_err_none) {
     app_controller_save_disk_config(drive);
   }
 }
@@ -504,7 +532,7 @@ auto app_controller_load_initial_media(const AppConfig* config) -> void {
     return;
   }
 
-  for (size_t i = 0; i < disk_drive_count; ++i) {
+  for (size_t i = 0; i < frontend_disk_drive_count; ++i) {
     const char* path = config->disk_path.at(i).data();
     load_initial_disk(static_cast<int>(i), path);
   }
@@ -540,49 +568,41 @@ auto app_controller_shutdown() -> void {
 }
 
 auto app_controller_save_disk_config(int drive) -> void {
-  if (drive != disk_drive_0 && drive != disk_drive_1) {
+  if (drive != 0 && drive != 1) {
     return;
   }
 
-  // Commands reach the card through a queue, so the drive holds what the user
-  // asked for only once the queue has been drained. What the drive holds after
-  // that is what the configuration records, including empty after a failure.
-  linapple_peripheral_flush_commands();
-
-  DiskStatus status{};
-  size_t size = sizeof(status);
-  if (linapple_peripheral_query(disk_default_slot, disk_query_status, &status, &size) !=
-      peripheral_ok) {
+  LinappleStorageUnitStatus status{};
+  if (!storage_frontend_query_unit(storage_frontend_disk_slot(),
+                                   storage_disk_ii_id,
+                                   static_cast<uint8_t>(drive), &status)) {
     return;
   }
 
-  frontend_config::set_string(
-      "Slots", (drive == disk_drive_0) ? frontend_config::key_disk_image1 : frontend_config::key_disk_image2,
-      (drive == disk_drive_0) ? status.drive0_full_path
-                              : status.drive1_full_path);
+  frontend_config::set_string("Slots",
+                              (drive == 0) ? frontend_config::key_disk_image1
+                                           : frontend_config::key_disk_image2,
+                              status.full_path);
 }
 
 auto app_controller_save_harddisk_config(int drive) -> void {
-  if (drive != harddisk_drive_0 && drive != harddisk_drive_1) {
+  if (drive != 0 && drive != 1) {
     return;
   }
 
-  linapple_peripheral_flush_commands();
-
-  HarddiskStatus status{};
-  size_t size = sizeof(status);
-  if (linapple_peripheral_query(harddisk_frontend_slot(), harddisk_query_status, &status,
-                       &size) != peripheral_ok) {
+  LinappleStorageUnitStatus status{};
+  if (!storage_frontend_query_unit(harddisk_frontend_slot(),
+                                   storage_harddisk_id,
+                                   static_cast<uint8_t>(drive), &status)) {
     return;
   }
 
   // set_string keeps the harddisk_path field in step with the key, so what
   // the next save writes is what the drive holds.
-  frontend_config::set_string(
-      frontend_config::sec_preferences,
-      (drive == harddisk_drive_0) ? frontend_config::key_hdd_image1 : frontend_config::key_hdd_image2,
-      (drive == harddisk_drive_0) ? status.drive0_full_path
-                                  : status.drive1_full_path);
+  frontend_config::set_string(frontend_config::sec_preferences,
+                              (drive == 0) ? frontend_config::key_hdd_image1
+                                           : frontend_config::key_hdd_image2,
+                              status.full_path);
 }
 
 auto app_controller_should_restart() -> bool { return frontend_state.restart; }

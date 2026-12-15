@@ -3,8 +3,8 @@
 #include <array>
 #include <cstdint>
 
-#include "core/Util_Endian.h"
 #include "doctest.h"
+#include "util/Util_Endian.h"
 
 TEST_CASE("Util_Endian: nullptr safety") {
   CHECK(read_u16_le(nullptr) == 0);

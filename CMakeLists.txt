@@ -426,8 +426,8 @@ set(SOURCES_CORE
     src/core/Registry.cpp
     src/core/Asset.cpp
     src/core/BasicLiveSync.cpp
-    src/core/VideoSurface.cpp
-    src/core/VideoStretch.cpp
+    src/util/VideoSurface.cpp
+    src/util/VideoStretch.cpp
     "${EMBEDDED_ROMS_CPP}"
 )
 
@@ -933,7 +933,7 @@ if(BUILD_TESTING)
     target_include_directories(test-app-args PRIVATE src src/core tests ${DOCTEST_INCLUDE_DIR})
     add_test(NAME AppArgs COMMAND test-app-args)
 
-    add_executable(test-changed-rows tests/test_changed_rows.cpp src/frontends/common/ChangedRows.cpp src/core/VideoStretch.cpp src/core/VideoSurface.cpp)
+    add_executable(test-changed-rows tests/test_changed_rows.cpp src/frontends/common/ChangedRows.cpp src/util/VideoStretch.cpp src/util/VideoSurface.cpp)
     target_include_directories(test-changed-rows PRIVATE src tests ${DOCTEST_INCLUDE_DIR})
     add_test(NAME test-changed-rows COMMAND test-changed-rows)
 
@@ -1180,9 +1180,7 @@ fi
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/check_core_exports.sh
             ${CMAKE_NM} $<TARGET_FILE:linapple_core> ${CMAKE_C_COMPILER}
             ${CMAKE_CURRENT_SOURCE_DIR}/src
-            core/LinAppleCore.h
-            apple2/peripherals/Peripheral_Storage.h
-            apple2/peripherals/Peripheral_Controls.h)
+            core/LinAppleCore.h)
         set_tests_properties(test-core-exports PROPERTIES TIMEOUT 30)
     endif()
 

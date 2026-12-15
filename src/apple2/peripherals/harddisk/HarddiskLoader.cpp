@@ -19,8 +19,8 @@
 #include "apple2/peripherals/harddisk/HarddiskError.h"
 #include "apple2/peripherals/harddisk/HarddiskFormatDriver.h"
 #include "apple2/peripherals/harddisk/formats/HarddiskFormatRegistration.h"
-#include "core/Util_Path.h"
-#include "core/Util_Text.h"
+#include "util/Util_Path.h"
+#include "util/Util_Text.h"
 
 namespace {
 

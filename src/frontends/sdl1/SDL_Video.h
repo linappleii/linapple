@@ -5,7 +5,7 @@
 
 #include <array>
 
-#include "core/VideoSurface.h"
+#include "util/VideoSurface.h"
 
 // RAII guard that manages surface locking for direct pixel access and exposes
 // a non-owning VideoSurfaceView valid for the duration of the lock's

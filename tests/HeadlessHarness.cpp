@@ -15,14 +15,14 @@
 #include "core/LinAppleCore.h"
 #include "core/LinAppleCore_Types.h"
 #include "core/Registry.h"
-#include "core/Util_Crc32.h"
-#include "core/Util_Text.h"
 #include "doctest.h"
 #include "frontends/common/AppArgs.h"
 #include "frontends/common/AppConfig.h"
 #include "frontends/common/AppController.h"
 #include "frontends/common/AppEnvironment.h"
 #include "test_fixtures.h"
+#include "util/Util_Crc32.h"
+#include "util/Util_Text.h"
 
 namespace {
 
@@ -37,7 +37,7 @@ auto on_audio_channels(void* ctx, const char* peripheral_id, int slot,
 }
 
 auto on_audio_source_register(void* ctx, int slot, const char* peripheral_id,
-                              const PeripheralAudioInfo* info) -> void {
+                              const LinappleAudioInfo* info) -> void {
   (void)ctx;
   (void)slot;
   (void)peripheral_id;

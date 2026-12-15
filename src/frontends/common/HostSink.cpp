@@ -5,7 +5,6 @@
 #include <cstddef>
 #include <cstdint>
 
-#include "apple2/peripherals/Peripheral_Types.h"
 #include "core/LinAppleCore_Peripheral.h"
 #include "frontends/common/PrinterFrontend.h"
 #include "frontends/common/SuperSerialFrontend.h"
@@ -14,7 +13,7 @@ namespace {
 
 constexpr int slot_count = 7;
 
-std::array<PeripheralSinkKind, slot_count> active_sink_kinds{};
+std::array<LinappleSinkKind, slot_count> active_sink_kinds{};
 
 auto slot_index(int slot) -> size_t { return static_cast<size_t>(slot - 1); }
 
@@ -27,20 +26,20 @@ auto sink_for(int slot) -> const ByteSink* {
     return nullptr;
   }
   switch (active_sink_kinds.at(slot_index(slot))) {
-    case peripheral_sink_printer:
+    case linapple_sink_printer:
       return &printer_frontend_sink();
-    case peripheral_sink_serial:
+    case linapple_sink_serial:
       return &super_serial_frontend_sink();
     default:
       return nullptr;
   }
 }
 
-auto dispatch_open(void* ctx, int slot, PeripheralSinkKind kind) -> void {
+auto dispatch_open(void* ctx, int slot, int32_t kind) -> void {
   if (!slot_is_valid(slot)) {
     return;
   }
-  active_sink_kinds.at(slot_index(slot)) = kind;
+  active_sink_kinds.at(slot_index(slot)) = static_cast<LinappleSinkKind>(kind);
   const ByteSink* sink = sink_for(slot);
   if (sink != nullptr && sink->open != nullptr) {
     sink->open(ctx, slot, kind);
@@ -65,7 +64,7 @@ auto dispatch_close(void* ctx, int slot) -> void {
     sink->close(ctx, slot);
   }
   if (slot_is_valid(slot)) {
-    active_sink_kinds.at(slot_index(slot)) = static_cast<PeripheralSinkKind>(0);
+    active_sink_kinds.at(slot_index(slot)) = static_cast<LinappleSinkKind>(0);
   }
 }
 
@@ -85,7 +84,7 @@ auto dispatch_read(void* ctx, int slot, uint8_t* byte) -> bool {
          sink->read(ctx, slot, byte);
 }
 
-auto dispatch_set_line(void* ctx, int slot, const PeripheralSerialLine* line)
+auto dispatch_set_line(void* ctx, int slot, const LinappleSerialLine* line)
     -> void {
   const ByteSink* sink = sink_for(slot);
   if (sink != nullptr && sink->set_line != nullptr) {
@@ -117,5 +116,5 @@ auto host_sink_install() -> void {
   // re-initialisation the previous run's devices close before their settings
   // change.
   linapple_set_byte_sink(&host_byte_sink, nullptr);
-  active_sink_kinds.fill(static_cast<PeripheralSinkKind>(0));
+  active_sink_kinds.fill(static_cast<LinappleSinkKind>(0));
 }

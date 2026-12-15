@@ -24,9 +24,9 @@
 #include "charset40.xpm"  // US/default
 #include "core/CoreState.h"
 #include "core/LinAppleCore.h"
-#include "core/Util_Text.h"
-#include "core/VideoStretch.h"
-#include "core/VideoSurface.h"
+#include "util/Util_Text.h"
+#include "util/VideoStretch.h"
+#include "util/VideoSurface.h"
 
 constexpr uint8_t DEBUG_FORCE_DISPLAY = 0;
 
@@ -941,7 +941,7 @@ auto UpdateDisplay(UpdateResult bUpdate) -> void {
   }
 
   if (debug_screen) {
-    stretch_blt_mem_to_frame_dc();
+    core_notify_status_refresh(linapple_status_debug_frame);
   }
 
   spDrawMutex = 0;
@@ -958,7 +958,7 @@ auto debug_begin() -> void {
   AllocateDebuggerMemDC();
 
   system_state.mode = app_mode_debug;
-  frame_refresh_status(draw_title);
+  core_notify_status_refresh(linapple_status_title);
 
   UpdateDisplay(UPDATE_ALL);
 }

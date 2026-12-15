@@ -4,8 +4,8 @@
 #include <cstring>
 #include <string>
 
-#include "core/Util_Crc32.h"
 #include "doctest.h"
+#include "util/Util_Crc32.h"
 
 TEST_CASE("Util_Crc32: empty and null inputs") {
   CHECK(crc32_compute(nullptr, 0) == 0);

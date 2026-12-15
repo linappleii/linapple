@@ -18,7 +18,7 @@
 #include "apple2/peripherals/disk/DiskEncoding.h"
 #include "apple2/peripherals/disk/DiskError.h"
 #include "apple2/peripherals/disk/DiskFormatDriver.h"
-#include "core/Util_Path.h"
+#include "util/Util_Path.h"
 
 namespace {
 constexpr uint8_t sync_byte = 0xFF;

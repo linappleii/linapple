@@ -217,7 +217,7 @@ TEST_CASE("Peripheral ABI: A host without a clock says so and writes nothing") {
   REQUIRE(captured_host != nullptr);
 
   linapple_set_local_time_provider(
-      [](void*, HostLocalTime*) -> bool { return false; }, nullptr);
+      [](void*, LinappleLocalTime*) -> bool { return false; }, nullptr);
   HostLocalTime untouched{};
   untouched.year = 1234;
   CHECK(captured_host->GetLocalTime(&untouched) == false);

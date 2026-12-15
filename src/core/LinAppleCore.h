@@ -10,10 +10,12 @@
 
 #include "core/LinAppleCore_Audio.h"      /* IWYU pragma: export */
 #include "core/LinAppleCore_Config.h"     /* IWYU pragma: export */
+#include "core/LinAppleCore_Controls.h"   /* IWYU pragma: export */
 #include "core/LinAppleCore_Debug.h"      /* IWYU pragma: export */
 #include "core/LinAppleCore_Input.h"      /* IWYU pragma: export */
 #include "core/LinAppleCore_Peripheral.h" /* IWYU pragma: export */
 #include "core/LinAppleCore_Snapshot.h"   /* IWYU pragma: export */
+#include "core/LinAppleCore_Storage.h"    /* IWYU pragma: export */
 #include "core/LinAppleCore_Types.h"      /* IWYU pragma: export */
 #include "core/LinAppleCore_Video.h"      /* IWYU pragma: export */
 
@@ -60,7 +62,6 @@ LinappleStatus linapple_get_supported_disk_extensions(int slot,
                                                       LinappleStringBuf out,
                                                       size_t* out_required);
 bool linapple_is_supported_disk_image(const char* path);
-void linapple_list_hardware(void);
 uint32_t linapple_run_frame(uint32_t cycles);
 void linapple_reset_hard(void);
 void linapple_reset_soft(void);
@@ -93,7 +94,8 @@ void linapple_set_turbo(bool turbo);
 bool linapple_set_disk_turbo(bool enabled);
 bool linapple_toggle_turbo(void);
 bool linapple_is_full_speed(void);
-const char* linapple_get_app_title(void);
+LinappleStatus linapple_get_app_title(LinappleStringBuf out,
+                                      size_t* out_required);
 double linapple_get_clock_hz(void);
 
 LinappleMachineType linapple_get_machine_type(void);

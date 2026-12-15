@@ -8,11 +8,11 @@
 #include <vector>
 
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
-#include "core/Util_Endian.h"
-#include "core/Util_Path.h"
 #include "doctest.h"
 #include "frontends/common/AudioDumper.h"
 #include "test_fixtures.h"
+#include "util/Util_Endian.h"
+#include "util/Util_Path.h"
 
 TEST_CASE("AudioDumper: [AUD-1] Explicit lifecycle generates valid WAV file") {
   TestFixtures::ScopedTempFile temp_wav(".wav");

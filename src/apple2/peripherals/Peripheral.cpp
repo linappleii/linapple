@@ -26,7 +26,7 @@
 #include "core/LinAppleCore.h"
 #include "core/Log.h"
 #include "core/Registry.h"
-#include "core/Util_Text.h"
+#include "util/Util_Text.h"
 
 auto peripheral_get_builtin_registry() -> std::vector<Peripheral*>& {
   static std::vector<Peripheral*> registry;
@@ -492,7 +492,8 @@ auto peripheral_announce_audio_sources() -> void {
 
 static auto host_notify_status_changed(int slot) -> void {
   announce_audio_source(slot);
-  frame_refresh_status(static_cast<int>(draw_leds | draw_button_drives));
+  core_notify_status_refresh(static_cast<uint32_t>(linapple_status_leds) |
+                             static_cast<uint32_t>(linapple_status_drives));
 }
 
 static auto host_notify_activity_changed(int slot, bool active) -> void {
@@ -624,7 +625,7 @@ static auto host_read_floating_bus(uint32_t executed_cycles) -> uint8_t {
 
 namespace {
 struct TimeSourceState {
-  LocalTimeProvider provider;
+  LinappleLocalTimeProvider provider;
   void* provider_ctx;
   LinappleTimeSourceConfig config;
 };
@@ -645,8 +646,8 @@ static constexpr int tm_year_base = 1900;
 static constexpr int max_clock_year = UINT16_MAX;
 static constexpr int last_second_of_minute = 59;
 
-auto linapple_set_local_time_provider(LocalTimeProvider provider, void* ctx)
-    -> void {
+auto linapple_set_local_time_provider(LinappleLocalTimeProvider provider,
+                                      void* ctx) -> void {
   const std::lock_guard<std::mutex> lock(time_source_mutex);
   time_source_state.provider = provider;
   time_source_state.provider_ctx = ctx;
@@ -764,12 +765,7 @@ auto linapple_time_set_source(const LinappleTimeSourceConfig* config)
   if (config == nullptr) {
     return linapple_err_invalid_argument;
   }
-  // Read the C enum field via raw bytes so an out-of-range integer from a C/FFI
-  // caller is rejected without triggering a C++ invalid-enum lvalue load (UB).
-  int raw_mode = 0;
-  static_assert(sizeof(config->mode) == sizeof(raw_mode),
-                "LinappleTimeSourceMode must match int size");
-  std::memcpy(&raw_mode, &config->mode, sizeof(raw_mode));
+  const int32_t raw_mode = config->mode;
   switch (raw_mode) {
     case linapple_time_source_host:
       break;
@@ -814,7 +810,22 @@ static auto host_get_local_time(HostLocalTime* out) -> bool {
   }
   // Called unlocked so a provider may itself read or set the time source.
   if (state.provider != nullptr) {
-    return state.provider(state.provider_ctx, out);
+    LinappleLocalTime lt{};
+    if (!state.provider(state.provider_ctx, &lt)) {
+      return false;
+    }
+    memset(out, 0, sizeof(*out));
+    out->unix_seconds = lt.unix_seconds;
+    out->utc_offset_seconds = lt.utc_offset_seconds;
+    out->year = lt.year;
+    out->month = lt.month;
+    out->day_of_month = lt.day_of_month;
+    out->weekday = lt.weekday;
+    out->hour = lt.hour;
+    out->minute = lt.minute;
+    out->second = lt.second;
+    out->reserved = lt.reserved;
+    return true;
   }
   return resolve_local_time(state.config, out);
 }
@@ -862,6 +873,19 @@ static auto sink_close_record(SinkRecord& record) -> void {
   record.opened = false;
 }
 
+static auto to_abi_serial_line(const PeripheralSerialLine& line)
+    -> LinappleSerialLine {
+  LinappleSerialLine out{};
+  out.baud = line.baud;
+  out.data_bits = line.data_bits;
+  out.parity = line.parity;
+  out.stop_half_bits = line.stop_half_bits;
+  out.dtr = line.dtr;
+  out.rts = line.rts;
+  out.brk = line.brk;
+  return out;
+}
+
 // Cards mint their tokens at init, before any frontend has installed a sink,
 // so a slot is opened on its first use under whatever is installed by then.
 static auto sink_attach(SinkRecord& record) -> bool {
@@ -870,11 +894,13 @@ static auto sink_attach(SinkRecord& record) -> bool {
   }
   if (!record.opened) {
     if (byte_sink->open != nullptr) {
-      byte_sink->open(byte_sink_ctx, record.slot, record.kind);
+      byte_sink->open(byte_sink_ctx, record.slot,
+                      static_cast<int32_t>(record.kind));
     }
     record.opened = true;
     if (record.line_sent && byte_sink->set_line != nullptr) {
-      byte_sink->set_line(byte_sink_ctx, record.slot, &record.line);
+      const LinappleSerialLine abi_line = to_abi_serial_line(record.line);
+      byte_sink->set_line(byte_sink_ctx, record.slot, &abi_line);
     }
   }
   return true;
@@ -884,21 +910,39 @@ static auto sink_kind_is_known(int32_t kind) -> bool {
   return kind == peripheral_sink_printer || kind == peripheral_sink_serial;
 }
 
-auto linapple_sink_slot_kind(int slot) -> PeripheralSinkKind {
+auto linapple_sink_slot_kind(int slot) -> int32_t {
   core::SlotNumber parsed{};
   if (!core::SlotNumber::parse_expansion(slot, &parsed)) {
-    return peripheral_sink_none;
+    return linapple_sink_none;
   }
   const SinkRecord& record =
       sink_records.at(static_cast<size_t>(parsed.value - 1));
   if (record.slot != parsed.value) {
-    return peripheral_sink_none;
+    return linapple_sink_none;
   }
-  return record.kind;
+  return static_cast<int32_t>(record.kind);
 }
 
-auto linapple_time_get_current(HostLocalTime* out) -> bool {
-  return host_get_local_time(out);
+auto linapple_time_get_current(LinappleLocalTime* out) -> bool {
+  if (out == nullptr) {
+    return false;
+  }
+  HostLocalTime ht{};
+  if (!host_get_local_time(&ht)) {
+    return false;
+  }
+  memset(out, 0, sizeof(*out));
+  out->unix_seconds = ht.unix_seconds;
+  out->utc_offset_seconds = ht.utc_offset_seconds;
+  out->year = ht.year;
+  out->month = ht.month;
+  out->day_of_month = ht.day_of_month;
+  out->weekday = ht.weekday;
+  out->hour = ht.hour;
+  out->minute = ht.minute;
+  out->second = ht.second;
+  out->reserved = ht.reserved;
+  return true;
 }
 
 static auto host_sink_open(void* instance, int slot, int32_t kind) -> void* {
@@ -970,7 +1014,8 @@ static auto host_sink_set_line(void* token, const PeripheralSerialLine* line)
   if (!sink_attach(*record) || !was_open || byte_sink->set_line == nullptr) {
     return;
   }
-  byte_sink->set_line(byte_sink_ctx, record->slot, &record->line);
+  const LinappleSerialLine abi_line = to_abi_serial_line(record->line);
+  byte_sink->set_line(byte_sink_ctx, record->slot, &abi_line);
 }
 
 static auto host_sink_get_lines(void* token, uint8_t* lines) -> bool {
@@ -1404,54 +1449,11 @@ auto linapple_peripheral_poll_activity(int slot) -> bool {
 
 auto linapple_peripheral_reset_all() -> void { peripheral_manager_reset(); }
 
-// A card may act on a command only in its think, so a zero-cycle think is
-// what makes the command's effect visible.
-auto linapple_peripheral_flush_commands() -> void {
-  peripheral_manager_think(0);
-}
-
-auto linapple_peripheral_command(int slot, uint32_t cmd_id, const void* data,
-                                 size_t size) -> PeripheralStatus {
-  if (slot < 0 || slot >= num_slots || size > PERIPHERAL_CMD_MAX_DATA ||
-      (size > 0 && data == nullptr)) {
-    return peripheral_error;
-  }
-  return peripheral_command(slot, cmd_id, data, size);
-}
-
-auto linapple_peripheral_query(int slot, uint32_t cmd_id, void* out,
-                               size_t* out_size) -> PeripheralStatus {
-  if (slot < 0 || slot >= num_slots || out_size == nullptr) {
-    return peripheral_error;
-  }
-  return peripheral_query(slot, cmd_id, out, out_size);
-}
-
-auto linapple_peripheral_command_by_id(int slot, const char* peripheral_id,
-                                       uint32_t cmd_id, const void* data,
-                                       size_t size) -> PeripheralStatus {
-  if (slot < 0 || slot >= num_slots || peripheral_id == nullptr ||
-      size > PERIPHERAL_CMD_MAX_DATA || (size > 0 && data == nullptr)) {
-    return peripheral_error;
-  }
-  return peripheral_command_by_id(slot, peripheral_id, cmd_id, data, size);
-}
-
-auto linapple_peripheral_query_by_id(int slot, const char* peripheral_id,
-                                     uint32_t cmd_id, void* out,
-                                     size_t* out_size) -> PeripheralStatus {
-  if (slot < 0 || slot >= num_slots || peripheral_id == nullptr ||
-      out_size == nullptr) {
-    return peripheral_error;
-  }
-  return peripheral_query_by_id(slot, peripheral_id, cmd_id, out, out_size);
-}
-
-auto linapple_peripheral_command_sync(int slot, const char* peripheral_id,
-                                      uint32_t cmd_id, const void* data,
-                                      size_t size, int32_t* out_result)
-    -> LinappleStatus {
-  if (peripheral_id == nullptr || out_result == nullptr ||
+auto peripheral_command_sync(int slot, const char* peripheral_id,
+                             uint32_t cmd_id, const void* data, size_t size,
+                             int32_t* out_result) -> int32_t {
+  if (slot < 0 || slot >= static_cast<int>(num_slots) ||
+      peripheral_id == nullptr || out_result == nullptr ||
       size > PERIPHERAL_CMD_MAX_DATA || (size > 0 && data == nullptr)) {
     return linapple_err_invalid_argument;
   }

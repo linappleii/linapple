@@ -23,8 +23,8 @@
 #include "apple2/Video.h"
 #include "core/CoreState.h"
 #include "core/Registry.h"
-#include "core/Util_Path.h"
-#include "core/Util_Text.h"
+#include "util/Util_Path.h"
+#include "util/Util_Text.h"
 
 // Globals
 MemoryDump mem_dump[NUM_MEM_DUMPS] = {

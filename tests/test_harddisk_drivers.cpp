@@ -24,10 +24,10 @@
 #include "apple2/peripherals/harddisk/HarddiskLoader.h"
 #include "apple2/peripherals/harddisk/formats/BlockDiskImage.h"
 #include "core/LinAppleCore.h"
-#include "core/Util_Path.h"
 #include "doctest.h"
 #include "test_fixtures.h"
 #include "test_fixtures_core.h"
+#include "util/Util_Path.h"
 
 namespace {
 

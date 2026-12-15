@@ -7,8 +7,8 @@
 #include <cstdio>
 #include <string>
 
-#include "core/Util_Path.h"
 #include "frontends/sdl3-imgui/SdlPtr.h"
+#include "util/Util_Path.h"
 
 namespace {
 SdlSurfacePtr icon_surface;

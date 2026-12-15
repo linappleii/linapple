@@ -8,9 +8,9 @@
 #include <cstring>
 
 #include "apple2/peripherals/disk/DiskError.h"
-#include "core/Util_Crc32.h"
-#include "core/Util_Endian.h"
-#include "core/Util_Path.h"
+#include "util/Util_Crc32.h"
+#include "util/Util_Endian.h"
+#include "util/Util_Path.h"
 
 // The chunk container that WOZ 1.0 and 2.0 share: a twelve-byte file header
 // followed by (id, little-endian size, data) records. The versions differ in

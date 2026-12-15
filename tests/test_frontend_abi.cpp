@@ -32,11 +32,11 @@
 #include "core/LinAppleCore_Peripheral.h"
 #include "core/LinAppleCore_Types.h"
 #include "core/LinAppleCore_Video.h"
-#include "core/Util_Crc32.h"
 #include "doctest.h"
 #include "test_fixtures.h"
 #include "test_fixtures_core.h"
 #include "test_frontend_abi_c.h"
+#include "util/Util_Crc32.h"
 
 namespace {
 
@@ -264,7 +264,7 @@ TEST_CASE("S2: on_log receives the core's log lines") {
   CHECK(frontend_abi_c_snapshot_load_file(missing.c_str()) ==
         linapple_err_not_found);
   CHECK(capture.call_count == 1);
-  CHECK(capture.last_level == log_error);
+  CHECK(capture.last_level == linapple_log_error);
   CHECK(std::string(capture.last_message).find(missing) != std::string::npos);
 }
 
@@ -691,7 +691,7 @@ TEST_CASE("Frontend C99 ABI host time source controls and validation") {
   CHECK(readback.fixed_unix_seconds == july_4_1986_utc);
   CHECK(readback.utc_offset_seconds == 0);
 
-  HostLocalTime now{};
+  LinappleLocalTime now{};
   CHECK(frontend_abi_c_time_get_current(&now));
   CHECK(now.unix_seconds == july_4_1986_utc);
   CHECK(now.year == 1986);
@@ -737,7 +737,7 @@ TEST_CASE("Frontend C99 ABI host time source controls and validation") {
   LinappleTimeSourceConfig host_cfg{};
   host_cfg.mode = linapple_time_source_host;
   CHECK(frontend_abi_c_time_set_source(&host_cfg) == linapple_ok);
-  HostLocalTime host_now{};
+  LinappleLocalTime host_now{};
   CHECK(frontend_abi_c_time_get_current(&host_now));
 
   constexpr int64_t one_hour = 3600;
@@ -749,7 +749,7 @@ TEST_CASE("Frontend C99 ABI host time source controls and validation") {
   CHECK(readback.mode == linapple_time_source_offset);
   CHECK(readback.offset_seconds == one_hour);
 
-  HostLocalTime shifted_now{};
+  LinappleLocalTime shifted_now{};
   CHECK(frontend_abi_c_time_get_current(&shifted_now));
   const int64_t delta = shifted_now.unix_seconds - host_now.unix_seconds;
   CHECK(delta >= one_hour - 2);
@@ -787,7 +787,7 @@ TEST_CASE("Frontend C99 ABI host time source keeps to a 16-bit year") {
     const LinappleTimeSourceConfig last =
         fixed_time_source(last_second_of_year_65535, 0);
     CHECK(frontend_abi_c_time_set_source(&last) == linapple_ok);
-    HostLocalTime now{};
+    LinappleLocalTime now{};
     CHECK(frontend_abi_c_time_get_current(&now));
     CHECK(now.year == 65535);
     CHECK(now.month == 12);
@@ -809,7 +809,7 @@ TEST_CASE("Frontend C99 ABI host time source keeps to a 16-bit year") {
     const LinappleTimeSourceConfig first =
         fixed_time_source(first_second_of_year_0, 0);
     CHECK(frontend_abi_c_time_set_source(&first) == linapple_ok);
-    HostLocalTime now{};
+    LinappleLocalTime now{};
     CHECK(frontend_abi_c_time_get_current(&now));
     CHECK(now.year == 0);
     CHECK(now.month == 1);
@@ -898,7 +898,7 @@ TEST_CASE("Frontend C99 ABI host time source is safe to set while read") {
     LinappleTimeSourceConfig readback{};
     frontend_abi_c_time_get_source(&readback);
     sources.push_back(readback.fixed_unix_seconds);
-    HostLocalTime now{};
+    LinappleLocalTime now{};
     frontend_abi_c_time_get_current(&now);
     currents.push_back(now.unix_seconds);
   }

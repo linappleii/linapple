@@ -1258,10 +1258,31 @@ struct KeyMachine {
     system_state.mode = app_mode_running;
     buttondown = -1;
     SDL_SetModState(KMOD_NONE);
+    LinappleFrontendCallbacks cb{};
+    cb.abi_version = linapple_frontend_abi_version;
+    cb.struct_size = sizeof(cb);
+    cb.capabilities = linapple_frontend_cap_status;
+    cb.on_status_refresh = [](void*, uint32_t reasons) {
+      int drawflags = 0;
+      if ((reasons & linapple_status_leds) != 0U) {
+        drawflags |= draw_leds;
+      }
+      if ((reasons & linapple_status_title) != 0U) {
+        drawflags |= draw_title;
+      }
+      if ((reasons & linapple_status_drives) != 0U) {
+        drawflags |= draw_button_drives;
+      }
+      if (drawflags != 0) {
+        frame_refresh_status(drawflags);
+      }
+    };
+    linapple_register_frontend_callbacks(&cb);
     settle();
   }
 
   ~KeyMachine() {
+    linapple_register_frontend_callbacks(nullptr);
     keyboard_release_host_modifiers();
     settle();
     Configuration::instance().data.erase("Keyboard.Custom");

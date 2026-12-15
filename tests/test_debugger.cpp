@@ -7,8 +7,8 @@
 #include "Debugger/Debugger_Parser.h"
 #include "Debugger/Debugger_Range.h"
 #include "Debugger/Debugger_Types.h"
-#include "core/Util_Text.h"
 #include "doctest.h"
+#include "util/Util_Text.h"
 
 namespace {
 

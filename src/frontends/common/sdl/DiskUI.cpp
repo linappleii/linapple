@@ -7,27 +7,27 @@
 #include <cstring>
 #include <string>
 
-#include "apple2/peripherals/disk/DiskError.h"
+#include "core/LinAppleCore_Storage.h"
 
 auto disk_ui_get_error_message(int error_code) noexcept -> const char* {
-  switch (static_cast<DiskError>(error_code)) {
-    case disk_err_none:
+  switch (static_cast<LinappleStorageError>(error_code)) {
+    case linapple_storage_err_none:
       return "Success";
-    case disk_err_file_not_found:
+    case linapple_storage_err_not_found:
       return "Disk image file not found.";
-    case disk_err_io:
+    case linapple_storage_err_io:
       return "I/O error reading the disk image.";
-    case disk_err_unsupported_format:
+    case linapple_storage_err_unsupported_format:
       return "Unsupported or unrecognized disk format.";
-    case disk_err_corrupt:
+    case linapple_storage_err_corrupt:
       return "The disk image appears to be corrupt or malformed.";
-    case disk_err_out_of_memory:
+    case linapple_storage_err_out_of_memory:
       return "System ran out of memory while loading the disk.";
-    case disk_err_write_protected:
+    case linapple_storage_err_write_protected:
       return "The disk or file is write protected.";
-    case disk_err_invalid_argument:
+    case linapple_storage_err_invalid_argument:
       return "The disk request was not valid.";
-    case disk_err_unsupported:
+    case linapple_storage_err_unsupported:
       return "The disk image is larger or more complex than this emulator "
              "supports.";
     default:

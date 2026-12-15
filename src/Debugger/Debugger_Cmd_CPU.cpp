@@ -19,7 +19,7 @@
 #include "apple2/Memory.h"
 #include "core/CoreState.h"
 #include "core/LinAppleCore.h"
-#include "core/Util_Path.h"
+#include "util/Util_Path.h"
 
 // Definitions
 int debug_steps = 0;
@@ -122,7 +122,7 @@ auto CmdGo(int nArgs, const bool bFullSpeed) -> UpdateResult {
   go_cmd_reinit_flag = true;
 
   system_state.mode = app_mode_stepping;
-  frame_refresh_status(draw_title);
+  core_notify_status_refresh(linapple_status_title);
 
   return UPDATE_CONSOLE_DISPLAY;
 }
@@ -209,7 +209,7 @@ auto CmdTrace(int nArgs) -> UpdateResult {
   debug_step_start = cpu_get_registers()->pc;
   debug_step_until = -1;
   system_state.mode = app_mode_stepping;
-  frame_refresh_status(draw_title);
+  core_notify_status_refresh(linapple_status_title);
   DebugContinueStepping(true);
 
   return UPDATE_ALL;  // TODO: Verify // 0
@@ -263,7 +263,7 @@ auto CmdTraceLine(int nArgs) -> UpdateResult {
   debug_step_until = -1;
 
   system_state.mode = app_mode_stepping;
-  frame_refresh_status(draw_title);
+  core_notify_status_refresh(linapple_status_title);
   DebugContinueStepping(true);
 
   return UPDATE_ALL;  // TODO: Verify // 0

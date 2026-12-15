@@ -2,11 +2,11 @@
 #include <cstddef>
 #include <iostream>
 
-#include "apple2/peripherals/Peripheral_Audio.h"
 #include "core/LinAppleCore.h"
+#include "core/LinAppleCore_Audio.h"
 #include "core/LinAppleCore_Types.h"
-#include "frontends/common/AppConfig.h"
 #include "frontends/common/AppArgs.h"
+#include "frontends/common/AppConfig.h"
 #include "frontends/common/AppController.h"
 
 namespace {
@@ -21,7 +21,7 @@ auto on_audio_channels(void* /*ctx*/, const char* /*peripheral_id*/,
 
 auto on_audio_source_register(void* /*ctx*/, int /*slot*/,
                               const char* /*peripheral_id*/,
-                              const PeripheralAudioInfo* /*info*/) -> void {}
+                              const LinappleAudioInfo* /*info*/) -> void {}
 
 auto on_audio_source_unregister(void* /*ctx*/, int /*slot*/,
                                 const char* /*peripheral_id*/) -> void {}

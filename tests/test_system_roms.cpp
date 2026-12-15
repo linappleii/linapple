@@ -4,12 +4,12 @@
 #include "EmbeddedRoms.h"
 #include "apple2/Apple2Types.h"
 #include "apple2/CPU.h"
-#include "core/Util_Text.h"
 #include "doctest.h"
 #include "frontends/common/AppConfig.h"
 #include "frontends/common/AppController.h"
 #include "frontends/common/AppEnvironment.h"
 #include "test_fixtures.h"
+#include "util/Util_Text.h"
 
 namespace {
 // Declared rather than inherited: every case here asks only where the reset

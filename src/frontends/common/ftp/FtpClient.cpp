@@ -16,9 +16,9 @@
 #include <utility>
 #include <vector>
 
-#include "core/Util_Path.h"
 #include "frontends/common/ftp/FtpParser.h"
 #include "frontends/common/ftp/FtpTypes.h"
+#include "util/Util_Path.h"
 
 #if ENABLE_FTP
 

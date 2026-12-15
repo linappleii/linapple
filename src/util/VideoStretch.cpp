@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
-#include "core/VideoStretch.h"
+#include "util/VideoStretch.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -8,7 +8,7 @@
 #include <cstdlib>
 #include <cstring>
 
-#include "core/VideoSurface.h"
+#include "util/VideoSurface.h"
 
 namespace {
 

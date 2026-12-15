@@ -7,9 +7,22 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "core/LinAppleCore_Types.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
+
+typedef struct LinappleMousePosition {
+  int32_t x;
+  int32_t y;
+  int32_t min_x;
+  int32_t max_x;
+  int32_t min_y;
+  int32_t max_y;
+  uint8_t tracking;
+  uint8_t reserved[3];
+} LinappleMousePosition;
 
 /* A seven-bit code under a strobe, as the motherboard sees it; host_key pairs
    a release with its press whatever the modifiers did in between. */
@@ -39,6 +52,18 @@ bool linapple_get_rocker_switch(void);
 void linapple_set_game_switch(uint8_t line, bool down);
 void linapple_set_game_pulldowns(uint8_t mask);
 void linapple_set_shift_key_mod(bool jumper_in);
+
+/* Mouse card input (expansion slots 1..7). linapple_mouse_find_slot returns
+   the lowest slot holding a mouse card, or 0 if none is mounted. */
+int linapple_mouse_find_slot(void);
+LinappleStatus linapple_mouse_set_button(int slot, uint8_t button, bool down);
+LinappleStatus linapple_mouse_move(int slot, int32_t dx, int32_t dy);
+LinappleStatus linapple_mouse_get_position(int slot,
+                                           LinappleMousePosition* out);
+
+/* Analog joystick axis input (joy_num 0..1, axis 0..1, position 0..255). */
+LinappleStatus linapple_joystick_set_axis(uint8_t joy_num, uint8_t axis,
+                                          uint8_t position);
 
 #ifdef __cplusplus
 }

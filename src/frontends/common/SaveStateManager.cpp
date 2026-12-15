@@ -6,10 +6,10 @@
 #include <array>
 
 #include "core/LinAppleCore.h"
-#include "frontends/common/FrontendLog.h"
 #include "frontends/common/FrontendConfig.h"
-#include "core/Util_Text.h"
+#include "frontends/common/FrontendLog.h"
 #include "frontends/common/MouseFrontend.h"
+#include "util/Util_Text.h"
 
 static constexpr const char* default_snapshot_name = "SaveState.aws";
 

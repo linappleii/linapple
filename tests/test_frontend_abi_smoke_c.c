@@ -8,7 +8,6 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "apple2/peripherals/Peripheral_Storage.h"
 #include "core/LinAppleCore.h"
 
 typedef struct SmokeState {
@@ -113,14 +112,9 @@ int main(void) {
       return fail("linapple_peripheral_get_active failed");
     }
 
-    PeripheralStorageInfo sinfo;
+    LinappleStorageInfo sinfo;
     memset(&sinfo, 0, sizeof(sinfo));
-    size_t sz = sizeof(sinfo);
-    if (linapple_peripheral_query_by_id(dev.slot, dev.id,
-                                        PERIPHERAL_QUERY_STORAGE_INFO,
-                               &sinfo, &sz) == peripheral_ok &&
-        sz == sizeof(sinfo) &&
-        sinfo.abi_version == peripheral_storage_abi_version) {
+    if (linapple_storage_get_info(dev.slot, dev.id, &sinfo) == linapple_ok) {
       storage_controllers += 1;
     }
   }

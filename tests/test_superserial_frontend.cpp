@@ -484,7 +484,7 @@ TEST_CASE(
   uint8_t lines = 0;
   CHECK(sink().get_lines(nullptr, card_slot, &lines));
   CHECK(lines == 0x07);
-  const PeripheralSerialLine line = {9600, 8, 0, 2, 1, 1, 0, {0, 0}};
+  const LinappleSerialLine line = {9600, 8, 0, 2, 1, 1, 0, {0, 0}};
   sink().set_line(nullptr, card_slot, &line);
   INFO(log.joined());
   CHECK(log.count_containing("serial port") == 0);
@@ -502,8 +502,8 @@ TEST_CASE(
   Peer peer(path);
   REQUIRE_MESSAGE(peer.fd() >= 0, peer.error_text());
 
-  PeripheralSerialLine line = {
-      9600, 8, peripheral_serial_parity_none, 2, 1, 1, 0, {0, 0},
+  LinappleSerialLine line = {
+      9600, 8, linapple_serial_parity_none, 2, 1, 1, 0, {0, 0},
   };
   sink().set_line(nullptr, card_slot, &line);
   termios settings{};

@@ -9,13 +9,13 @@
 #include "apple2/peripherals/Peripheral.h"
 #include "apple2/peripherals/Peripheral_Audio.h"
 #include "core/LinAppleCore.h"
-#include "core/Util_Path.h"
-#include "core/Util_Text.h"
 #include "doctest.h"
 #include "frontends/common/AppConfig.h"
 #include "frontends/common/AppController.h"
 #include "frontends/common/AudioMixer.h"
 #include "test_fixtures_core.h"
+#include "util/Util_Path.h"
+#include "util/Util_Text.h"
 
 namespace {
 
@@ -33,7 +33,7 @@ constexpr size_t DRAINED_FRAMES = 800;
 struct Announcement {
   int slot = -1;
   std::string id;
-  PeripheralAudioInfo info{};
+  LinappleAudioInfo info{};
 };
 
 std::vector<Announcement> announcements;
@@ -43,7 +43,7 @@ std::string channel_id;
 std::vector<float> channel_samples;
 
 auto record_announce(int slot, const char* peripheral_id,
-                     const PeripheralAudioInfo* info) -> void {
+                     const LinappleAudioInfo* info) -> void {
   Announcement record;
   record.slot = slot;
   record.id = (peripheral_id != nullptr) ? peripheral_id : "";

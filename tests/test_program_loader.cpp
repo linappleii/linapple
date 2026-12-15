@@ -9,10 +9,10 @@
 #include "apple2/CPU.h"
 #include "apple2/Memory.h"
 #include "core/ProgramLoader.h"
-#include "core/Util_Endian.h"
-#include "core/Util_Path.h"
 #include "doctest.h"
 #include "test_fixtures.h"
+#include "util/Util_Endian.h"
+#include "util/Util_Path.h"
 
 namespace {
 

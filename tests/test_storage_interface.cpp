@@ -7,6 +7,7 @@
 #include <string>
 #include <type_traits>
 
+#include "apple2/peripherals/Peripheral.h"
 #include "apple2/peripherals/Peripheral_Storage.h"
 #include "apple2/peripherals/Peripheral_Types.h"
 #include "core/LinAppleCore.h"
@@ -28,24 +29,26 @@ namespace {
 using StorageUnit = uint8_t;
 static_assert(std::is_same<decltype(&storage_frontend_query_unit),
                            bool (*)(int, const char*, StorageUnit,
-                                    PeripheralStorageUnitStatus*)>::value,
+                                    LinappleStorageUnitStatus*)>::value,
               "query_unit takes a StorageUnit");
-static_assert(std::is_same<decltype(&storage_frontend_mount),
-                           StorageError (*)(int, const char*, StorageUnit,
-                                            const char*, bool)>::value,
-              "mount takes a StorageUnit");
 static_assert(
-    std::is_same<decltype(&storage_frontend_eject),
-                 StorageError (*)(int, const char*, StorageUnit)>::value,
-    "eject takes a StorageUnit");
+    std::is_same<decltype(&storage_frontend_mount),
+                 LinappleStorageError (*)(int, const char*, StorageUnit,
+                                          const char*, bool)>::value,
+    "mount takes a StorageUnit");
+static_assert(std::is_same<decltype(&storage_frontend_eject),
+                           LinappleStorageError (*)(int, const char*,
+                                                    StorageUnit)>::value,
+              "eject takes a StorageUnit");
+static_assert(std::is_same<decltype(&storage_frontend_set_protect),
+                           LinappleStorageError (*)(int, const char*,
+                                                    StorageUnit, bool)>::value,
+              "set_protect takes a StorageUnit");
 static_assert(
-    std::is_same<decltype(&storage_frontend_set_protect),
-                 StorageError (*)(int, const char*, StorageUnit, bool)>::value,
-    "set_protect takes a StorageUnit");
-static_assert(std::is_same<decltype(&storage_frontend_swap_units),
-                           StorageError (*)(int, const char*, StorageUnit,
-                                            StorageUnit)>::value,
-              "swap_units takes StorageUnits");
+    std::is_same<decltype(&storage_frontend_swap_units),
+                 LinappleStorageError (*)(int, const char*, StorageUnit,
+                                          StorageUnit)>::value,
+    "swap_units takes StorageUnits");
 
 constexpr int disk_slot = 6;
 constexpr int harddisk_slot = 7;
@@ -93,7 +96,7 @@ TEST_CASE("Generic Media/Storage interface discovers Disk II and Harddisk") {
   CHECK(find_controller("linapple.speaker").peripheral_id.empty());
   PeripheralStorageInfo spk_info{};
   size_t spk_size = sizeof(spk_info);
-  CHECK(linapple_peripheral_query_by_id(0, "linapple.speaker",
+  CHECK(peripheral_query_by_id(0, "linapple.speaker",
                                PERIPHERAL_QUERY_STORAGE_INFO, &spk_info,
                                &spk_size) != peripheral_ok);
 }
@@ -107,27 +110,28 @@ TEST_CASE(
 
   const std::string img_path = tmp.path() + "/blank.dsk";
   CHECK(storage_frontend_create_image(disk_slot, "linapple.disk_II",
-                                      "DOS Order",
-                                      img_path.c_str()) == storage_err_none);
+                                      "DOS Order", img_path.c_str()) ==
+        linapple_storage_err_none);
   CHECK(access(img_path.c_str(), F_OK) == 0);
 
   CHECK(storage_frontend_mount(disk_slot, "linapple.disk_II", 0,
-                               img_path.c_str(), false) == storage_err_none);
-  PeripheralStorageUnitStatus unit0{};
+                               img_path.c_str(),
+                               false) == linapple_storage_err_none);
+  LinappleStorageUnitStatus unit0{};
   CHECK(storage_frontend_query_unit(disk_slot, "linapple.disk_II", 0, &unit0));
   CHECK(unit0.loaded == 1);
   CHECK(unit0.write_protected == 0);
-  CHECK(unit0.last_error == storage_err_none);
+  CHECK(unit0.last_error == linapple_storage_err_none);
   CHECK(std::string(unit0.full_path) == img_path);
 
   CHECK(storage_frontend_set_protect(disk_slot, "linapple.disk_II", 0, true) ==
-        storage_err_none);
+        linapple_storage_err_none);
   CHECK(storage_frontend_query_unit(disk_slot, "linapple.disk_II", 0, &unit0));
   CHECK(unit0.write_protected == 1);
 
   CHECK(storage_frontend_swap_units(disk_slot, "linapple.disk_II", 0, 1) ==
-        storage_err_none);
-  PeripheralStorageUnitStatus unit1{};
+        linapple_storage_err_none);
+  LinappleStorageUnitStatus unit1{};
   CHECK(storage_frontend_query_unit(disk_slot, "linapple.disk_II", 0, &unit0));
   CHECK(storage_frontend_query_unit(disk_slot, "linapple.disk_II", 1, &unit1));
   CHECK(unit0.loaded == 0);
@@ -135,7 +139,7 @@ TEST_CASE(
   CHECK(std::string(unit1.full_path) == img_path);
 
   CHECK(storage_frontend_eject(disk_slot, "linapple.disk_II", 1) ==
-        storage_err_none);
+        linapple_storage_err_none);
   CHECK(storage_frontend_query_unit(disk_slot, "linapple.disk_II", 1, &unit1));
   CHECK(unit1.loaded == 0);
 }
@@ -149,13 +153,14 @@ TEST_CASE("Mounting reports the card's own result") {
     const std::string missing = tmp.path() + "/missing.dsk";
     CHECK(storage_frontend_mount(disk_slot, "linapple.disk_II", 0,
                                  missing.c_str(),
-                                 false) == storage_err_not_found);
+                                 false) == linapple_storage_err_not_found);
   }
 
   SUBCASE("a real image mounts") {
     const auto image = TestFixtures::create_ephemeral("minimal-dos33.dsk");
     CHECK(storage_frontend_mount(disk_slot, "linapple.disk_II", 0,
-                                 image.c_str(), false) == storage_err_none);
+                                 image.c_str(),
+                                 false) == linapple_storage_err_none);
   }
 }
 
@@ -170,31 +175,32 @@ TEST_CASE(
   const std::string new_volume = tmp.path() + "/new.po";
   CHECK(storage_frontend_create_image(harddisk_slot, "linapple.harddisk",
                                       "ProDOS Order", new_volume.c_str()) ==
-        storage_err_unsupported);
+        linapple_storage_err_unsupported);
   CHECK(access(new_volume.c_str(), F_OK) != 0);
 
   const auto volume =
       TestFixtures::create_ephemeral_blank("volume.po", prodos_140k_size);
 
   CHECK(storage_frontend_mount(harddisk_slot, "linapple.harddisk", 0,
-                               volume.c_str(), false) == storage_err_none);
-  PeripheralStorageUnitStatus unit0{};
+                               volume.c_str(),
+                               false) == linapple_storage_err_none);
+  LinappleStorageUnitStatus unit0{};
   CHECK(storage_frontend_query_unit(harddisk_slot, "linapple.harddisk", 0,
                                     &unit0));
   CHECK(unit0.loaded == 1);
   CHECK(unit0.write_protected == 0);
-  CHECK(unit0.last_error == storage_err_none);
+  CHECK(unit0.last_error == linapple_storage_err_none);
   CHECK(std::string(unit0.full_path) == volume.path());
 
   CHECK(storage_frontend_set_protect(harddisk_slot, "linapple.harddisk", 0,
-                                     true) == storage_err_none);
+                                     true) == linapple_storage_err_none);
   CHECK(storage_frontend_query_unit(harddisk_slot, "linapple.harddisk", 0,
                                     &unit0));
   CHECK(unit0.write_protected == 1);
 
   CHECK(storage_frontend_swap_units(harddisk_slot, "linapple.harddisk", 0, 1) ==
-        storage_err_unsupported);
-  PeripheralStorageUnitStatus unit1{};
+        linapple_storage_err_unsupported);
+  LinappleStorageUnitStatus unit1{};
   CHECK(storage_frontend_query_unit(harddisk_slot, "linapple.harddisk", 0,
                                     &unit0));
   CHECK(storage_frontend_query_unit(harddisk_slot, "linapple.harddisk", 1,
@@ -205,7 +211,7 @@ TEST_CASE(
   CHECK(std::string(unit1.full_path).empty());
 
   CHECK(storage_frontend_eject(harddisk_slot, "linapple.harddisk", 0) ==
-        storage_err_none);
+        linapple_storage_err_none);
   CHECK(storage_frontend_query_unit(harddisk_slot, "linapple.harddisk", 0,
                                     &unit0));
   CHECK(unit0.loaded == 0);
@@ -218,84 +224,86 @@ TEST_CASE("Generic Storage ABI defensive boundary and error handling") {
   const std::string new_image = tmp.path() + "/x.dsk";
 
   size_t req_info_size = 0;
-  CHECK(linapple_peripheral_query_by_id(disk_slot, "linapple.disk_II",
+  CHECK(peripheral_query_by_id(disk_slot, "linapple.disk_II",
                                PERIPHERAL_QUERY_STORAGE_INFO, nullptr,
                                &req_info_size) == peripheral_ok);
   CHECK(req_info_size == sizeof(PeripheralStorageInfo));
 
   size_t req_unit_size = 0;
-  CHECK(linapple_peripheral_query_by_id(disk_slot, "linapple.disk_II",
+  CHECK(peripheral_query_by_id(disk_slot, "linapple.disk_II",
                                PERIPHERAL_QUERY_STORAGE_UNIT, nullptr,
                                &req_unit_size) == peripheral_ok);
   CHECK(req_unit_size == sizeof(PeripheralStorageUnitStatus));
 
   PeripheralStorageInfo info{};
   size_t small_info = 1;
-  CHECK(linapple_peripheral_query_by_id(disk_slot, "linapple.disk_II",
+  CHECK(peripheral_query_by_id(disk_slot, "linapple.disk_II",
                                PERIPHERAL_QUERY_STORAGE_INFO, &info,
                                &small_info) == peripheral_error);
   CHECK(small_info == sizeof(PeripheralStorageInfo));
 
   PeripheralStorageUnitStatus unit{};
   size_t small_unit = 1;
-  CHECK(linapple_peripheral_query_by_id(disk_slot, "linapple.disk_II",
+  CHECK(peripheral_query_by_id(disk_slot, "linapple.disk_II",
                                PERIPHERAL_QUERY_STORAGE_UNIT, &unit,
                                &small_unit) == peripheral_error);
   CHECK(small_unit == sizeof(PeripheralStorageUnitStatus));
 
+  LinappleStorageUnitStatus abi_unit{};
   CHECK_FALSE(
-      storage_frontend_query_unit(disk_slot, "linapple.disk_II", 2, &unit));
-  CHECK_FALSE(
-      storage_frontend_query_unit(disk_slot, "linapple.disk_II", 99, &unit));
+      storage_frontend_query_unit(disk_slot, "linapple.disk_II", 2, &abi_unit));
+  CHECK_FALSE(storage_frontend_query_unit(disk_slot, "linapple.disk_II", 99,
+                                          &abi_unit));
 
   PeripheralStorageFormatInfo fmt{};
   fmt.index = 999;
   size_t fmt_size = sizeof(fmt);
-  CHECK(linapple_peripheral_query_by_id(disk_slot, "linapple.disk_II",
+  CHECK(peripheral_query_by_id(disk_slot, "linapple.disk_II",
                                PERIPHERAL_QUERY_STORAGE_FORMAT_INFO, &fmt,
                                &fmt_size) == peripheral_error);
 
   const std::string missing = tmp.path() + "/missing.dsk";
   CHECK(storage_frontend_mount(disk_slot, "linapple.disk_II", 0,
                                missing.c_str(),
-                               false) == storage_err_not_found);
-  CHECK(storage_frontend_query_unit(disk_slot, "linapple.disk_II", 0, &unit));
-  CHECK(unit.loaded == 0);
-  CHECK(unit.last_error == storage_err_not_found);
+                               false) == linapple_storage_err_not_found);
+  CHECK(
+      storage_frontend_query_unit(disk_slot, "linapple.disk_II", 0, &abi_unit));
+  CHECK(abi_unit.loaded == 0);
+  CHECK(abi_unit.last_error == linapple_storage_err_not_found);
 
-  CHECK_FALSE(storage_frontend_query_unit(disk_slot, nullptr, 0, &unit));
+  CHECK_FALSE(storage_frontend_query_unit(disk_slot, nullptr, 0, &abi_unit));
   CHECK_FALSE(
       storage_frontend_query_unit(disk_slot, "linapple.disk_II", 0, nullptr));
   CHECK(storage_frontend_mount(disk_slot, nullptr, 0, missing.c_str(), false) ==
-        storage_err_invalid_argument);
+        linapple_storage_err_invalid_argument);
   CHECK(storage_frontend_mount(disk_slot, "linapple.disk_II", 0, nullptr,
-                               false) == storage_err_invalid_argument);
+                               false) == linapple_storage_err_invalid_argument);
   CHECK(storage_frontend_mount(disk_slot, "linapple.disk_II", 0, "", false) ==
-        storage_err_invalid_argument);
+        linapple_storage_err_invalid_argument);
   CHECK(storage_frontend_mount(disk_slot, "linapple.disk_II", 2,
                                missing.c_str(),
-                               false) == storage_err_invalid_argument);
+                               false) == linapple_storage_err_invalid_argument);
   CHECK(storage_frontend_eject(disk_slot, nullptr, 0) ==
-        storage_err_invalid_argument);
+        linapple_storage_err_invalid_argument);
   CHECK(storage_frontend_eject(disk_slot, "linapple.disk_II", 2) ==
-        storage_err_invalid_argument);
+        linapple_storage_err_invalid_argument);
   CHECK(storage_frontend_set_protect(disk_slot, nullptr, 0, true) ==
-        storage_err_invalid_argument);
+        linapple_storage_err_invalid_argument);
   CHECK(storage_frontend_swap_units(disk_slot, nullptr, 0, 1) ==
-        storage_err_invalid_argument);
+        linapple_storage_err_invalid_argument);
   CHECK(storage_frontend_swap_units(disk_slot, "linapple.disk_II", 0, 0) ==
-        storage_err_invalid_argument);
+        linapple_storage_err_invalid_argument);
   CHECK(storage_frontend_create_image(disk_slot, nullptr, "DOS Order",
                                       new_image.c_str()) ==
-        storage_err_invalid_argument);
+        linapple_storage_err_invalid_argument);
   CHECK(storage_frontend_create_image(disk_slot, "linapple.disk_II", "",
                                       new_image.c_str()) ==
-        storage_err_unsupported_format);
+        linapple_storage_err_unsupported_format);
   CHECK(access(new_image.c_str(), F_OK) != 0);
   CHECK(storage_frontend_mount(0, "linapple.speaker", 0, missing.c_str(),
-                               false) == storage_err_invalid_argument);
+                               false) == linapple_storage_err_invalid_argument);
   CHECK(storage_frontend_mount(0, "linapple.joystick", 0, missing.c_str(),
-                               false) == storage_err_unsupported);
+                               false) == linapple_storage_err_unsupported);
 }
 
 TEST_CASE("storage_error_message names every StorageError") {

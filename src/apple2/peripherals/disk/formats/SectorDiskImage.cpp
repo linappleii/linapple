@@ -18,8 +18,8 @@
 #include "apple2/peripherals/disk/DiskEncoding.h"
 #include "apple2/peripherals/disk/DiskError.h"
 #include "apple2/peripherals/disk/DiskFormatDriver.h"
-#include "core/Util_Endian.h"
-#include "core/Util_Path.h"
+#include "util/Util_Endian.h"
+#include "util/Util_Path.h"
 
 struct SectorDiskImage {
   FilePtr file{nullptr, fclose};

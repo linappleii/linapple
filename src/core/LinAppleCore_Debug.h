@@ -43,7 +43,6 @@ bool linapple_debug_is_viewing_video(void);
 /* Routes a LinAppleKey or printable ASCII character (32..126) to the debugger.
  */
 void linapple_debug_send_key(int key);
-void linapple_debug_clear_key_latch(void);
 void linapple_debug_mouse_click(int32_t x, int32_t y);
 
 /* Acquires a read-only 32-bit XRGB8888 copy of the debugger framebuffer. Every

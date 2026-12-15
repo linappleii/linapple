@@ -21,7 +21,7 @@
 #include "apple2/Apple2Types.h"
 #include "apple2/CPU.h"
 #include "apple2/Memory.h"
-#include "core/Util_Text.h"
+#include "util/Util_Text.h"
 
 // Args
 // ___________________________________________________________________________________________

@@ -8,9 +8,9 @@
 #include <vector>
 
 #include "core/Log.h"
-#include "core/Util_Path.h"
 #include "doctest.h"
 #include "test_fixtures.h"
+#include "util/Util_Path.h"
 
 namespace {
 

@@ -43,12 +43,12 @@
 #include "apple2/peripherals/mockingboard/MockingboardCommands.h"
 #endif
 #include "core/LinAppleCore.h"
-#include "core/Util_Crc32.h"
 #include "doctest.h"
 #include "frontends/common/MouseFrontend.h"
 #include "frontends/common/SaveStateManager.h"
 #include "test_fixtures.h"
 #include "test_fixtures_core.h"
+#include "util/Util_Crc32.h"
 
 namespace {
 // Declared rather than inherited. Nothing here reaches a card, and the slot

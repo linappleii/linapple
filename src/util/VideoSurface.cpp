@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-#include "core/VideoSurface.h"
+#include "util/VideoSurface.h"
 
 #include <array>
 #include <cstdint>
@@ -9,7 +9,7 @@
 #include <memory>
 #include <vector>
 
-#include "core/Util_Text.h"
+#include "util/Util_Text.h"
 
 auto video_create_surface(int w, int h, int bpp) -> VideoSurface* {
   if (w <= 0 || h <= 0 || bpp <= 0) {

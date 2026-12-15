@@ -20,18 +20,17 @@
 
 #include "TuiDiskSelect.h"
 #include "TuiVideo.h"
-#include "apple2/peripherals/Peripheral_Types.h"
-#include "apple2/peripherals/disk/DiskCommands.h"
 #include "core/LinAppleCore.h"
-#include "frontends/common/FrontendConfig.h"
 #include "frontends/common/AppController.h"
 #include "frontends/common/AudioMixer.h"
+#include "frontends/common/FrontendConfig.h"
 #include "frontends/common/FrontendState.h"
 #include "frontends/common/HarddiskFrontend.h"
 #include "frontends/common/JoystickConfig.h"
 #include "frontends/common/KeyboardTranslator.h"
 #include "frontends/common/MouseFrontend.h"
 #include "frontends/common/SaveStateManager.h"
+#include "frontends/common/StorageFrontend.h"
 
 namespace {
 
@@ -182,8 +181,9 @@ auto soft_reset_machine() -> void {
 auto restart_machine() -> void { app_controller_set_restart(true); }
 
 auto swap_drives() -> void {
-  if (linapple_peripheral_command(disk_default_slot, disk_cmd_swap_drives, nullptr, 0) ==
-      peripheral_ok) {
+  if (storage_frontend_swap_units(storage_frontend_disk_slot(),
+                                  storage_disk_ii_id, 0,
+                                  1) == linapple_storage_err_none) {
     app_controller_save_disk_config(0);
     app_controller_save_disk_config(1);
   }

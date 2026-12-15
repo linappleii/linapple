@@ -6,16 +6,10 @@
 #include <cstddef>
 #include <cstdint>
 
-#include "apple2/peripherals/Peripheral_Types.h"
-#include "apple2/peripherals/mouse/MouseCommands.h"
 #include "core/LinAppleCore.h"
 #include "frontends/common/FrontendConfig.h"
 
 namespace {
-
-constexpr const char* mouse_card_id = "linapple.mouse";
-constexpr int first_slot = 1;
-constexpr int last_slot = 7;
 
 int card_slot = 0;
 bool capture_enabled = true;
@@ -116,16 +110,7 @@ auto parse_csi(const uint8_t* seq, size_t len, CsiReport* out) -> bool {
 
 auto mouse_frontend_initialize() -> void {
   // With two cards the lower slot gets the host.
-  card_slot = 0;
-  for (int slot = first_slot; slot <= last_slot; ++slot) {
-    uint8_t active = 0;
-    size_t size = sizeof(active);
-    if (linapple_peripheral_query_by_id(slot, mouse_card_id, mouse_query_is_active,
-                               &active, &size) == peripheral_ok) {
-      card_slot = slot;
-      break;
-    }
-  }
+  card_slot = linapple_mouse_find_slot();
   carry_x = 0;
   carry_y = 0;
 
@@ -144,9 +129,7 @@ auto mouse_frontend_button(bool down) -> void {
   if (card_slot == 0) {
     return;
   }
-  MouseButtonPayload payload{0, static_cast<uint8_t>(down ? 1 : 0), {0, 0}};
-  linapple_peripheral_command_by_id(card_slot, mouse_card_id, mouse_cmd_set_button,
-                           &payload, sizeof(payload));
+  (void)linapple_mouse_set_button(card_slot, 0, down);
 }
 
 auto mouse_frontend_motion(int dx, int dy, int picture_w, int picture_h)
@@ -154,15 +137,14 @@ auto mouse_frontend_motion(int dx, int dy, int picture_w, int picture_h)
   if (card_slot == 0) {
     return;
   }
-  MouseMovePayload payload{
-      counts_for(&carry_x, dx, mouse_counts_across, picture_w),
-      counts_for(&carry_y, dy, mouse_counts_down, picture_h),
-  };
-  if (payload.dx == 0 && payload.dy == 0) {
+  const int32_t move_dx =
+      counts_for(&carry_x, dx, mouse_counts_across, picture_w);
+  const int32_t move_dy =
+      counts_for(&carry_y, dy, mouse_counts_down, picture_h);
+  if (move_dx == 0 && move_dy == 0) {
     return;
   }
-  linapple_peripheral_command_by_id(card_slot, mouse_card_id, mouse_cmd_move, &payload,
-                           sizeof(payload));
+  (void)linapple_mouse_move(card_slot, move_dx, move_dy);
 }
 
 auto mouse_frontend_follow(int host_x, int host_y, MousePictureRect picture)
@@ -170,24 +152,21 @@ auto mouse_frontend_follow(int host_x, int host_y, MousePictureRect picture)
   if (card_slot == 0) {
     return;
   }
-  MousePositionReport card{};
-  size_t size = sizeof(card);
-  if (linapple_peripheral_query_by_id(card_slot, mouse_card_id, mouse_query_position,
-                             &card, &size) != peripheral_ok ||
+  LinappleMousePosition card{};
+  if (linapple_mouse_get_position(card_slot, &card) != linapple_ok ||
       card.tracking == 0) {
     return;
   }
-  const MouseMovePayload payload{
+  const int32_t move_dx =
       follow_axis(host_x - picture.x, picture.w, card.min_x, card.max_x) -
-          card.x,
+      card.x;
+  const int32_t move_dy =
       follow_axis(host_y - picture.y, picture.h, card.min_y, card.max_y) -
-          card.y,
-  };
-  if (payload.dx == 0 && payload.dy == 0) {
+      card.y;
+  if (move_dx == 0 && move_dy == 0) {
     return;
   }
-  linapple_peripheral_command_by_id(card_slot, mouse_card_id, mouse_cmd_move, &payload,
-                           sizeof(payload));
+  (void)linapple_mouse_move(card_slot, move_dx, move_dy);
 }
 
 auto mouse_frontend_sgr_decode(const uint8_t* seq, size_t len,

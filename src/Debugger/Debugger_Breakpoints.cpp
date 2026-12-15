@@ -11,7 +11,7 @@
 #include "Debugger_Parser.h"
 #include "Debugger_Types.h"
 #include "Util_MemoryTextFile.h"
-#include "core/Util_Text.h"
+#include "util/Util_Text.h"
 extern const Opcodes* opcodes;
 extern const Opcodes opcodes65_c02[NUM_OPCODES];
 

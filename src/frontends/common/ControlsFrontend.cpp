@@ -3,48 +3,13 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <cstdio>
-#include <cstring>
 #include <string>
 #include <vector>
 
-#include "apple2/peripherals/Peripheral_Controls.h"
-#include "apple2/peripherals/Peripheral_Types.h"
 #include "core/LinAppleCore.h"
+#include "core/LinAppleCore_Controls.h"
 #include "core/LinAppleCore_Peripheral.h"
 #include "core/LinAppleCore_Types.h"
-
-namespace {
-
-// A truncated key could name another control, so one that does not fit is
-// refused instead of sent.
-auto run_set_cmd(int slot, const char* peripheral_id, const char* key,
-                 ControlType type, int32_t int_value, const char* text_value)
-    -> ControlsError {
-  PeripheralControlSetCmd cmd{};
-  if (key == nullptr || std::strlen(key) >= sizeof(cmd.key) ||
-      std::strlen(text_value) >= sizeof(cmd.text_value)) {
-    return controls_err_invalid_argument;
-  }
-  std::snprintf(cmd.key, sizeof(cmd.key), "%s", key);
-  std::snprintf(cmd.text_value, sizeof(cmd.text_value), "%s", text_value);
-  cmd.type = static_cast<uint32_t>(type);
-  cmd.int_value = int_value;
-  int32_t result = 0;
-  if (linapple_peripheral_command_sync(slot, peripheral_id,
-                                       PERIPHERAL_CMD_CONTROL_SET, &cmd,
-                                       sizeof(cmd), &result) != linapple_ok) {
-    return controls_err_invalid_argument;
-  }
-  // A card without controls answers with a negative PeripheralStatus, which
-  // is no ControlsError.
-  if (result < controls_err_none || result > controls_err_invalid_argument) {
-    return controls_err_unknown_key;
-  }
-  return static_cast<ControlsError>(result);
-}
-
-}  // namespace
 
 auto controls_frontend_list_devices() -> std::vector<ControlDeviceEntry> {
   std::vector<ControlDeviceEntry> devices;
@@ -55,11 +20,8 @@ auto controls_frontend_list_devices() -> std::vector<ControlDeviceEntry> {
       continue;
     }
     uint32_t count = 0;
-    size_t sz = sizeof(count);
-    if (linapple_peripheral_query_by_id(dev.slot, dev.id,
-                               PERIPHERAL_QUERY_CONTROLS_COUNT, &count,
-                               &sz) != peripheral_ok ||
-        sz != sizeof(count) || count == 0) {
+    if (linapple_controls_count(dev.slot, dev.id, &count) != linapple_ok ||
+        count == 0) {
       continue;
     }
     ControlDeviceEntry entry{};
@@ -73,66 +35,53 @@ auto controls_frontend_list_devices() -> std::vector<ControlDeviceEntry> {
 }
 
 auto controls_frontend_get_info(int slot, const char* peripheral_id,
-                                uint32_t index, PeripheralControlInfo* out)
+                                uint32_t index, LinappleControlInfo* out)
     -> bool {
-  if (peripheral_id == nullptr || out == nullptr) {
-    return false;
-  }
-  std::memset(out, 0, sizeof(*out));
-  out->index = index;
-  size_t sz = sizeof(*out);
-  return linapple_peripheral_query_by_id(slot, peripheral_id,
-                                PERIPHERAL_QUERY_CONTROL_INFO, out,
-                                &sz) == peripheral_ok &&
-         sz == sizeof(*out) &&
-         out->abi_version == peripheral_controls_abi_version;
+  return linapple_controls_get_info(slot, peripheral_id, index, out) ==
+         linapple_ok;
 }
 
 auto controls_frontend_get_value(int slot, const char* peripheral_id,
-                                 uint32_t index, PeripheralControlValue* out)
+                                 uint32_t index, LinappleControlValue* out)
     -> bool {
-  if (peripheral_id == nullptr || out == nullptr) {
-    return false;
-  }
-  std::memset(out, 0, sizeof(*out));
-  out->index = index;
-  size_t sz = sizeof(*out);
-  return linapple_peripheral_query_by_id(slot, peripheral_id,
-                                PERIPHERAL_QUERY_CONTROL_VALUE, out,
-                                &sz) == peripheral_ok &&
-         sz == sizeof(*out);
+  return linapple_controls_get_value(slot, peripheral_id, index, out) ==
+         linapple_ok;
 }
 
 auto controls_frontend_set_bool(int slot, const char* peripheral_id,
-                                const char* key, bool value) -> ControlsError {
-  return run_set_cmd(slot, peripheral_id, key, control_type_bool, value ? 1 : 0,
-                     "");
+                                const char* key, bool value)
+    -> LinappleControlsError {
+  return static_cast<LinappleControlsError>(linapple_controls_set(
+      slot, peripheral_id, key, linapple_control_type_bool, value ? 1 : 0, ""));
 }
 
 auto controls_frontend_set_int(int slot, const char* peripheral_id,
                                const char* key, int32_t value)
-    -> ControlsError {
-  return run_set_cmd(slot, peripheral_id, key, control_type_int_range, value,
-                     "");
+    -> LinappleControlsError {
+  return static_cast<LinappleControlsError>(linapple_controls_set(
+      slot, peripheral_id, key, linapple_control_type_int_range, value, ""));
 }
 
 auto controls_frontend_set_enum(int slot, const char* peripheral_id,
                                 const char* key, int32_t choice_index)
-    -> ControlsError {
-  return run_set_cmd(slot, peripheral_id, key, control_type_enum, choice_index,
-                     "");
+    -> LinappleControlsError {
+  return static_cast<LinappleControlsError>(linapple_controls_set(
+      slot, peripheral_id, key, linapple_control_type_enum, choice_index, ""));
 }
 
 auto controls_frontend_set_string(int slot, const char* peripheral_id,
-                                  const char* key, ControlType type,
-                                  const char* value) -> ControlsError {
+                                  const char* key, LinappleControlType type,
+                                  const char* value) -> LinappleControlsError {
   if (value == nullptr) {
-    return controls_err_invalid_argument;
+    return linapple_controls_err_invalid_argument;
   }
-  return run_set_cmd(slot, peripheral_id, key, type, 0, value);
+  return static_cast<LinappleControlsError>(linapple_controls_set(
+      slot, peripheral_id, key, static_cast<uint32_t>(type), 0, value));
 }
 
 auto controls_frontend_trigger_action(int slot, const char* peripheral_id,
-                                      const char* key) -> ControlsError {
-  return run_set_cmd(slot, peripheral_id, key, control_type_action, 0, "");
+                                      const char* key)
+    -> LinappleControlsError {
+  return static_cast<LinappleControlsError>(linapple_controls_set(
+      slot, peripheral_id, key, linapple_control_type_action, 0, ""));
 }

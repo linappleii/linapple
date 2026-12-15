@@ -13,8 +13,8 @@
 #include <utility>
 #include <vector>
 
-#include "core/Util_Path.h"
 #include "doctest.h"
+#include "util/Util_Path.h"
 
 // A sanitized name is the download's on-disk name, so anything that survives
 // here is joined straight onto a cache directory. Every case below is a name

@@ -94,7 +94,7 @@ typedef struct PeripheralControlSetCmd {
   char text_value[peripheral_control_text_max];
 } PeripheralControlSetCmd;
 
-static inline const char* controls_error_message(ControlsError err) {
+static inline const char* controls_error_message(int32_t err) {
   switch (err) {
     case controls_err_none:
       return "OK";

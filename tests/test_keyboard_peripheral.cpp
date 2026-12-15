@@ -25,13 +25,13 @@
 #include "apple2/peripherals/keyboard/KeyboardCommands.h"
 #include "core/CoreState.h"
 #include "core/LinAppleCore.h"
-#include "core/Util_Crc32.h"
 #include "doctest.h"
 #include "frontends/common/KeyboardTranslator.h"
 #include "frontends/common/SaveStateManager.h"
 #include "test_fixtures.h"
 #include "test_fixtures_core.h"
 #include "test_keyboard_abi_c.h"
+#include "util/Util_Crc32.h"
 
 namespace {
 

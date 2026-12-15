@@ -5,9 +5,9 @@
 #include <cstring>
 #include <vector>
 
-#include "apple2/peripherals/Peripheral_Audio.h"
 #include "core/CoreState.h"
 #include "core/LinAppleCore.h"
+#include "core/LinAppleCore_Audio.h"
 #include "frontends/common/AudioMixer.h"
 
 namespace {
@@ -47,15 +47,15 @@ class ByteReader {
   size_t offset_ = 0;
 };
 
-auto make_info(ByteReader& reader) -> PeripheralAudioInfo {
-  PeripheralAudioInfo info{};
+auto make_info(ByteReader& reader) -> LinappleAudioInfo {
+  LinappleAudioInfo info{};
   const uint8_t form = reader.u8();
-  info.time_base = static_cast<PeripheralAudioTimeBase>(form & 0x03);
+  info.time_base = static_cast<LinappleAudioTimeBase>(form & 0x03);
   info.cycle_divisor = reader.u8();
   info.sample_rate = static_cast<uint32_t>(reader.u16()) * 8;
-  info.num_channels = reader.u8() % (PERIPHERAL_AUDIO_MAX_CHANNELS + 2);
+  info.num_channels = reader.u8() % (linapple_audio_max_channels + 2);
   info.peak_magnitude = reader.level();
-  for (size_t c = 0; c < PERIPHERAL_AUDIO_MAX_CHANNELS; ++c) {
+  for (size_t c = 0; c < linapple_audio_max_channels; ++c) {
     info.channels[c].default_pan_left = reader.level();
     info.channels[c].default_pan_right = reader.level();
   }
@@ -86,7 +86,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
   audio_mixer_initialize(rate);
 
   std::vector<float> plane(max_upload_samples, 0.0f);
-  std::vector<const float*> channels(PERIPHERAL_AUDIO_MAX_CHANNELS + 2,
+  std::vector<const float*> channels(linapple_audio_max_channels + 2,
                                      plane.data());
 
   while (!reader.exhausted()) {
@@ -95,7 +95,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
 
     switch (op % 8) {
       case 0: {
-        const PeripheralAudioInfo info = make_info(reader);
+        const LinappleAudioInfo info = make_info(reader);
         audio_mixer_register_source(slot, "fuzz.source", &info);
         break;
       }
@@ -105,7 +105,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
       case 2: {
         const size_t count = reader.u16() % (max_upload_samples + 1);
         const size_t num_channels =
-            reader.u8() % (PERIPHERAL_AUDIO_MAX_CHANNELS + 2);
+            reader.u8() % (linapple_audio_max_channels + 2);
         const float level = reader.level();
         for (size_t i = 0; i < count; ++i) {
           plane[i] = level;

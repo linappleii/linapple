@@ -9,7 +9,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "apple2/peripherals/Peripheral_Types.h"
 #include "core/LinAppleCore_Types.h"
 
 #ifdef __cplusplus
@@ -50,17 +49,42 @@ typedef struct LinappleSlotDeviceInfo {
   char name[linapple_peripheral_name_max];
 } LinappleSlotDeviceInfo;
 
+typedef enum {
+  linapple_sink_none = 0,
+  linapple_sink_printer = 1,
+  linapple_sink_serial = 2,
+} LinappleSinkKind;
+
+typedef enum {
+  linapple_serial_parity_none = 0,
+  linapple_serial_parity_odd,
+  linapple_serial_parity_even,
+  linapple_serial_parity_mark,
+  linapple_serial_parity_space,
+} LinappleSerialParity;
+
+typedef struct LinappleSerialLine {
+  uint32_t baud;
+  uint8_t data_bits;
+  uint8_t parity;
+  uint8_t stop_half_bits;
+  uint8_t dtr;
+  uint8_t rts;
+  uint8_t brk;
+  uint8_t padding[2];
+} LinappleSerialLine;
+
 /* Frontend vtable behind HostInterface's byte-sink members. Tokens held by
    cards stay valid across sink replacement; linapple_shutdown() closes all
    open slots through the active sink before returning. */
 typedef struct ByteSink {
-  void (*open)(void* ctx, int slot, PeripheralSinkKind kind);
+  void (*open)(void* ctx, int slot, int32_t kind);
   void (*write)(void* ctx, int slot, uint8_t byte);
   bool (*ready)(void* ctx, int slot);
   void (*close)(void* ctx, int slot);
   void (*tick)(void* ctx);
   bool (*read)(void* ctx, int slot, uint8_t* byte);
-  void (*set_line)(void* ctx, int slot, const PeripheralSerialLine* line);
+  void (*set_line)(void* ctx, int slot, const LinappleSerialLine* line);
   bool (*get_lines)(void* ctx, int slot, uint8_t* lines);
 } ByteSink;
 
@@ -73,9 +97,9 @@ typedef struct ByteSinkBinding {
    uninstalls the sink cleanly. */
 ByteSinkBinding linapple_set_byte_sink(const ByteSink* vtable, void* ctx);
 
-/* Returns the active PeripheralSinkKind for expansion slot 1..7, or 0 if none
+/* Returns the active LinappleSinkKind for expansion slot 1..7, or 0 if none
    is open or slot is outside 1..7. */
-PeripheralSinkKind linapple_sink_slot_kind(int slot);
+int32_t linapple_sink_slot_kind(int slot);
 
 /* Registered peripheral catalog (built-ins + loaded plugins). */
 size_t linapple_peripheral_count(void);
@@ -109,39 +133,8 @@ bool linapple_peripheral_poll_activity(int slot);
    linapple_reset_soft does not. */
 void linapple_peripheral_reset_all(void);
 
-/* Runs the queued peripheral commands and then every card's think for zero
-   cycles, so immediate queries observe their effects without advancing the
-   emulated clock. */
-void linapple_peripheral_flush_commands(void);
-
-/* Queues a command or runs an immediate query on the peripheral in slot 0..7,
-   validating slot bounds, IDs, and payload sizes at the ABI perimeter. */
-PeripheralStatus linapple_peripheral_command(int slot, uint32_t cmd_id,
-                                             const void* data, size_t size);
-PeripheralStatus linapple_peripheral_query(int slot, uint32_t cmd_id, void* out,
-                                           size_t* out_size);
-PeripheralStatus linapple_peripheral_command_by_id(int slot,
-                                                   const char* peripheral_id,
-                                                   uint32_t cmd_id,
-                                                   const void* data,
-                                                   size_t size);
-PeripheralStatus linapple_peripheral_query_by_id(int slot,
-                                                 const char* peripheral_id,
-                                                 uint32_t cmd_id, void* out,
-                                                 size_t* out_size);
-
-/* Flushes the queued commands, then runs one command on the card peripheral_id
-   in slot 0..7 on the calling thread and stores the card's own return value in
-   out_result. For the generic storage and controls commands that value is
-   the interface's error enum (StorageError, ControlsError). Returns
-   linapple_err_invalid_argument for a NULL pointer or a payload over
-   PERIPHERAL_CMD_MAX_DATA, and linapple_err_not_found when no card in the
-   slot carries peripheral_id or the card takes no commands. */
-LinappleStatus linapple_peripheral_command_sync(int slot,
-                                                const char* peripheral_id,
-                                                uint32_t cmd_id,
-                                                const void* data, size_t size,
-                                                int32_t* out_result);
+/* Applies DIP switch banks (SW1, SW2) to a Super Serial Card in slot 1..7. */
+LinappleStatus linapple_serial_set_switches(int slot, uint8_t sw1, uint8_t sw2);
 
 #ifdef __cplusplus
 }

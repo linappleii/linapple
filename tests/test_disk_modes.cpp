@@ -7,9 +7,9 @@
 #include "apple2/peripherals/Peripheral.h"
 #include "apple2/peripherals/disk/DiskCommands.h"
 #include "core/LinAppleCore.h"
-#include "core/Util_Text.h"
 #include "doctest.h"
 #include "test_fixtures.h"
+#include "util/Util_Text.h"
 
 namespace {
 

@@ -7,10 +7,10 @@
 #include <vector>
 
 #include "core/LinAppleCore.h"
-#include "core/Util_Path.h"
-#include "core/Util_Text.h"
 #include "frontends/common/AppConfig.h"
 #include "frontends/common/FrontendConfig.h"
+#include "util/Util_Path.h"
+#include "util/Util_Text.h"
 
 namespace {
 

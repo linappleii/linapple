@@ -15,7 +15,7 @@
 #include "apple2/CPU.h"
 #include "apple2/Memory.h"
 #include "apple2/Video.h"
-#include "core/Util_Text.h"
+#include "util/Util_Text.h"
 
 // Externs for globals in Debugger_Display.cpp
 

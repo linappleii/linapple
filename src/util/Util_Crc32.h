@@ -18,8 +18,7 @@ inline auto build_table() -> Table {
   for (size_t i = 0; i < table.size(); ++i) {
     uint32_t crc = static_cast<uint32_t>(i);
     for (int bit = 0; bit < 8; ++bit) {
-      crc =
-          ((crc & 1U) != 0) ? (crc >> 1U) ^ reflected_polynomial : crc >> 1U;
+      crc = ((crc & 1U) != 0) ? (crc >> 1U) ^ reflected_polynomial : crc >> 1U;
     }
     table[i] = crc;
   }

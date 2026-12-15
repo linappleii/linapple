@@ -5,6 +5,11 @@
 
 #include "core/LinAppleCore.h"
 
+enum CapsLockMode : uint8_t {
+  caps_mode_host = 0,
+  caps_mode_emulated = 1,
+};
+
 enum KeyboardMappingMode : uint8_t {
   kbd_mode_symbolic = 0,
   kbd_mode_positional = 1,

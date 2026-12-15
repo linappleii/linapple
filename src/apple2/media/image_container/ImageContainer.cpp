@@ -16,8 +16,8 @@
 #include <memory>
 #include <string>
 
-#include "core/Util_Path.h"
-#include "core/Util_Text.h"
+#include "util/Util_Path.h"
+#include "util/Util_Text.h"
 
 namespace macbinary {
 namespace {

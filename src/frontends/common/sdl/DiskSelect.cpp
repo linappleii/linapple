@@ -3,16 +3,15 @@
 #include <cstring>
 #include <string>
 
-#include "apple2/peripherals/Peripheral_Types.h"
-#include "apple2/peripherals/disk/DiskCommands.h"
 #include "core/LinAppleCore.h"
-#include "frontends/common/FrontendLog.h"
-#include "frontends/common/FrontendConfig.h"
-#include "core/Util_Path.h"
-#include "core/Util_Text.h"
 #include "frontends/common/AppController.h"
+#include "frontends/common/FrontendConfig.h"
+#include "frontends/common/FrontendLog.h"
 #include "frontends/common/FrontendState.h"
+#include "frontends/common/StorageFrontend.h"
 #include "frontends/common/sdl/DiskChoose_Decl.h"
+#include "util/Util_Path.h"
+#include "util/Util_Text.h"
 
 #if ENABLE_FTP
 #include "frontends/common/ftp/FtpClient.h"
@@ -38,7 +37,8 @@ auto disk_select(int drive) -> void {
   while (is_dir) {
     if (!choose_an_image(frontend_state.screen_width,
                          frontend_state.screen_height, full_path,
-                         disk_default_slot, filename, is_dir, file_index)) {
+                         storage_frontend_disk_slot(), filename, is_dir,
+                         file_index)) {
       draw_frame_window();
       return;
     }
@@ -74,13 +74,9 @@ auto disk_select(int drive) -> void {
   const std::string file_path =
       (full_path == "/") ? ("/" + filename) : (full_path + "/" + filename);
 
-  DiskInsertCmd cmd{};
-  cmd.drive = static_cast<uint8_t>(drive);
-  util_safe_strcpy(cmd.path, file_path.c_str(), sizeof(cmd.path));
-  cmd.write_protected = 0;
-
-  if (linapple_peripheral_command(disk_default_slot, disk_cmd_insert, &cmd,
-                         sizeof(cmd)) == peripheral_ok) {
+  if (storage_frontend_mount(storage_frontend_disk_slot(), storage_disk_ii_id,
+                             static_cast<uint8_t>(drive), file_path.c_str(),
+                             false) == linapple_storage_err_none) {
     app_controller_save_disk_config(drive);
   }
 
@@ -108,9 +104,10 @@ auto disk_ftp_select_image(int drive) -> void {
   }
 
   while (is_directory) {
-    if (!choose_an_image_ftp(
-            frontend_state.screen_width, frontend_state.screen_height,
-            full_path, disk_default_slot, filename, is_directory, file_index)) {
+    if (!choose_an_image_ftp(frontend_state.screen_width,
+                             frontend_state.screen_height, full_path,
+                             storage_frontend_disk_slot(), filename,
+                             is_directory, file_index)) {
       draw_frame_window();
       return;
     }
@@ -176,13 +173,9 @@ auto disk_ftp_select_image(int drive) -> void {
 
   const std::string local_path =
       std::string(frontend_state.ftp_local_dir.data()) + "/" + safe_filename;
-  DiskInsertCmd cmd{};
-  cmd.drive = static_cast<uint8_t>(drive);
-  util_safe_strcpy(cmd.path, local_path.c_str(), sizeof(cmd.path));
-  cmd.write_protected = 0;
-
-  if (linapple_peripheral_command(disk_default_slot, disk_cmd_insert, &cmd,
-                         sizeof(cmd)) == peripheral_ok) {
+  if (storage_frontend_mount(storage_frontend_disk_slot(), storage_disk_ii_id,
+                             static_cast<uint8_t>(drive), local_path.c_str(),
+                             false) == linapple_storage_err_none) {
     app_controller_save_disk_config(drive);
   }
 

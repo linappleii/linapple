@@ -150,12 +150,12 @@ constexpr std::array<uint8_t, 27> write_ay_routine = {
     },
 };
 
-PeripheralAudioInfo announced;
+LinappleAudioInfo announced;
 int announce_calls = 0;
 size_t tap_calls = 0;
 
 auto record_announce(int slot, const char* peripheral_id,
-                     const PeripheralAudioInfo* info) -> void {
+                     const LinappleAudioInfo* info) -> void {
   audio_mixer_register_source(slot, peripheral_id, info);
   if (slot != CARD_SLOT || info == nullptr) {
     return;

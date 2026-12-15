@@ -198,7 +198,6 @@ auto sdl_handle_event(SDL_Event* event) -> void {
                  (linapple_get_mode() == app_mode_logo) ||
                  (linapple_get_mode() == app_mode_stepping)) {
 #if ENABLE_DEBUGGER
-        linapple_debug_clear_key_latch();
 #endif
         const bool extended = is_extended_scancode(myscancode);
         if ((mymod & SDL_KMOD_RCTRL) != 0) {

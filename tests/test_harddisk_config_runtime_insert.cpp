@@ -92,13 +92,13 @@ TEST_CASE(
   CHECK(reports.empty());
 
   CHECK(harddisk_frontend_insert(0, missing_path, false) ==
-        harddisk_err_not_found);
+        linapple_storage_err_not_found);
   CHECK(status().drive0_loaded == 0);
   CHECK(saved_key().empty());
   CHECK(saved_field().empty());
   REQUIRE(reports.size() == 1);
   CHECK(reports.at(0).drive == 0);
-  CHECK(reports.at(0).error == harddisk_err_not_found);
+  CHECK(reports.at(0).error == linapple_storage_err_not_found);
   CHECK(reports.at(0).message == "file not found or unreadable");
 }
 

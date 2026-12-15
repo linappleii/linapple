@@ -6,14 +6,16 @@
 #include "frontends/common/ftp/FtpClient.h"
 #endif
 
+#include <cstdint>
+
 #include "Frame.h"
 #include "SdlBackend.h"
 #include "core/LinAppleCore.h"
 #include "core/LinAppleCore_Types.h"
-#include "frontends/common/FrontendLog.h"
 #include "frontends/common/AppController.h"
 #include "frontends/common/AudioMixer.h"
 #include "frontends/common/Frontend.h"
+#include "frontends/common/FrontendLog.h"
 #include "frontends/common/MouseFrontend.h"
 #include "frontends/common/sdl/JoystickFrontend.h"
 
@@ -59,12 +61,34 @@ static auto frontend_set_window_title(void* ctx, const char* title) -> void {
   sdl_compat_set_window_title(title);
 }
 
+static auto frontend_on_status_refresh(void* ctx, uint32_t reasons) -> void {
+  (void)ctx;
+  if ((reasons & linapple_status_debug_frame) != 0U) {
+    linapple_video_set_frame_ready(true);
+  }
+  int drawflags = 0;
+  if ((reasons & linapple_status_leds) != 0U) {
+    drawflags |= draw_leds;
+  }
+  if ((reasons & linapple_status_title) != 0U) {
+    drawflags |= draw_title;
+  }
+  if ((reasons & linapple_status_drives) != 0U) {
+    drawflags |= draw_button_drives;
+  }
+  if (drawflags != 0) {
+    frame_refresh_status(drawflags);
+  }
+}
+
 static auto register_frontend_callbacks(bool with_audio) -> void {
   LinappleFrontendCallbacks callbacks{};
   callbacks.abi_version = linapple_frontend_abi_version;
   callbacks.struct_size = sizeof(callbacks);
-  callbacks.capabilities = linapple_frontend_cap_title;
+  callbacks.capabilities =
+      linapple_frontend_cap_title | linapple_frontend_cap_status;
   callbacks.on_title_changed = frontend_set_window_title;
+  callbacks.on_status_refresh = frontend_on_status_refresh;
   if (with_audio) {
     audio_mixer_bind_frontend_callbacks(&callbacks);
   }

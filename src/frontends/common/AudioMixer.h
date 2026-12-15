@@ -4,7 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 
-#include "apple2/peripherals/Peripheral_Audio.h"
+#include "core/LinAppleCore_Audio.h"
 #include "core/LinAppleCore_Types.h"
 
 enum FadeType : uint8_t { fade_out = 0, fade_in = 1 };
@@ -17,7 +17,7 @@ auto audio_mixer_destroy() -> void;
 auto audio_mixer_clear_buffers() -> void;
 
 auto audio_mixer_register_source(int slot, const char* peripheral_id,
-                                 const PeripheralAudioInfo* info) -> void;
+                                 const LinappleAudioInfo* info) -> void;
 auto audio_mixer_unregister_source(int slot) -> void;
 
 auto audio_mixer_upload_channels(const char* peripheral_id, int slot,

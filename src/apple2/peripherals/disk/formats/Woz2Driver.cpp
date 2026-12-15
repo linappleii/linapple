@@ -12,8 +12,8 @@
 #include "apple2/peripherals/disk/DiskFormatDriver.h"
 #include "apple2/peripherals/disk/formats/DiskFormatRegistration.h"
 #include "apple2/peripherals/disk/formats/WozChunk.h"
-#include "core/Util_Endian.h"
-#include "core/Util_Path.h"
+#include "util/Util_Endian.h"
+#include "util/Util_Path.h"
 
 namespace {
 namespace woz2 {

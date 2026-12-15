@@ -19,12 +19,12 @@
 #include "Debugger_Symbols.h"
 #include "Debugger_Types.h"
 #include "Util_MemoryTextFile.h"
-#include "Util_Text.h"
 #include "apple2/Apple2Types.h"
 #include "apple2/CPU.h"
 #include "apple2/Memory.h"
 #include "core/CoreState.h"
 #include "core/Registry.h"
+#include "util/Util_Text.h"
 
 constexpr bool debug_assembler = false;
 

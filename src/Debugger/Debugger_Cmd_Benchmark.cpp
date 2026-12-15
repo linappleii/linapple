@@ -13,7 +13,7 @@
 #include "Debugger_Parser.h"
 #include "Debugger_Types.h"
 #include "apple2/CPU.h"
-#include "core/Util_Path.h"
+#include "util/Util_Path.h"
 
 // Globals originally from Debug.cpp
 bool benchmarking = false;

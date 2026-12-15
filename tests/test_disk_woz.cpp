@@ -17,12 +17,12 @@
 #include "apple2/peripherals/disk/DiskLoader.h"
 #include "apple2/peripherals/disk/formats/Woz2Driver.h"
 #include "core/LinAppleCore.h"
-#include "core/Util_Crc32.h"
-#include "core/Util_Endian.h"
-#include "core/Util_Path.h"
-#include "core/Util_Text.h"
 #include "doctest.h"
 #include "test_fixtures.h"
+#include "util/Util_Crc32.h"
+#include "util/Util_Endian.h"
+#include "util/Util_Path.h"
+#include "util/Util_Text.h"
 
 namespace {
 // Declared rather than inherited: with no configuration the slot fallbacks in

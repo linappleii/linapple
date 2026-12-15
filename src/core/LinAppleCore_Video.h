@@ -80,7 +80,6 @@ bool linapple_video_get_show_leds(void);
 void linapple_video_set_show_leds(bool enabled);
 
 void linapple_video_redraw(void);
-void linapple_video_realize_palette(void);
 void linapple_video_display_logo(void);
 void linapple_video_benchmark(void);
 

@@ -13,13 +13,10 @@
 #include <string>
 #include <vector>
 
-#include "apple2/peripherals/Peripheral_Controls.h"
-#include "apple2/peripherals/Peripheral_Types.h"
-#include "apple2/peripherals/disk/DiskCommands.h"
-#include "apple2/peripherals/harddisk/HarddiskCommands.h"
 #include "core/LinAppleCore.h"
-#include "frontends/common/FrontendConfig.h"
+#include "core/LinAppleCore_Controls.h"
 #include "frontends/common/ControlsFrontend.h"
+#include "frontends/common/FrontendConfig.h"
 #include "frontends/common/FrontendState.h"
 #include "frontends/common/HarddiskFrontend.h"
 #include "frontends/common/JoystickConfig.h"
@@ -27,6 +24,7 @@
 #include "frontends/common/MouseFrontend.h"
 #include "frontends/common/PrinterFrontend.h"
 #include "frontends/common/SaveStateManager.h"
+#include "frontends/common/StorageFrontend.h"
 #include "frontends/common/SuperSerialFrontend.h"
 #include "frontends/common/imgui/ImGuiApp.h"
 #include "frontends/common/imgui/ImGuiBackend.h"
@@ -179,22 +177,8 @@ auto ensure_creatable_formats_loaded() -> void {
   if (panel_caches.formats_loaded) {
     return;
   }
-  panel_caches.creatable_formats.clear();
-  uint32_t count = 0;
-  size_t count_size = sizeof(count);
-  if (linapple_peripheral_query(disk_default_slot, disk_query_format_count, &count,
-                       &count_size) == peripheral_ok) {
-    for (uint32_t i = 0; i < count; ++i) {
-      DiskFormatNameQuery q{};
-      q.index = i;
-      size_t qsize = sizeof(q);
-      if (linapple_peripheral_query(disk_default_slot, disk_query_format_name, &q,
-                           &qsize) == peripheral_ok &&
-          (q.capabilities & disk_format_cap_create) != 0 && q.name[0] != '\0') {
-        panel_caches.creatable_formats.emplace_back(q.name);
-      }
-    }
-  }
+  panel_caches.creatable_formats = storage_frontend_creatable_formats(
+      storage_frontend_disk_slot(), storage_disk_ii_id);
   panel_caches.formats_loaded = true;
 }
 
@@ -262,11 +246,10 @@ auto draw_disk_drive_card(int drive_index, const char* title, uint8_t loaded,
     ImGui::SameLine();
     bool wp = (write_protected != 0);
     if (ImGui::Checkbox("Write Protect", &wp)) {
-      DiskSetProtectCmd pcmd{};
-      pcmd.drive = static_cast<uint8_t>(drive_index);
-      pcmd.write_protected = wp ? 1 : 0;
-      if (linapple_peripheral_command(disk_default_slot, disk_cmd_set_protect, &pcmd,
-                             sizeof(pcmd)) == peripheral_ok) {
+      if (storage_frontend_set_protect(storage_frontend_disk_slot(),
+                                       storage_disk_ii_id,
+                                       static_cast<uint8_t>(drive_index),
+                                       wp) == linapple_storage_err_none) {
         std::array<char, 64> msg{};
         std::snprintf(msg.data(), msg.size(), "Drive %d write protect %s",
                       drive_index + 1, wp ? "ON" : "OFF");
@@ -289,10 +272,10 @@ auto draw_harddisk_drive_card(int drive_index, const char* title,
                         ImGuiChildFlags_Borders)) {
     ImVec4 led_color = color_led_off;
     const char* state_label = "Empty";
-    if (activity_status == harddisk_status_write) {
+    if (activity_status == linapple_storage_activity_write) {
       led_color = color_led_write;
       state_label = "Writing";
-    } else if (activity_status == harddisk_status_read) {
+    } else if (activity_status == linapple_storage_activity_read) {
       led_color = color_led_read;
       state_label = "Reading";
     } else if (loaded != 0) {
@@ -397,22 +380,23 @@ auto imgui_draw_drives_panel(bool* open) -> void {
     return;
   }
 
-  DiskStatus dstatus{};
-  size_t dsize = sizeof(dstatus);
-  if (linapple_peripheral_query(disk_default_slot, disk_query_status, &dstatus,
-                       &dsize) == peripheral_ok) {
-    ImGui::TextUnformatted("Slot 6 — Disk II Controller");
+  const int disk_slot = storage_frontend_disk_slot();
+  LinappleStorageUnitStatus d0{};
+  LinappleStorageUnitStatus d1{};
+  if (storage_frontend_query_unit(disk_slot, storage_disk_ii_id, 0, &d0) &&
+      storage_frontend_query_unit(disk_slot, storage_disk_ii_id, 1, &d1)) {
+    ImGui::Text("Slot %d — Disk II Controller", disk_slot);
     ImGui::Separator();
 
-    draw_disk_drive_card(0, "Drive 1", dstatus.drive0_loaded,
-                         dstatus.drive0_spinning, dstatus.drive0_writing,
-                         dstatus.drive0_write_protected, dstatus.drive0_name,
-                         dstatus.drive0_full_path);
+    draw_disk_drive_card(0, "Drive 1", d0.loaded,
+                         d0.activity != linapple_storage_activity_idle ? 1 : 0,
+                         d0.activity == linapple_storage_activity_write ? 1 : 0,
+                         d0.write_protected, d0.display_name, d0.full_path);
 
-    draw_disk_drive_card(1, "Drive 2", dstatus.drive1_loaded,
-                         dstatus.drive1_spinning, dstatus.drive1_writing,
-                         dstatus.drive1_write_protected, dstatus.drive1_name,
-                         dstatus.drive1_full_path);
+    draw_disk_drive_card(1, "Drive 2", d1.loaded,
+                         d1.activity != linapple_storage_activity_idle ? 1 : 0,
+                         d1.activity == linapple_storage_activity_write ? 1 : 0,
+                         d1.write_protected, d1.display_name, d1.full_path);
 
     if (ImGui::Button("Swap Drive 1 <-> Drive 2")) {
       imgui_app_swap_drives();
@@ -455,23 +439,19 @@ auto imgui_draw_drives_panel(bool* open) -> void {
 
   const int hd_slot = harddisk_frontend_slot();
   if (hd_slot != harddisk_frontend_no_card) {
-    HarddiskStatus hstatus{};
-    size_t hsize = sizeof(hstatus);
-    if (linapple_peripheral_query(hd_slot, harddisk_query_status, &hstatus, &hsize) ==
-        peripheral_ok) {
+    LinappleStorageUnitStatus h0{};
+    LinappleStorageUnitStatus h1{};
+    if (storage_frontend_query_unit(hd_slot, storage_harddisk_id, 0, &h0) &&
+        storage_frontend_query_unit(hd_slot, storage_harddisk_id, 1, &h1)) {
       ImGui::Spacing();
       ImGui::Text("Slot %d — ProDOS Hard Disk", hd_slot);
       ImGui::Separator();
 
-      draw_harddisk_drive_card(0, "Hard Disk 1", hstatus.drive0_loaded,
-                               hstatus.drive0_write_protected,
-                               hstatus.activity_status, hstatus.drive0_name,
-                               hstatus.drive0_full_path);
+      draw_harddisk_drive_card(0, "Hard Disk 1", h0.loaded, h0.write_protected,
+                               h0.activity, h0.display_name, h0.full_path);
 
-      draw_harddisk_drive_card(1, "Hard Disk 2", hstatus.drive1_loaded,
-                               hstatus.drive1_write_protected,
-                               hstatus.activity_status, hstatus.drive1_name,
-                               hstatus.drive1_full_path);
+      draw_harddisk_drive_card(1, "Hard Disk 2", h1.loaded, h1.write_protected,
+                               h1.activity, h1.display_name, h1.full_path);
     }
   }
 
@@ -1018,18 +998,19 @@ auto imgui_draw_settings_panel(bool* open) -> void {
         ImGui::PushID(dev.slot);
         ImGui::PushID(dev.peripheral_id.c_str());
         for (uint32_t idx = 0; idx < dev.control_count; ++idx) {
-          PeripheralControlInfo info{};
-          PeripheralControlValue val{};
+          LinappleControlInfo info{};
+          LinappleControlValue val{};
           if (!controls_frontend_get_info(dev.slot, dev.peripheral_id.c_str(),
                                           idx, &info) ||
               !controls_frontend_get_value(dev.slot, dev.peripheral_id.c_str(),
                                            idx, &val)) {
             continue;
           }
-          const bool read_only = (info.flags & control_flag_read_only) != 0U;
-          ControlsError set_result = controls_err_none;
+          const bool read_only =
+              (info.flags & linapple_control_flag_read_only) != 0U;
+          LinappleControlsError set_result = linapple_controls_err_none;
           ImGui::PushID(static_cast<int>(idx));
-          if (info.type == control_type_bool) {
+          if (info.type == linapple_control_type_bool) {
             bool checked = val.int_value != 0;
             if (read_only) {
               ImGui::BeginDisabled();
@@ -1041,7 +1022,7 @@ auto imgui_draw_settings_panel(bool* open) -> void {
             if (read_only) {
               ImGui::EndDisabled();
             }
-          } else if (info.type == control_type_int_range) {
+          } else if (info.type == linapple_control_type_int_range) {
             int current = val.int_value;
             if (read_only) {
               ImGui::BeginDisabled();
@@ -1054,7 +1035,8 @@ auto imgui_draw_settings_panel(bool* open) -> void {
             if (read_only) {
               ImGui::EndDisabled();
             }
-          } else if (info.type == control_type_enum && info.choice_count > 0) {
+          } else if (info.type == linapple_control_type_enum &&
+                     info.choice_count > 0) {
             int current = val.int_value;
             if (current < 0 ||
                 static_cast<uint32_t>(current) >= info.choice_count) {
@@ -1080,8 +1062,8 @@ auto imgui_draw_settings_panel(bool* open) -> void {
             if (read_only) {
               ImGui::EndDisabled();
             }
-          } else if (info.type == control_type_string) {
-            std::array<char, peripheral_control_text_max> text_buf{};
+          } else if (info.type == linapple_control_type_string) {
+            std::array<char, linapple_control_text_max> text_buf{};
             std::snprintf(text_buf.data(), text_buf.size(), "%s",
                           val.text_value);
             if (read_only) {
@@ -1091,12 +1073,12 @@ auto imgui_draw_settings_panel(bool* open) -> void {
                                  ImGuiInputTextFlags_EnterReturnsTrue)) {
               set_result = controls_frontend_set_string(
                   dev.slot, dev.peripheral_id.c_str(), info.key,
-                  static_cast<ControlType>(info.type), text_buf.data());
+                  static_cast<LinappleControlType>(info.type), text_buf.data());
             }
             if (read_only) {
               ImGui::EndDisabled();
             }
-          } else if (info.type == control_type_action) {
+          } else if (info.type == linapple_control_type_action) {
             if (read_only) {
               ImGui::BeginDisabled();
             }
@@ -1107,20 +1089,20 @@ auto imgui_draw_settings_panel(bool* open) -> void {
             if (read_only) {
               ImGui::EndDisabled();
             }
-          } else if (info.type == control_type_status) {
+          } else if (info.type == linapple_control_type_status) {
             ImGui::Text("%s: %s", info.label, val.text_value);
           }
-          if (set_result != controls_err_none) {
+          if (set_result != linapple_controls_err_none) {
             std::array<char, 256> msg{};
             std::snprintf(msg.data(), msg.size(), "%s: %s", info.label,
-                          controls_error_message(set_result));
+                          linapple_controls_error_message(set_result));
             imgui_app_notify(msg.data());
           }
 
           if (info.description[0] != '\0' && ImGui::IsItemHovered()) {
             ImGui::SetTooltip("%s", info.description);
           }
-          if ((info.flags & control_flag_requires_reset) != 0U) {
+          if ((info.flags & linapple_control_flag_requires_reset) != 0U) {
             ImGui::SameLine();
             ImGui::TextDisabled("(reset)");
           }

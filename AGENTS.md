@@ -160,9 +160,9 @@ More on building in [BUILD.md](BUILD.md).
 - **Peripheral dependency rule:**
   - A peripheral under `src/apple2/peripherals/<card>/` may include the
     peripheral ABI headers (`Peripheral_Types.h` among them),
-    `src/apple2/chips/`, `src/apple2/media/` and these `core/` headers:
-    `Util_Path.h`, `Util_Endian.h`, `Util_Text.h`, `Util_Crc32.h`; card
-    code may add `Log.h` and `Registry.h`. It never includes another
+    `src/apple2/chips/`, `src/apple2/media/`, and `src/util/` headers
+    (`Util_Path.h`, `Util_Endian.h`, `Util_Text.h`, `Util_Crc32.h`); card
+    code may add `core/Log.h` and `core/Registry.h`. It never includes another
     `peripherals/<x>/`.
   - `media/` and `chips/` never include `peripherals/` (other than
     `Peripheral_Types.h`), `core/LinAppleCore.h` or `frontends/`.
@@ -216,9 +216,8 @@ More on building in [BUILD.md](BUILD.md).
         | grep -vE "\"apple2/peripherals/$n/"; done
     grep -rnE '#include\s*"(apple2/peripherals/[a-z_]+/|core/LinAppleCore|frontends/)' \
       src/apple2/chips src/apple2/media
-    grep -rnE '#include\s*"(apple2/|Debugger/)' src/frontends/ \
-      | grep -vE '"apple2/peripherals/(Peripheral_Types|Peripheral_Audio|Peripheral_Storage|Peripheral_Controls)\.h"' \
-      | grep -vE '"apple2/peripherals/[a-z_]+/[A-Za-z]+(Commands|Error)\.h"'
+    grep -rnE '#include\s*"(apple2/|Debugger/)' src/frontends/
+    grep -rnE '#include\s*"core/' src/frontends/ | grep -vE '"core/LinAppleCore'
     grep -rnE '#include\s*"frontends/' src/core src/Debugger
     ```
 

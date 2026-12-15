@@ -5,6 +5,7 @@
 #include <cstdint>
 
 #include "apple2/Apple2Types.h"  // IWYU pragma: export
+#include "apple2/peripherals/Peripheral_Audio.h"
 #include "core/LinAppleCore.h"
 #include "core/Registry.h"
 
@@ -32,10 +33,9 @@ extern uint32_t emul_msec;
 extern bool full_speed;
 extern double current_clk_6502;
 
-// A GUI frontend defines these to repaint its status area and to present the
-// debugger's frame. The core links weak empty ones so it needs no frontend.
-auto frame_refresh_status(int drawflags) -> void;
-auto stretch_blt_mem_to_frame_dc() -> void;
+// Notifies the registered frontend callback (if linapple_frontend_cap_status is
+// active) that status chrome or the debugger frame needs repainting.
+auto core_notify_status_refresh(uint32_t reasons) -> void;
 
 // The peripheral manager reports audio here and the core forwards it to the
 // registered LinappleFrontendCallbacks.

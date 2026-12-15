@@ -19,14 +19,14 @@
 #include <string>
 
 #include "core/LinAppleCore.h"
-#include "core/VideoStretch.h"
-#include "core/VideoSurface.h"
 #include "frontends/common/FileBrowser.h"
 #include "frontends/common/FrontendState.h"
 #include "frontends/common/ScopedVideoFrame.h"
 #include "frontends/sdl3/Frame.h"
 #include "frontends/sdl3/SDL_Video.h"
 #include "frontends/sdl3/SdlPtr.h"
+#include "util/VideoStretch.h"
+#include "util/VideoSurface.h"
 
 namespace {
 
@@ -420,7 +420,7 @@ auto choose_image_dialog(int screen_w, int screen_h, const std::string& dir,
   const bool in_debugger =
       old_mode == app_mode_debug || old_mode == app_mode_stepping;
   if (!in_debugger) {
-    linapple_set_mode(app_mode_disk_choose);
+    linapple_set_mode(app_mode_paused);
   }
 
   while (disk_choose_state.active) {

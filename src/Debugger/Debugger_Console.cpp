@@ -19,7 +19,7 @@
 #include "apple2/Video.h"
 #include "core/CoreState.h"
 #include "core/LinAppleCore.h"
-#include "core/Util_Text.h"
+#include "util/Util_Text.h"
 
 // Globals originally from Debug.cpp
 const char input_cursor[] = "_\x7F";  // insert over-write
@@ -501,7 +501,7 @@ auto DebuggerCursorUpdate() -> void {
   nBeg = nNow;
   DebuggerCursorNext();
   DrawConsoleCursor();
-  stretch_blt_mem_to_frame_dc();
+  core_notify_status_refresh(linapple_status_debug_frame);
 }
 
 auto DebuggerCursorNext() -> void {
@@ -547,7 +547,7 @@ auto debugger_input_console_char(char ch) -> void {
   DebuggerCursorNext();
 
   DrawConsoleInput();
-  stretch_blt_mem_to_frame_dc();
+  core_notify_status_refresh(linapple_status_debug_frame);
 }
 
 auto ToggleFullScreenConsole() -> void {
@@ -595,7 +595,7 @@ auto debugger_process_key(int keycode) -> void {
       ConsoleInputBackSpace();
       DebuggerCursorNext();
       DrawConsoleInput();
-      stretch_blt_mem_to_frame_dc();
+      core_notify_status_refresh(linapple_status_debug_frame);
     }
   } else if ((keycode == linapple_key_return) ||
              (keycode == linapple_key_kp_enter)) {

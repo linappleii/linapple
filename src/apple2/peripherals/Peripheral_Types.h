@@ -66,20 +66,6 @@ typedef enum {
   peripheral_machine_apple2e = 2,
 } PeripheralMachine;
 
-enum IrqSrc {
-  is_6522 = 0,
-  is_speech,
-  is_ssc,
-  is_mouse,
-  is_slot1,
-  is_slot2,
-  is_slot3,
-  is_slot4,
-  is_slot5,
-  is_slot6,
-  is_slot7,
-};
-
 /* Host local time provided to peripheral cards; unix_seconds provides UTC
    instant. Kept 24 bytes on every target: 32-bit x86 aligns int64_t to 4 bytes,
    so reserved pads 20 -> 24 there. */

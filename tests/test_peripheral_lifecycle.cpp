@@ -189,7 +189,7 @@ TEST_CASE("Peripheral Manager: host_get_config lifetime") {
   linapple_shutdown();
 }
 
-#include "core/Util_Path.h"
+#include "util/Util_Path.h"
 
 TEST_CASE("Peripheral Manager: Plugin path construction") {
   // This test verifies that we can construct a valid path even if the directory

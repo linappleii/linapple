@@ -16,7 +16,7 @@
 #include "Debugger_Types.h"
 #include "Util_MemoryTextFile.h"
 #include "core/CoreState.h"
-#include "core/Util_Text.h"
+#include "util/Util_Text.h"
 
 namespace {
 

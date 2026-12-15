@@ -8,8 +8,8 @@
 #include <string>
 
 #include "Debugger_Parser.h"
-#include "core/Util_Path.h"
-#include "core/Util_Text.h"
+#include "util/Util_Path.h"
+#include "util/Util_Text.h"
 
 namespace {
 constexpr int eol_null = 0;

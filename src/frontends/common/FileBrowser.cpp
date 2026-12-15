@@ -15,15 +15,14 @@
 #include <string>
 #include <vector>
 
-#include "apple2/peripherals/Peripheral_Types.h"
-#include "apple2/peripherals/disk/DiskCommands.h"
 #include "core/LinAppleCore.h"
-#include "frontends/common/FrontendConfig.h"
-#include "core/Util_Path.h"
-#include "core/Util_Text.h"
 #include "frontends/common/AppController.h"
+#include "frontends/common/FrontendConfig.h"
 #include "frontends/common/FrontendState.h"
 #include "frontends/common/HarddiskFrontend.h"
+#include "frontends/common/StorageFrontend.h"
+#include "util/Util_Path.h"
+#include "util/Util_Text.h"
 
 static constexpr uint64_t size_k = 1000U;
 static constexpr uint64_t size_m = 1000000U;
@@ -620,14 +619,12 @@ auto disk_browser_confirm(DiskBrowser* b) -> bool {
                                        frontend_state.current_dir.data());
   frontend_config::save();
 
-  DiskInsertCmd cmd{};
-  cmd.drive = static_cast<uint8_t>(b->drive);
-  util_safe_strcpy(cmd.path, full_path.c_str(), sizeof(cmd.path));
-  cmd.write_protected = 0;
-  const int target_slot = (b->slot != 0) ? b->slot : disk_default_slot;
-  if (linapple_peripheral_command(target_slot, disk_cmd_insert, &cmd, sizeof(cmd)) ==
-          peripheral_ok &&
-      target_slot == disk_default_slot) {
+  const int default_slot = storage_frontend_disk_slot();
+  const int target_slot = (b->slot != 0) ? b->slot : default_slot;
+  if (storage_frontend_mount(target_slot, storage_disk_ii_id,
+                             static_cast<uint8_t>(b->drive), full_path.c_str(),
+                             false) == linapple_storage_err_none &&
+      target_slot == default_slot) {
     app_controller_save_disk_config(b->drive);
   }
 

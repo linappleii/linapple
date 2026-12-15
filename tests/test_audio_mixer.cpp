@@ -8,9 +8,9 @@
 #include <vector>
 
 #include "apple2/Apple2Types.h"
-#include "apple2/peripherals/Peripheral_Audio.h"
 #include "core/CoreState.h"
 #include "core/LinAppleCore.h"
+#include "core/LinAppleCore_Audio.h"
 #include "doctest.h"
 #include "frontends/common/AudioMixer.h"
 
@@ -40,9 +40,9 @@ auto cushion_samples_for(uint32_t rate) -> size_t {
 constexpr int FADE_STEP_PCM = 800;
 
 auto absolute_info(uint32_t rate_hz, uint32_t num_channels, float peak)
-    -> PeripheralAudioInfo {
-  PeripheralAudioInfo info{};
-  info.time_base = peripheral_audio_absolute;
+    -> LinappleAudioInfo {
+  LinappleAudioInfo info{};
+  info.time_base = linapple_audio_absolute;
   info.sample_rate = rate_hz;
   info.num_channels = num_channels;
   info.peak_magnitude = peak;
@@ -54,9 +54,9 @@ auto absolute_info(uint32_t rate_hz, uint32_t num_channels, float peak)
 }
 
 auto cpu_clocked_info(uint32_t divisor, uint32_t num_channels, float peak)
-    -> PeripheralAudioInfo {
-  PeripheralAudioInfo info{};
-  info.time_base = peripheral_audio_cpu_clocked;
+    -> LinappleAudioInfo {
+  LinappleAudioInfo info{};
+  info.time_base = linapple_audio_cpu_clocked;
   info.cycle_divisor = divisor;
   info.num_channels = num_channels;
   info.peak_magnitude = peak;
@@ -70,8 +70,8 @@ auto cpu_clocked_info(uint32_t divisor, uint32_t num_channels, float peak)
 // The shape a Mockingboard announces: the first half of the channels hard
 // left, the second half hard right, so each side's pan sum is the fan-in.
 auto split_pan_info(uint32_t rate_hz, uint32_t num_channels, float peak)
-    -> PeripheralAudioInfo {
-  PeripheralAudioInfo info = absolute_info(rate_hz, num_channels, peak);
+    -> LinappleAudioInfo {
+  LinappleAudioInfo info = absolute_info(rate_hz, num_channels, peak);
   for (uint32_t c = 0; c < num_channels; ++c) {
     const bool on_the_left = c < (num_channels / 2);
     info.channels[c].default_pan_left = on_the_left ? 1.0F : 0.0F;
@@ -293,10 +293,10 @@ TEST_CASE("Audio Mixer: Both Time Bases Resolve To The Same Second") {
   constexpr double clock_hz = 1000000.0;
   MixerFixture mixer(output_rate, clock_hz);
 
-  const PeripheralAudioInfo cpu_one = cpu_clocked_info(1, 1, 1.0F);
-  const PeripheralAudioInfo cpu_sixteen = cpu_clocked_info(16, 1, 1.0F);
-  const PeripheralAudioInfo absolute = absolute_info(44100, 1, 1.0F);
-  PeripheralAudioInfo zeroed{};
+  const LinappleAudioInfo cpu_one = cpu_clocked_info(1, 1, 1.0F);
+  const LinappleAudioInfo cpu_sixteen = cpu_clocked_info(16, 1, 1.0F);
+  const LinappleAudioInfo absolute = absolute_info(44100, 1, 1.0F);
+  LinappleAudioInfo zeroed{};
   std::memset(&zeroed, 0, sizeof(zeroed));
 
   audio_mixer_register_source(0, SOURCE_ID, &cpu_one);
@@ -331,7 +331,7 @@ TEST_CASE("Audio Mixer: A CPU-Clocked Source Follows The Video Standard") {
   constexpr uint32_t output_rate = 48000;
   MixerFixture mixer(output_rate, clock_6502_ntsc);
 
-  const PeripheralAudioInfo info = cpu_clocked_info(1, 1, 1.0F);
+  const LinappleAudioInfo info = cpu_clocked_info(1, 1, 1.0F);
   audio_mixer_register_source(0, SOURCE_ID, &info);
 
   const std::vector<float> frame(NTSC_FRAME_CYCLES, 1.0F);
@@ -377,7 +377,7 @@ TEST_CASE("Audio Mixer: A Divisor Of Eight At The NTSC Clock") {
   const double source_rate = clock_6502_ntsc / divisor;
 
   MixerFixture mixer(output_rate, clock_6502_ntsc);
-  const PeripheralAudioInfo info = cpu_clocked_info(divisor, voices, 1.0F);
+  const LinappleAudioInfo info = cpu_clocked_info(divisor, voices, 1.0F);
 
   // One slot per measurement, because a resampler carries its fractional
   // phase across calls and each count has to start where the last one did.
@@ -409,9 +409,9 @@ TEST_CASE("Audio Mixer: A 1 kHz Tone Keeps Its Pitch At Every Device Rate") {
       MixerFixture mixer(rate, clock_6502_ntsc);
       const double source_rate =
           (source_is_cpu_clocked != 0) ? clock_6502_ntsc : 44100.0;
-      const PeripheralAudioInfo info = (source_is_cpu_clocked != 0)
-                                             ? cpu_clocked_info(1, 1, 1.0F)
-                                             : absolute_info(44100, 1, 1.0F);
+      const LinappleAudioInfo info = (source_is_cpu_clocked != 0)
+                                         ? cpu_clocked_info(1, 1, 1.0F)
+                                         : absolute_info(44100, 1, 1.0F);
       audio_mixer_register_source(0, SOURCE_ID, &info);
 
       // A tenth over one second, so that the counted window of exactly
@@ -448,7 +448,7 @@ TEST_CASE("Audio Mixer: A Source At The Device Rate Passes Through Untouched") {
   constexpr uint32_t output_rate = 48000;
   MixerFixture mixer(output_rate, clock_6502_ntsc);
 
-  const PeripheralAudioInfo info = absolute_info(output_rate, 1, 1.0F);
+  const LinappleAudioInfo info = absolute_info(output_rate, 1, 1.0F);
   audio_mixer_register_source(0, SOURCE_ID, &info);
 
   constexpr size_t count = 4096;
@@ -476,9 +476,9 @@ TEST_CASE("Audio Mixer: Frame Counts Follow The Ratio In Both Directions") {
       MixerFixture mixer(rate, clock_6502_ntsc);
       const double source_rate =
           (source_is_cpu_clocked != 0) ? clock_6502_ntsc : 44100.0;
-      const PeripheralAudioInfo info = (source_is_cpu_clocked != 0)
-                                             ? cpu_clocked_info(1, 1, 1.0F)
-                                             : absolute_info(44100, 1, 1.0F);
+      const LinappleAudioInfo info = (source_is_cpu_clocked != 0)
+                                         ? cpu_clocked_info(1, 1, 1.0F)
+                                         : absolute_info(44100, 1, 1.0F);
       audio_mixer_register_source(0, SOURCE_ID, &info);
 
       const auto source_samples = static_cast<size_t>(source_rate / 10.0);
@@ -505,8 +505,8 @@ TEST_CASE("Audio Mixer: Every Channel Of A Source Advances Together") {
   constexpr uint32_t output_rate = 48000;
   MixerFixture mixer(output_rate, clock_6502_ntsc);
 
-  const PeripheralAudioInfo six = absolute_info(44100, 6, 1.0F);
-  const PeripheralAudioInfo one = absolute_info(44100, 1, 1.0F);
+  const LinappleAudioInfo six = absolute_info(44100, 6, 1.0F);
+  const LinappleAudioInfo one = absolute_info(44100, 1, 1.0F);
   audio_mixer_register_source(1, SOURCE_ID, &six);
   audio_mixer_register_source(2, SOURCE_ID, &one);
 
@@ -558,7 +558,7 @@ TEST_CASE("Audio Mixer: One Clip, At The Very End") {
   MixerFixture mixer(output_rate, clock_6502_ntsc);
   ScopedTap tap;
 
-  const PeripheralAudioInfo info = absolute_info(output_rate, 1, 1.0F);
+  const LinappleAudioInfo info = absolute_info(output_rate, 1, 1.0F);
   audio_mixer_register_source(0, SOURCE_ID, &info);
   audio_mixer_register_source(1, SOURCE_ID, &info);
 
@@ -610,7 +610,7 @@ TEST_CASE("Audio Mixer: A Source's Peak Sets Its Default Gain") {
   MixerFixture mixer(output_rate, clock_6502_ntsc);
   ScopedTap tap;
 
-  const PeripheralAudioInfo info = absolute_info(output_rate, 1, 2.0F);
+  const LinappleAudioInfo info = absolute_info(output_rate, 1, 2.0F);
   audio_mixer_register_source(0, SOURCE_ID, &info);
 
   const std::vector<float> edge(64, 2.0F);
@@ -641,7 +641,7 @@ TEST_CASE("Audio Mixer: A Source's Fan-In Sets Its Default Gain Too") {
   constexpr uint32_t output_rate = 48000;
   MixerFixture mixer(output_rate, clock_6502_ntsc);
 
-  const PeripheralAudioInfo six = split_pan_info(output_rate, 6, 1.0F);
+  const LinappleAudioInfo six = split_pan_info(output_rate, 6, 1.0F);
   audio_mixer_register_source(0, SOURCE_ID, &six);
 
   constexpr size_t samples = 64;
@@ -663,7 +663,7 @@ TEST_CASE("Audio Mixer: A Part-Panned Lone Channel Is Not Amplified") {
   constexpr uint32_t output_rate = 48000;
   MixerFixture mixer(output_rate, clock_6502_ntsc);
 
-  PeripheralAudioInfo one = absolute_info(output_rate, 1, 1.0F);
+  LinappleAudioInfo one = absolute_info(output_rate, 1, 1.0F);
   one.channels[0].default_pan_left = 0.5F;
   one.channels[0].default_pan_right = 0.5F;
   audio_mixer_register_source(0, SOURCE_ID, &one);
@@ -684,7 +684,7 @@ TEST_CASE("Audio Mixer: An Unchanged Re-Announcement Changes Nothing") {
   constexpr uint32_t output_rate = 48000;
   MixerFixture mixer(output_rate, clock_6502_ntsc);
 
-  const PeripheralAudioInfo info = absolute_info(output_rate, 1, 1.0F);
+  const LinappleAudioInfo info = absolute_info(output_rate, 1, 1.0F);
   audio_mixer_register_source(1, SOURCE_ID, &info);
   audio_mixer_set_channel_pan(1, 0, 0.3F, 0.7F);
 
@@ -713,7 +713,7 @@ TEST_CASE("Audio Mixer: An Unchanged Re-Announcement Changes Nothing") {
   // resampled for a layout that no longer exists.
   mixer.settle();
   mixer.upload_mono(1, payload.data(), payload.size());
-  const PeripheralAudioInfo wider = absolute_info(output_rate, 2, 1.0F);
+  const LinappleAudioInfo wider = absolute_info(output_rate, 2, 1.0F);
   audio_mixer_register_source(1, SOURCE_ID, &wider);
 
   audio_mixer_get_channel_pan(1, 0, &left, &right);
@@ -739,7 +739,7 @@ TEST_CASE("Audio Mixer: The Backlog Skip Is Measured In Milliseconds") {
   constexpr size_t upload_ms = 150;
   for (uint32_t rate : {48000U, 96000U}) {
     MixerFixture mixer(rate, clock_6502_ntsc);
-    const PeripheralAudioInfo info = absolute_info(rate, 1, 1.0F);
+    const LinappleAudioInfo info = absolute_info(rate, 1, 1.0F);
     audio_mixer_register_source(0, SOURCE_ID, &info);
 
     const size_t upload_frames = rate * upload_ms / 1000;
@@ -777,7 +777,7 @@ TEST_CASE("Audio Mixer: The Ring's Capacity Is Measured In Milliseconds Too") {
   // low bit, so at 44100 it is 16316 samples and not 16317.
   for (uint32_t rate : {44100U, 48000U}) {
     MixerFixture mixer(rate, clock_6502_ntsc);
-    const PeripheralAudioInfo info = absolute_info(rate, 1, 1.0F);
+    const LinappleAudioInfo info = absolute_info(rate, 1, 1.0F);
     audio_mixer_register_source(0, SOURCE_ID, &info);
 
     std::vector<float> ramp(rate);
@@ -810,7 +810,7 @@ TEST_CASE("Audio Mixer: An Underrun Fades Rather Than Repeating") {
   constexpr uint32_t output_rate = 48000;
   MixerFixture mixer(output_rate, clock_6502_ntsc);
 
-  const PeripheralAudioInfo info = absolute_info(output_rate, 1, 1.0F);
+  const LinappleAudioInfo info = absolute_info(output_rate, 1, 1.0F);
   audio_mixer_register_source(0, SOURCE_ID, &info);
 
   const std::vector<float> payload(10, 1.0F);
@@ -840,7 +840,7 @@ TEST_CASE("Audio Mixer: More Than The Ring Holds Is Dropped At The Write End") {
   // something a single-producer single-consumer ring can do safely.
   constexpr uint32_t output_rate = 48000;
   MixerFixture mixer(output_rate, clock_6502_ntsc);
-  const PeripheralAudioInfo info = absolute_info(output_rate, 1, 1.0F);
+  const LinappleAudioInfo info = absolute_info(output_rate, 1, 1.0F);
   audio_mixer_register_source(0, SOURCE_ID, &info);
 
   const size_t capacity_samples = capacity_samples_for(output_rate);
@@ -878,7 +878,7 @@ TEST_CASE("Audio Mixer: More Than The Ring Holds Is Dropped At The Write End") {
 TEST_CASE("Audio Mixer: Malformed Uploads Are Refused") {
   constexpr uint32_t output_rate = 48000;
   MixerFixture mixer(output_rate, clock_6502_ntsc);
-  const PeripheralAudioInfo info = absolute_info(output_rate, 1, 1.0F);
+  const LinappleAudioInfo info = absolute_info(output_rate, 1, 1.0F);
   audio_mixer_register_source(0, SOURCE_ID, &info);
 
   const std::vector<float> payload(64, 1.0F);
@@ -907,7 +907,7 @@ TEST_CASE("Audio Mixer: Malformed Uploads Are Refused") {
 TEST_CASE("Audio Mixer: Slots Outside The Range Are Refused") {
   constexpr uint32_t output_rate = 48000;
   MixerFixture mixer(output_rate, clock_6502_ntsc);
-  const PeripheralAudioInfo info = absolute_info(output_rate, 1, 1.0F);
+  const LinappleAudioInfo info = absolute_info(output_rate, 1, 1.0F);
 
   audio_mixer_register_source(-1, SOURCE_ID, &info);
   audio_mixer_register_source(8, SOURCE_ID, &info);
@@ -946,7 +946,7 @@ TEST_CASE("Audio Mixer: An Out-Of-Range Pan Is Stored, Not Clamped") {
   // wants a bounded control has to bound it itself.
   constexpr uint32_t output_rate = 48000;
   MixerFixture mixer(output_rate, clock_6502_ntsc);
-  const PeripheralAudioInfo info = absolute_info(output_rate, 1, 1.0F);
+  const LinappleAudioInfo info = absolute_info(output_rate, 1, 1.0F);
   audio_mixer_register_source(0, SOURCE_ID, &info);
 
   audio_mixer_set_channel_pan(0, 0, -1.0F, 2.0F);
@@ -986,7 +986,7 @@ TEST_CASE("Audio Mixer: A Zero Output Rate Produces No Output") {
   // A device that reports no rate at all cannot be resampled to, so the
   // mixer keeps nothing and plays nothing rather than dividing by it.
   MixerFixture mixer(0, clock_6502_ntsc);
-  const PeripheralAudioInfo info = absolute_info(48000, 1, 1.0F);
+  const LinappleAudioInfo info = absolute_info(48000, 1, 1.0F);
   audio_mixer_register_source(0, SOURCE_ID, &info);
 
   const std::vector<float> payload(64, 1.0F);
@@ -1126,7 +1126,7 @@ class TwoClockRun {
 };
 
 auto register_cpu_clocked_source(int slot) -> void {
-  const PeripheralAudioInfo info = cpu_clocked_info(1, 1, 1.0F);
+  const LinappleAudioInfo info = cpu_clocked_info(1, 1, 1.0F);
   audio_mixer_register_source(slot, SOURCE_ID, &info);
 }
 

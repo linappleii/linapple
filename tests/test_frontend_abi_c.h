@@ -21,7 +21,7 @@ typedef struct FrontendAbiTitleCapture {
 
 typedef struct FrontendAbiLogCapture {
   int call_count;
-  PeripheralLogLevel last_level;
+  int32_t last_level;
   char last_message[1024];
 } FrontendAbiLogCapture;
 
@@ -104,13 +104,13 @@ LinappleStatus frontend_abi_c_get_supported_disk_extensions(int slot,
                                                             size_t capacity,
                                                             size_t* required);
 bool frontend_abi_c_peripheral_poll_activity(int slot);
-PeripheralSinkKind frontend_abi_c_sink_slot_kind(int slot);
+int32_t frontend_abi_c_sink_slot_kind(int slot);
 bool frontend_abi_c_byte_sink_round_trip(void);
 
 LinappleStatus frontend_abi_c_time_set_source(
     const LinappleTimeSourceConfig* config);
 LinappleStatus frontend_abi_c_time_get_source(LinappleTimeSourceConfig* out);
-bool frontend_abi_c_time_get_current(HostLocalTime* out);
+bool frontend_abi_c_time_get_current(LinappleLocalTime* out);
 
 LinappleStatus frontend_abi_c_snapshot_save_mem(void* buf, size_t* size);
 LinappleStatus frontend_abi_c_snapshot_load_mem(const void* buf, size_t size);

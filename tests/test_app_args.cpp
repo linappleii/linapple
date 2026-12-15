@@ -6,6 +6,7 @@
 #include "doctest.h"
 #include "frontends/common/AppArgs.h"
 #include "frontends/common/AppConfig.h"
+#include "frontends/common/KeyboardTranslator.h"
 
 TEST_CASE("AppArgs: Basic Parsing") {
   char* argv[] = {

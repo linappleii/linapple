@@ -136,13 +136,13 @@ class ScopedMock {
 struct AnnounceRecord {
   int slot = -1;
   std::string id;
-  PeripheralAudioInfo info{};
+  LinappleAudioInfo info{};
 };
 
 std::vector<AnnounceRecord> announcements;
 
 auto record_announcement(int slot, const char* peripheral_id,
-                         const PeripheralAudioInfo* info) -> void {
+                         const LinappleAudioInfo* info) -> void {
   AnnounceRecord record;
   record.slot = slot;
   record.id = (peripheral_id != nullptr) ? peripheral_id : "";

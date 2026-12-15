@@ -17,7 +17,6 @@ enum AppIntent : uint8_t {
 
 constexpr size_t frontend_argv_extra_max = 64;
 constexpr size_t frontend_disk_drive_count = 2;
-constexpr uint16_t frontend_default_cpu_trap = 0x336D;
 
 struct AppConfig {
   AppIntent intent = INTENT_RUN;
@@ -48,7 +47,7 @@ struct AppConfig {
   std::array<char, frontend_config::path_max> hardware_info_name = {};
 
   std::array<char, frontend_config::path_max> test_cpu_file = {};
-  uint16_t test_cpu_trap = frontend_default_cpu_trap;
+  uint16_t test_cpu_trap = 0;
   std::array<char, frontend_config::path_max> debugger_script = {};
   bool disable_debugger = false;
 

@@ -15,8 +15,8 @@
 #include <utility>
 
 #include "apple2/Apple2Types.h"
-#include "core/Util_Path.h"
-#include "core/Util_Text.h"
+#include "util/Util_Path.h"
+#include "util/Util_Text.h"
 
 static auto trim(const std::string& s) -> std::string {
   auto start = s.begin();

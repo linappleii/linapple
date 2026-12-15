@@ -9,12 +9,7 @@
 #include <cstdint>
 
 #include "SdlBackend.h"
-#include "core/LinAppleCore.h"
-#include "core/VideoSurface.h"
-
-auto stretch_blt_mem_to_frame_dc() -> void {
-  linapple_video_set_frame_ready(true);
-}
+#include "util/VideoSurface.h"
 
 ScopedSurfaceLock::ScopedSurfaceLock(SDL_Surface* surface) : surface_(surface) {
   if (surface_ == nullptr) {

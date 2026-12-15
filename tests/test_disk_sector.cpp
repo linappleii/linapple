@@ -22,9 +22,9 @@
 #include "apple2/peripherals/disk/formats/DoDriver.h"
 #include "apple2/peripherals/disk/formats/IieDriver.h"
 #include "apple2/peripherals/disk/formats/PoDriver.h"
-#include "core/Util_Endian.h"
 #include "doctest.h"
 #include "test_fixtures.h"
+#include "util/Util_Endian.h"
 
 namespace {
 

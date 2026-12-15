@@ -337,7 +337,6 @@ auto handle_key_down(SDLKey key_sym, SDLMod key_mod, uint8_t scancode) -> void {
       (linapple_get_mode() == app_mode_logo) ||
       (linapple_get_mode() == app_mode_stepping)) {
 #if ENABLE_DEBUGGER
-    linapple_debug_clear_key_latch();
 #endif
     const bool extended = (key_sym >= SDLK_UP && key_sym <= SDLK_INSERT) ||
                           (key_sym == SDLK_DELETE);

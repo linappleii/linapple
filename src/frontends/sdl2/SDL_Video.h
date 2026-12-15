@@ -5,9 +5,7 @@
 
 #include <array>
 
-#include "core/VideoSurface.h"
-
-auto stretch_blt_mem_to_frame_dc() -> void;
+#include "util/VideoSurface.h"
 
 // RAII guard that manages surface locking for direct pixel access and exposes
 // a non-owning VideoSurfaceView valid for the duration of the lock's

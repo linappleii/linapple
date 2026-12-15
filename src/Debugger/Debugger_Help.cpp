@@ -16,7 +16,7 @@
 #include "Debugger_Console.h"
 #include "Debugger_Parser.h"
 #include "Debugger_Types.h"
-#include "Util_Text.h"
+#include "util/Util_Text.h"
 
 constexpr bool debug_color_console = false;
 

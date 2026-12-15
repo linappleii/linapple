@@ -8,9 +8,10 @@
 #include <cstring>
 
 #include "core/LinAppleCore.h"
-#include "core/Util_Text.h"
 #include "frontends/common/AppConfig.h"
 #include "frontends/common/FrontendConfig.h"
+#include "frontends/common/KeyboardTranslator.h"
+#include "util/Util_Text.h"
 
 namespace {
 

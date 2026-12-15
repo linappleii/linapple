@@ -9,7 +9,7 @@
 #include "Debugger_Types.h"
 #include "Util_MemoryTextFile.h"
 #include "core/LinAppleCore.h"
-#include "core/Util_Path.h"
+#include "util/Util_Path.h"
 
 // Globals
 extern bool debugger_eat_key;

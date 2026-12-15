@@ -9,8 +9,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "apple2/peripherals/Peripheral_Audio.h"
-#include "apple2/peripherals/Peripheral_Types.h"
+#include "core/LinAppleCore_Audio.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -43,11 +42,6 @@ typedef struct LinappleStringBuf {
   char* data;
   size_t capacity;
 } LinappleStringBuf;
-
-typedef enum {
-  caps_mode_host = 0,
-  caps_mode_emulated = 1,
-} CapsLockMode;
 
 typedef enum {
   linapple_key_unknown = 0,
@@ -119,7 +113,6 @@ typedef enum {
   app_mode_running,
   app_mode_debug,
   app_mode_stepping,
-  app_mode_disk_choose,
   app_mode_exit,
 } AppMode;
 
@@ -182,7 +175,15 @@ typedef enum {
   linapple_frontend_cap_audio = 0x02,
   linapple_frontend_cap_title = 0x04,
   linapple_frontend_cap_log = 0x08,
+  linapple_frontend_cap_status = 0x10,
 } LinappleFrontendCap;
+
+typedef enum {
+  linapple_status_leds = 0x01,
+  linapple_status_title = 0x02,
+  linapple_status_drives = 0x04,
+  linapple_status_debug_frame = 0x08,
+} LinappleStatusRefreshReason;
 
 /* Read-only view of a 32-bit XRGB8888 frame produced by the core. Valid only
    for the duration of the callback or until the matching release call. The
@@ -217,21 +218,18 @@ typedef struct LinappleFrontendCallbacks {
                             size_t num_samples);
   void (*on_audio_source_register)(void* ctx, int slot,
                                    const char* peripheral_id,
-                                   const PeripheralAudioInfo* info);
+                                   const LinappleAudioInfo* info);
   void (*on_audio_source_unregister)(void* ctx, int slot,
                                      const char* peripheral_id);
   void (*on_title_changed)(void* ctx, const char* title);
-  void (*on_log)(void* ctx, PeripheralLogLevel level, const char* message);
+  void (*on_log)(void* ctx, int32_t level, const char* message);
+  void (*on_status_refresh)(void* ctx, uint32_t reasons);
 } LinappleFrontendCallbacks;
 
 enum {
   emulation_speed_min = 0,
   emulation_speed_normal = 10,
   emulation_speed_max = 40,
-  draw_background = 1,
-  draw_leds = 2,
-  draw_title = 4,
-  draw_button_drives = 8,
 };
 
 #ifdef __cplusplus

@@ -3,8 +3,8 @@
 #include <array>
 #include <cstring>
 
-#include "core/Util_Text.h"
 #include "doctest.h"
+#include "util/Util_Text.h"
 
 TEST_CASE(
     "Util_Text: util_safe_strcpy copies correctly and handles boundaries") {

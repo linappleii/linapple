@@ -7,7 +7,7 @@
 #include <mutex>
 #include <utility>
 
-#include "core/Util_Endian.h"
+#include "util/Util_Endian.h"
 
 namespace {
 

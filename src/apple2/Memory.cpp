@@ -20,7 +20,7 @@
 #include "apple2/SwitchInputs.h"
 #include "apple2/Video.h"
 #include "core/Log.h"
-#include "core/Util_Endian.h"
+#include "util/Util_Endian.h"
 
 // Unavoidable hardware architectural constraints for Apple II memory management
 // unit and page table multiplexer

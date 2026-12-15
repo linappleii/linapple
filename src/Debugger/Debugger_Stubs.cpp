@@ -4,7 +4,7 @@
 
 #include "core/LinAppleCore_Debug.h"
 #include "core/LinAppleCore_Types.h"
-#include "core/VideoSurface.h"
+#include "util/VideoSurface.h"
 
 // Dummy coordinates and configurations for
 // linkers

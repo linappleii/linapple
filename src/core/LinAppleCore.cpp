@@ -20,6 +20,7 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "Debugger/Debug.h"
@@ -32,11 +33,16 @@
 #include "apple2/Video.h"
 #include "apple2/peripherals/Peripheral.h"
 #include "apple2/peripherals/Peripheral_Audio.h"
+#include "apple2/peripherals/Peripheral_Controls.h"
 #include "apple2/peripherals/Peripheral_Internal.h"
+#include "apple2/peripherals/Peripheral_Storage.h"
 #include "apple2/peripherals/Peripheral_Types.h"
 #include "apple2/peripherals/disk/DiskCommands.h"
 #include "apple2/peripherals/harddisk/HarddiskCommands.h"
+#include "apple2/peripherals/joystick/JoystickCommands.h"
 #include "apple2/peripherals/keyboard/KeyboardCommands.h"
+#include "apple2/peripherals/mouse/MouseCommands.h"
+#include "apple2/peripherals/super_serial_card/SuperSerialCommands.h"
 #include "core/Asset.h"
 #include "core/BasicLiveSync.h"
 #include "core/CoreState.h"
@@ -44,7 +50,8 @@
 #include "core/Log.h"
 #include "core/ProgramLoader.h"
 #include "core/Registry.h"
-#include "core/Util_Path.h"
+#include "util/Util_Path.h"
+#include "util/Util_Text.h"
 
 using Logger::error;
 
@@ -85,13 +92,14 @@ std::atomic<std::thread::id> video_frame_holder{};
 
 // Every struct_size a released header has produced. The descriptor is
 // append-only, so each ends where a newer one adds a member.
-constexpr std::array<size_t, 7> frontend_descriptor_sizes = {
+constexpr std::array<size_t, 8> frontend_descriptor_sizes = {
     offsetof(LinappleFrontendCallbacks, on_video_frame),
     offsetof(LinappleFrontendCallbacks, on_audio_channels),
     offsetof(LinappleFrontendCallbacks, on_audio_source_register),
     offsetof(LinappleFrontendCallbacks, on_audio_source_unregister),
     offsetof(LinappleFrontendCallbacks, on_title_changed),
     offsetof(LinappleFrontendCallbacks, on_log),
+    offsetof(LinappleFrontendCallbacks, on_status_refresh),
     sizeof(LinappleFrontendCallbacks),
 };
 
@@ -104,16 +112,18 @@ auto frontend_has(uint32_t capability) -> bool {
   return (frontend_callbacks.capabilities & capability) != 0U;
 }
 
-auto to_peripheral_log_level(LogLevel level) -> PeripheralLogLevel {
+auto to_abi_log_level(LogLevel level) -> int32_t {
   switch (level) {
     case LogLevel::error:
-      return log_error;
+      return linapple_log_error;
     case LogLevel::warning:
-      return log_warn;
+      return linapple_log_warning;
     case LogLevel::info:
-      return log_info;
+      return linapple_log_info;
+    case LogLevel::perf:
+      return linapple_log_perf;
     default:
-      return log_debug;
+      return linapple_log_debug;
   }
 }
 
@@ -123,8 +133,8 @@ auto forward_log(LogLevel level, const char* message) -> void {
   }
   const std::lock_guard<std::recursive_mutex> lock(frontend_callbacks_mutex);
   if (frontend_has(linapple_frontend_cap_log)) {
-    frontend_callbacks.on_log(frontend_callbacks.ctx,
-                              to_peripheral_log_level(level), message);
+    frontend_callbacks.on_log(frontend_callbacks.ctx, to_abi_log_level(level),
+                              message);
   }
 }
 
@@ -132,7 +142,8 @@ auto validate_frontend_callbacks(const LinappleFrontendCallbacks& callbacks)
     -> LinappleStatus {
   constexpr uint32_t known_caps =
       linapple_frontend_cap_video | linapple_frontend_cap_audio |
-      linapple_frontend_cap_title | linapple_frontend_cap_log;
+      linapple_frontend_cap_title | linapple_frontend_cap_log |
+      linapple_frontend_cap_status;
   if ((callbacks.capabilities & ~known_caps) != 0U) {
     return linapple_err_invalid_argument;
   }
@@ -160,6 +171,11 @@ auto validate_frontend_callbacks(const LinappleFrontendCallbacks& callbacks)
   const bool has_log =
       (callbacks.capabilities & linapple_frontend_cap_log) != 0U;
   if (has_log != (callbacks.on_log != nullptr)) {
+    return linapple_err_invalid_argument;
+  }
+  const bool has_status =
+      (callbacks.capabilities & linapple_frontend_cap_status) != 0U;
+  if (has_status != (callbacks.on_status_refresh != nullptr)) {
     return linapple_err_invalid_argument;
   }
   return linapple_ok;
@@ -350,13 +366,27 @@ auto frontend_forward_audio_channels(const char* peripheral_id, int slot,
 auto frontend_forward_audio_source_register(int slot, const char* peripheral_id,
                                             const PeripheralAudioInfo* info)
     -> void {
-  if (!frontend_listens(linapple_frontend_cap_audio)) {
+  if (info == nullptr || !frontend_listens(linapple_frontend_cap_audio)) {
     return;
+  }
+  LinappleAudioInfo abi_info{};
+  abi_info.time_base = info->time_base;
+  abi_info.cycle_divisor = info->cycle_divisor;
+  abi_info.sample_rate = info->sample_rate;
+  abi_info.num_channels =
+      std::min<uint32_t>(info->num_channels, linapple_audio_max_channels);
+  abi_info.peak_magnitude = info->peak_magnitude;
+  for (uint32_t i = 0; i < abi_info.num_channels; ++i) {
+    util_safe_strcpy(abi_info.channels[i].name, info->channels[i].name,
+                     sizeof(abi_info.channels[i].name));
+    abi_info.channels[i].default_pan_left = info->channels[i].default_pan_left;
+    abi_info.channels[i].default_pan_right =
+        info->channels[i].default_pan_right;
   }
   const std::lock_guard<std::recursive_mutex> lock(frontend_callbacks_mutex);
   if (frontend_has(linapple_frontend_cap_audio)) {
     frontend_callbacks.on_audio_source_register(frontend_callbacks.ctx, slot,
-                                                peripheral_id, info);
+                                                peripheral_id, &abi_info);
   }
 }
 
@@ -466,6 +496,9 @@ auto linapple_reset_soft() -> void {
 auto linapple_cpu_test(const char* test_file, uint16_t trap_addr) -> void {
   if (test_file == nullptr) {
     return;
+  }
+  if (trap_addr == 0) {
+    trap_addr = TRAP_NMOS_DEFAULT;
   }
   if (linapple_init() != 0) {
     error("Failed to initialize core for CPU test\n");
@@ -810,7 +843,14 @@ auto linapple_set_disk_turbo(bool enabled) -> bool {
 
 auto linapple_is_full_speed() -> bool { return full_speed; }
 
-auto linapple_get_app_title() -> const char* { return app_title; }
+auto linapple_get_app_title(LinappleStringBuf out, size_t* out_required)
+    -> LinappleStatus {
+  core::BoundedOutBuf out_buf{};
+  if (!core::BoundedOutBuf::from_c(out, &out_buf)) {
+    return linapple_err_invalid_argument;
+  }
+  return out_buf.write(app_title != nullptr ? app_title : "", out_required);
+}
 
 auto linapple_get_clock_hz() -> double { return current_clk_6502; }
 
@@ -832,7 +872,6 @@ auto linapple_set_mode(int32_t mode) -> LinappleStatus {
     case app_mode_logo:
     case app_mode_paused:
     case app_mode_running:
-    case app_mode_disk_choose:
     case app_mode_exit:
       system_state.mode = static_cast<AppMode>(mode);
       return linapple_ok;
@@ -1026,9 +1065,10 @@ auto linapple_video_get_show_leds() -> bool { return show_leds; }
 
 auto linapple_video_set_show_leds(bool enabled) -> void { show_leds = enabled; }
 
-auto linapple_video_redraw() -> void { video_redraw_screen(); }
-
-auto linapple_video_realize_palette() -> void { video_realize_palette(); }
+auto linapple_video_redraw() -> void {
+  video_realize_palette();
+  video_redraw_screen();
+}
 
 auto linapple_video_display_logo() -> void { video_display_logo(); }
 
@@ -1197,8 +1237,6 @@ auto linapple_debug_send_key(int key) -> void {
   debugger_process_key(key);
 }
 
-auto linapple_debug_clear_key_latch() -> void { debugger_eat_key = false; }
-
 auto linapple_debug_mouse_click(int32_t x, int32_t y) -> void {
   if (!linapple_debug_is_available()) {
     return;
@@ -1317,7 +1355,9 @@ auto linapple_config_enum_section(const char* section,
   if (it == data.end()) {
     return linapple_err_not_found;
   }
-  for (const auto& entry : it->second) {
+  const std::vector<std::pair<std::string, std::string>> snapshot(
+      it->second.begin(), it->second.end());
+  for (const auto& entry : snapshot) {
     cb(ctx, entry.first.c_str(), entry.second.c_str());
   }
   return linapple_ok;
@@ -1475,7 +1515,380 @@ auto linapple_set_shift_key_mod(bool jumper_in) -> void {
   switch_inputs_set_shift_key_mod(jumper_in);
 }
 
+auto linapple_mouse_find_slot() -> int {
+  for (int slot = 1; slot < num_slots; ++slot) {
+    uint8_t active = 0;
+    size_t size = sizeof(active);
+    if (peripheral_query_by_id(slot, "linapple.mouse", mouse_query_is_active,
+                               &active, &size) == peripheral_ok) {
+      return slot;
+    }
+  }
+  return 0;
+}
+
+auto linapple_mouse_set_button(int slot, uint8_t button, bool down)
+    -> LinappleStatus {
+  if (slot < 1 || slot >= num_slots) {
+    return linapple_err_invalid_argument;
+  }
+  const MouseButtonPayload payload{
+      button, static_cast<uint8_t>(down ? 1 : 0), {0, 0}};
+  return peripheral_command_by_id(slot, "linapple.mouse", mouse_cmd_set_button,
+                                  &payload, sizeof(payload)) == peripheral_ok
+             ? linapple_ok
+             : linapple_err_not_found;
+}
+
+auto linapple_mouse_move(int slot, int32_t dx, int32_t dy) -> LinappleStatus {
+  if (slot < 1 || slot >= num_slots) {
+    return linapple_err_invalid_argument;
+  }
+  const MouseMovePayload payload{dx, dy};
+  return peripheral_command_by_id(slot, "linapple.mouse", mouse_cmd_move,
+                                  &payload, sizeof(payload)) == peripheral_ok
+             ? linapple_ok
+             : linapple_err_not_found;
+}
+
+auto linapple_mouse_get_position(int slot, LinappleMousePosition* out)
+    -> LinappleStatus {
+  if (slot < 1 || slot >= num_slots || out == nullptr) {
+    return linapple_err_invalid_argument;
+  }
+  MousePositionReport card{};
+  size_t size = sizeof(card);
+  if (peripheral_query_by_id(slot, "linapple.mouse", mouse_query_position,
+                             &card, &size) != peripheral_ok) {
+    return linapple_err_not_found;
+  }
+  out->x = card.x;
+  out->y = card.y;
+  out->min_x = card.min_x;
+  out->max_x = card.max_x;
+  out->min_y = card.min_y;
+  out->max_y = card.max_y;
+  out->tracking = card.tracking;
+  out->reserved[0] = 0;
+  out->reserved[1] = 0;
+  out->reserved[2] = 0;
+  return linapple_ok;
+}
+
+auto linapple_joystick_set_axis(uint8_t joy_num, uint8_t axis, uint8_t position)
+    -> LinappleStatus {
+  if (joy_num > 1 || axis > 1) {
+    return linapple_err_invalid_argument;
+  }
+  const JoystickAxisPayload payload{joy_num, axis, position, 0};
+  return peripheral_command(0, JOYSTICK_CMD_SET_AXIS, &payload,
+                            sizeof(payload)) == peripheral_ok
+             ? linapple_ok
+             : linapple_err_not_found;
+}
+
+auto linapple_serial_set_switches(int slot, uint8_t sw1, uint8_t sw2)
+    -> LinappleStatus {
+  if (slot < 1 || slot >= num_slots) {
+    return linapple_err_invalid_argument;
+  }
+  const SuperSerialSwitches switches{sw1, sw2};
+  if (peripheral_command_by_id(slot, "linapple.ssc",
+                               SUPER_SERIAL_CMD_SET_SWITCHES, &switches,
+                               sizeof(switches)) != peripheral_ok) {
+    return linapple_err_not_found;
+  }
+  peripheral_manager_think(0);
+  return linapple_ok;
+}
+
+namespace {
+
+auto copy_fits_abi(char* dest, size_t dest_size, const char* src) -> bool {
+  if (src == nullptr || std::strlen(src) >= dest_size) {
+    return false;
+  }
+  util_safe_strcpy(dest, src, dest_size);
+  return true;
+}
+
+auto run_storage_cmd_abi(int slot, const char* peripheral_id, uint32_t cmd_id,
+                         const void* data, size_t size) -> int32_t {
+  int32_t result = 0;
+  if (peripheral_command_sync(slot, peripheral_id, cmd_id, data, size,
+                              &result) != linapple_ok) {
+    return linapple_storage_err_invalid_argument;
+  }
+  if (result < storage_err_none || result > storage_err_unsupported) {
+    return linapple_storage_err_unsupported;
+  }
+  return result;
+}
+
+}  // namespace
+
+auto linapple_storage_get_info(int slot, const char* peripheral_id,
+                               LinappleStorageInfo* out) -> LinappleStatus {
+  if (slot < 0 || slot >= num_slots || peripheral_id == nullptr ||
+      out == nullptr) {
+    return linapple_err_invalid_argument;
+  }
+  PeripheralStorageInfo info{};
+  size_t info_size = sizeof(info);
+  if (peripheral_query_by_id(slot, peripheral_id, PERIPHERAL_QUERY_STORAGE_INFO,
+                             &info, &info_size) != peripheral_ok ||
+      info_size != sizeof(info) ||
+      info.abi_version != peripheral_storage_abi_version) {
+    return linapple_err_not_found;
+  }
+  std::memset(out, 0, sizeof(*out));
+  out->unit_count = info.unit_count;
+  out->capabilities = info.capabilities;
+  util_safe_strcpy(out->controller_label, info.controller_label,
+                   sizeof(out->controller_label));
+  util_safe_strcpy(out->supported_extensions, info.supported_extensions,
+                   sizeof(out->supported_extensions));
+  return linapple_ok;
+}
+
+auto linapple_storage_query_unit(int slot, const char* peripheral_id,
+                                 uint8_t unit, LinappleStorageUnitStatus* out)
+    -> LinappleStatus {
+  if (slot < 0 || slot >= num_slots || peripheral_id == nullptr ||
+      out == nullptr) {
+    return linapple_err_invalid_argument;
+  }
+  peripheral_manager_think(0);
+  PeripheralStorageUnitStatus raw{};
+  raw.unit_index = unit;
+  size_t raw_size = sizeof(raw);
+  if (peripheral_query_by_id(slot, peripheral_id, PERIPHERAL_QUERY_STORAGE_UNIT,
+                             &raw, &raw_size) != peripheral_ok ||
+      raw_size != sizeof(raw)) {
+    return linapple_err_not_found;
+  }
+  std::memset(out, 0, sizeof(*out));
+  out->unit_index = raw.unit_index;
+  out->activity_seq = raw.activity_seq;
+  out->last_error = raw.last_error;
+  out->loaded = raw.loaded;
+  out->write_protected = raw.write_protected;
+  out->activity = raw.activity;
+  util_safe_strcpy(out->unit_label, raw.unit_label, sizeof(out->unit_label));
+  util_safe_strcpy(out->display_name, raw.display_name,
+                   sizeof(out->display_name));
+  util_safe_strcpy(out->full_path, raw.full_path, sizeof(out->full_path));
+  return linapple_ok;
+}
+
+auto linapple_storage_mount(int slot, const char* peripheral_id, uint8_t unit,
+                            const char* path, bool write_protected) -> int32_t {
+  PeripheralStorageMountCmd cmd{};
+  if (!copy_fits_abi(cmd.path, sizeof(cmd.path), path)) {
+    return linapple_storage_err_invalid_argument;
+  }
+  cmd.unit = unit;
+  cmd.write_protected = write_protected ? 1 : 0;
+  return run_storage_cmd_abi(slot, peripheral_id, PERIPHERAL_CMD_STORAGE_MOUNT,
+                             &cmd, sizeof(cmd));
+}
+
+auto linapple_storage_eject(int slot, const char* peripheral_id, uint8_t unit)
+    -> int32_t {
+  PeripheralStorageEjectCmd cmd{};
+  cmd.unit = unit;
+  return run_storage_cmd_abi(slot, peripheral_id, PERIPHERAL_CMD_STORAGE_EJECT,
+                             &cmd, sizeof(cmd));
+}
+
+auto linapple_storage_set_protect(int slot, const char* peripheral_id,
+                                  uint8_t unit, bool write_protected)
+    -> int32_t {
+  PeripheralStorageProtectCmd cmd{};
+  cmd.unit = unit;
+  cmd.write_protected = write_protected ? 1 : 0;
+  return run_storage_cmd_abi(slot, peripheral_id,
+                             PERIPHERAL_CMD_STORAGE_SET_PROTECT, &cmd,
+                             sizeof(cmd));
+}
+
+auto linapple_storage_swap_units(int slot, const char* peripheral_id,
+                                 uint8_t unit_a, uint8_t unit_b) -> int32_t {
+  PeripheralStorageSwapCmd cmd{};
+  cmd.unit_a = unit_a;
+  cmd.unit_b = unit_b;
+  return run_storage_cmd_abi(slot, peripheral_id,
+                             PERIPHERAL_CMD_STORAGE_SWAP_UNITS, &cmd,
+                             sizeof(cmd));
+}
+
+auto linapple_storage_create_image(int slot, const char* peripheral_id,
+                                   const char* format_name, const char* path)
+    -> int32_t {
+  PeripheralStorageCreateCmd cmd{};
+  if (!copy_fits_abi(cmd.format_name, sizeof(cmd.format_name), format_name) ||
+      !copy_fits_abi(cmd.path, sizeof(cmd.path), path)) {
+    return linapple_storage_err_invalid_argument;
+  }
+  return run_storage_cmd_abi(slot, peripheral_id,
+                             PERIPHERAL_CMD_STORAGE_CREATE_IMAGE, &cmd,
+                             sizeof(cmd));
+}
+
+auto linapple_storage_format_count(int slot, const char* peripheral_id,
+                                   uint32_t* out_count) -> LinappleStatus {
+  if (slot < 0 || slot >= num_slots || peripheral_id == nullptr ||
+      out_count == nullptr) {
+    return linapple_err_invalid_argument;
+  }
+  uint32_t count = 0;
+  size_t sz = sizeof(count);
+  if (peripheral_query_by_id(slot, peripheral_id,
+                             PERIPHERAL_QUERY_STORAGE_FORMAT_COUNT, &count,
+                             &sz) != peripheral_ok ||
+      sz != sizeof(count)) {
+    return linapple_err_not_found;
+  }
+  *out_count = count;
+  return linapple_ok;
+}
+
+auto linapple_storage_get_format(int slot, const char* peripheral_id,
+                                 uint32_t index, LinappleStorageFormatInfo* out)
+    -> LinappleStatus {
+  if (slot < 0 || slot >= num_slots || peripheral_id == nullptr ||
+      out == nullptr) {
+    return linapple_err_invalid_argument;
+  }
+  PeripheralStorageFormatInfo raw{};
+  raw.index = index;
+  size_t sz = sizeof(raw);
+  if (peripheral_query_by_id(slot, peripheral_id,
+                             PERIPHERAL_QUERY_STORAGE_FORMAT_INFO, &raw,
+                             &sz) != peripheral_ok ||
+      sz != sizeof(raw)) {
+    return linapple_err_not_found;
+  }
+  std::memset(out, 0, sizeof(*out));
+  out->index = raw.index;
+  out->capabilities = raw.capabilities;
+  util_safe_strcpy(out->name, raw.name, sizeof(out->name));
+  return linapple_ok;
+}
+
+auto linapple_storage_error_message(int32_t err) -> const char* {
+  return storage_error_message(err);
+}
+
+auto linapple_controls_count(int slot, const char* peripheral_id,
+                             uint32_t* out_count) -> LinappleStatus {
+  if (slot < 0 || slot >= num_slots || peripheral_id == nullptr ||
+      out_count == nullptr) {
+    return linapple_err_invalid_argument;
+  }
+  uint32_t count = 0;
+  size_t sz = sizeof(count);
+  if (peripheral_query_by_id(slot, peripheral_id,
+                             PERIPHERAL_QUERY_CONTROLS_COUNT, &count,
+                             &sz) != peripheral_ok ||
+      sz != sizeof(count)) {
+    return linapple_err_not_found;
+  }
+  *out_count = count;
+  return linapple_ok;
+}
+
+auto linapple_controls_get_info(int slot, const char* peripheral_id,
+                                uint32_t index, LinappleControlInfo* out)
+    -> LinappleStatus {
+  if (slot < 0 || slot >= num_slots || peripheral_id == nullptr ||
+      out == nullptr) {
+    return linapple_err_invalid_argument;
+  }
+  PeripheralControlInfo raw{};
+  raw.index = index;
+  size_t sz = sizeof(raw);
+  if (peripheral_query_by_id(slot, peripheral_id, PERIPHERAL_QUERY_CONTROL_INFO,
+                             &raw, &sz) != peripheral_ok ||
+      sz != sizeof(raw) || raw.abi_version != peripheral_controls_abi_version) {
+    return linapple_err_not_found;
+  }
+  std::memset(out, 0, sizeof(*out));
+  out->index = raw.index;
+  out->type = raw.type;
+  out->flags = raw.flags;
+  out->int_min = raw.int_min;
+  out->int_max = raw.int_max;
+  out->int_default = raw.int_default;
+  out->choice_count =
+      std::min<uint32_t>(raw.choice_count, linapple_control_max_choices);
+  util_safe_strcpy(out->key, raw.key, sizeof(out->key));
+  util_safe_strcpy(out->label, raw.label, sizeof(out->label));
+  util_safe_strcpy(out->description, raw.description, sizeof(out->description));
+  for (uint32_t i = 0; i < out->choice_count; ++i) {
+    util_safe_strcpy(out->choices[i], raw.choices[i], sizeof(out->choices[i]));
+  }
+  return linapple_ok;
+}
+
+auto linapple_controls_get_value(int slot, const char* peripheral_id,
+                                 uint32_t index, LinappleControlValue* out)
+    -> LinappleStatus {
+  if (slot < 0 || slot >= num_slots || peripheral_id == nullptr ||
+      out == nullptr) {
+    return linapple_err_invalid_argument;
+  }
+  PeripheralControlValue raw{};
+  raw.index = index;
+  size_t sz = sizeof(raw);
+  if (peripheral_query_by_id(slot, peripheral_id,
+                             PERIPHERAL_QUERY_CONTROL_VALUE, &raw,
+                             &sz) != peripheral_ok ||
+      sz != sizeof(raw)) {
+    return linapple_err_not_found;
+  }
+  std::memset(out, 0, sizeof(*out));
+  out->index = raw.index;
+  out->type = raw.type;
+  out->int_value = raw.int_value;
+  util_safe_strcpy(out->text_value, raw.text_value, sizeof(out->text_value));
+  return linapple_ok;
+}
+
+auto linapple_controls_set(int slot, const char* peripheral_id, const char* key,
+                           uint32_t type, int32_t int_value,
+                           const char* text_value) -> int32_t {
+  PeripheralControlSetCmd cmd{};
+  const char* safe_text = (text_value != nullptr) ? text_value : "";
+  if (key == nullptr || !copy_fits_abi(cmd.key, sizeof(cmd.key), key) ||
+      !copy_fits_abi(cmd.text_value, sizeof(cmd.text_value), safe_text)) {
+    return linapple_controls_err_invalid_argument;
+  }
+  cmd.type = type;
+  cmd.int_value = int_value;
+  int32_t result = 0;
+  if (peripheral_command_sync(slot, peripheral_id, PERIPHERAL_CMD_CONTROL_SET,
+                              &cmd, sizeof(cmd), &result) != linapple_ok) {
+    return linapple_controls_err_invalid_argument;
+  }
+  if (result < controls_err_none || result > controls_err_invalid_argument) {
+    return linapple_controls_err_unknown_key;
+  }
+  return result;
+}
+
+auto linapple_controls_error_message(int32_t err) -> const char* {
+  return controls_error_message(err);
+}
+
 // GUI frontends override these with strong definitions; the shared core and
 // the frontends without a status area or debugger window link these.
-[[gnu::weak]] auto frame_refresh_status(int /*drawflags*/) -> void {}
-[[gnu::weak]] auto stretch_blt_mem_to_frame_dc() -> void {}
+auto core_notify_status_refresh(uint32_t reasons) -> void {
+  if (reasons == 0U || !frontend_listens(linapple_frontend_cap_status)) {
+    return;
+  }
+  const std::lock_guard<std::recursive_mutex> lock(frontend_callbacks_mutex);
+  if (frontend_has(linapple_frontend_cap_status)) {
+    frontend_callbacks.on_status_refresh(frontend_callbacks.ctx, reasons);
+  }
+}

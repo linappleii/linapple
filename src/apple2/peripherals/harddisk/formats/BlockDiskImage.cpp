@@ -17,8 +17,8 @@
 #include "apple2/peripherals/harddisk/HarddiskError.h"
 #include "apple2/peripherals/harddisk/HarddiskFormatDriver.h"
 #include "apple2/peripherals/harddisk/HarddiskLoader.h"
-#include "core/Util_Endian.h"
-#include "core/Util_Path.h"
+#include "util/Util_Endian.h"
+#include "util/Util_Path.h"
 
 namespace {
 

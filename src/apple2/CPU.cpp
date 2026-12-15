@@ -10,8 +10,7 @@
 #include "apple2/Apple2Types.h"
 #include "apple2/Memory.h"
 #include "apple2/SnapshotTypes.h"
-#include "apple2/peripherals/Peripheral_Types.h"
-#include "core/Util_Endian.h"
+#include "util/Util_Endian.h"
 
 // Unavoidable hardware architectural constraints for low-level 6502 CPU core
 

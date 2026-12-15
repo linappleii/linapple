@@ -103,13 +103,22 @@ class ScopedLocalTimeProvider {
   auto calls() const -> unsigned { return calls_; }
 
  private:
-  static auto answer(void* ctx, HostLocalTime* out) -> bool {
+  static auto answer(void* ctx, LinappleLocalTime* out) -> bool {
     auto* self = static_cast<ScopedLocalTimeProvider*>(ctx);
     if (self == nullptr || out == nullptr) {
       return false;
     }
     ++self->calls_;
-    *out = self->frozen_;
+    out->unix_seconds = self->frozen_.unix_seconds;
+    out->utc_offset_seconds = self->frozen_.utc_offset_seconds;
+    out->year = self->frozen_.year;
+    out->month = self->frozen_.month;
+    out->day_of_month = self->frozen_.day_of_month;
+    out->weekday = self->frozen_.weekday;
+    out->hour = self->frozen_.hour;
+    out->minute = self->frozen_.minute;
+    out->second = self->frozen_.second;
+    out->reserved = self->frozen_.reserved;
     return true;
   }
 
@@ -182,11 +191,11 @@ class ScopedByteSink {
     return static_cast<ScopedByteSink*>(ctx);
   }
 
-  static auto open(void* ctx, int slot, PeripheralSinkKind kind) -> void {
+  static auto open(void* ctx, int slot, int32_t kind) -> void {
     (void)slot;
     if (self(ctx) != nullptr) {
       ++self(ctx)->opens_;
-      self(ctx)->last_kind_ = kind;
+      self(ctx)->last_kind_ = static_cast<PeripheralSinkKind>(kind);
     }
   }
 
@@ -238,13 +247,19 @@ class ScopedByteSink {
     return true;
   }
 
-  static auto set_line(void* ctx, int slot, const PeripheralSerialLine* line)
+  static auto set_line(void* ctx, int slot, const LinappleSerialLine* line)
       -> void {
     (void)slot;
     if (self(ctx) == nullptr || line == nullptr) {
       return;
     }
-    self(ctx)->last_line_ = *line;
+    self(ctx)->last_line_.baud = line->baud;
+    self(ctx)->last_line_.data_bits = line->data_bits;
+    self(ctx)->last_line_.parity = line->parity;
+    self(ctx)->last_line_.stop_half_bits = line->stop_half_bits;
+    self(ctx)->last_line_.dtr = line->dtr;
+    self(ctx)->last_line_.rts = line->rts;
+    self(ctx)->last_line_.brk = line->brk;
     ++self(ctx)->line_sets_;
   }
 
@@ -286,7 +301,7 @@ struct AudioCallbacks {
                    const float* const* channels, size_t num_channels,
                    size_t num_samples);
   void (*source_register)(int slot, const char* peripheral_id,
-                          const PeripheralAudioInfo* info);
+                          const LinappleAudioInfo* info);
   void (*source_unregister)(int slot);
 };
 
@@ -306,7 +321,7 @@ inline auto register_audio_callbacks(AudioCallbacks* callbacks) -> void {
       }
     }
     static auto source_register(void* ctx, int slot, const char* peripheral_id,
-                                const PeripheralAudioInfo* info) -> void {
+                                const LinappleAudioInfo* info) -> void {
       const auto* self = static_cast<const AudioCallbacks*>(ctx);
       if (self->source_register != nullptr) {
         self->source_register(slot, peripheral_id, info);

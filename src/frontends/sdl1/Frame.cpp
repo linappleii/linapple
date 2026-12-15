@@ -20,30 +20,27 @@
 #include <cstring>
 #include <string>
 
-#include "apple2/peripherals/Peripheral_Types.h"
-#include "apple2/peripherals/disk/DiskCommands.h"
-#include "apple2/peripherals/disk/DiskError.h"
-#include "apple2/peripherals/harddisk/HarddiskCommands.h"
 #include "core/LinAppleCore.h"
-#include "frontends/common/FrontendConfig.h"
-#include "core/VideoStretch.h"
-#include "core/VideoSurface.h"
 #include "frontends/common/AppController.h"
 #include "frontends/common/AudioMixer.h"
 #include "frontends/common/ChangedRows.h"
 #include "frontends/common/Frontend.h"
+#include "frontends/common/FrontendConfig.h"
 #include "frontends/common/FrontendState.h"
 #include "frontends/common/HarddiskFrontend.h"
 #include "frontends/common/HelpText.h"
 #include "frontends/common/MouseFrontend.h"
 #include "frontends/common/SaveStateManager.h"
 #include "frontends/common/ScopedVideoFrame.h"
+#include "frontends/common/StorageFrontend.h"
 #include "frontends/common/sdl/DiskUI.h"
 #include "frontends/common/sdl/MouseInput.h"
 #include "frontends/sdl1/DiskChoose.h"
 #include "frontends/sdl1/SDL_Asset.h"
 #include "frontends/sdl1/SDL_Video.h"
 #include "frontends/sdl1/SdlPtr.h"
+#include "util/VideoStretch.h"
+#include "util/VideoSurface.h"
 
 SDL_Surface* screen = nullptr;
 SdlSurfacePtr texture;
@@ -64,9 +61,9 @@ ChangedRows frame_rows;
 bool screen_holds_frame = false;
 
 static bool app_active = false;
-static DiskStatus last_disk_status{};
-static int drive0_last_reported_error = disk_err_none;
-static int drive1_last_reported_error = disk_err_none;
+static std::array<LinappleStorageUnitStatus, 2> last_disk_units{};
+static int drive0_last_reported_error = linapple_storage_err_none;
+static int drive1_last_reported_error = linapple_storage_err_none;
 static bool is_fullscreen = false;
 static uint32_t windowed_width = 0;
 static uint32_t windowed_height = 0;
@@ -134,10 +131,9 @@ auto handle_btn_drive(int drive_idx, int mod) -> void {
       harddisk_frontend_eject(drive_idx);
     } else {
       printf("Disk Eject Drive #%d\n", drive_idx + 1);
-      DiskEjectCmd ecmd{};
-      ecmd.drive = static_cast<uint8_t>(drive_idx);
-      if (linapple_peripheral_command(disk_default_slot, disk_cmd_eject, &ecmd,
-                             sizeof(ecmd)) == peripheral_ok) {
+      if (storage_frontend_eject(
+              storage_frontend_disk_slot(), storage_disk_ii_id,
+              static_cast<uint8_t>(drive_idx)) == linapple_storage_err_none) {
         app_controller_save_disk_config(drive_idx);
       }
     }
@@ -273,8 +269,6 @@ auto set_video_mode_with_fallback(int width, int height, Uint32 flags)
 }  // namespace
 
 auto draw_apple_content() -> void {
-  linapple_video_realize_palette();
-
   draw_status_area(draw_background | draw_leds);
 
   if (linapple_get_mode() == app_mode_logo) {
@@ -383,48 +377,32 @@ auto draw_status_area(int drawflags) -> void {
 
   if ((drawflags & draw_leds) != 0) {
     constexpr int led_char_base = 1;
-    int drive1_status = disk_status_off;
-    int drive2_status = disk_status_off;
-    int hdd_status = disk_status_off;
-
-    if (last_disk_status.drive0_spinning != 0) {
-      drive1_status = (last_disk_status.drive0_writing != 0)
-                          ? disk_status_write
-                          : disk_status_read;
-    } else if (last_disk_status.drive0_loaded != 0 &&
-               last_disk_status.drive0_write_protected != 0) {
-      drive1_status = disk_status_prot;
-    }
-
-    if (last_disk_status.drive1_spinning != 0) {
-      drive2_status = (last_disk_status.drive1_writing != 0)
-                          ? disk_status_write
-                          : disk_status_read;
-    } else if (last_disk_status.drive1_loaded != 0 &&
-               last_disk_status.drive1_write_protected != 0) {
-      drive2_status = disk_status_prot;
-    }
+    const int drive1_status = storage_frontend_led_code(last_disk_units.at(0));
+    const int drive2_status = storage_frontend_led_code(last_disk_units.at(1));
+    int hdd_status = 0;
 
     const int hd_slot = harddisk_frontend_slot();
-    HarddiskStatus hstatus{};
-    size_t hsize = sizeof(hstatus);
+    LinappleStorageUnitStatus h0{};
+    LinappleStorageUnitStatus h1{};
     if (hd_slot != harddisk_frontend_no_card &&
-        linapple_peripheral_query(hd_slot, harddisk_query_status, &hstatus, &hsize) ==
-            peripheral_ok) {
-      // The card reports a transfer still in flight; the manager remembers
-      // one that began and ended inside the frame.
+        storage_frontend_query_unit(hd_slot, storage_harddisk_id, 0, &h0) &&
+        storage_frontend_query_unit(hd_slot, storage_harddisk_id, 1, &h1)) {
       const bool seen =
           harddisk_activity_seen || linapple_peripheral_poll_activity(hd_slot);
       harddisk_activity_seen = false;
-      if (seen || hstatus.activity_status != harddisk_status_off) {
-        hdd_status = (hstatus.activity_status == harddisk_status_write)
-                         ? harddisk_status_write
-                         : harddisk_status_read;
-      } else if ((hstatus.drive0_loaded != 0 &&
-                  hstatus.drive0_write_protected != 0) ||
-                 (hstatus.drive1_loaded != 0 &&
-                  hstatus.drive1_write_protected != 0)) {
-        hdd_status = harddisk_status_prot;
+      const uint8_t act =
+          (h0.activity == linapple_storage_activity_write ||
+           h1.activity == linapple_storage_activity_write)
+              ? static_cast<uint8_t>(linapple_storage_activity_write)
+          : (h0.activity == linapple_storage_activity_read ||
+             h1.activity == linapple_storage_activity_read)
+              ? static_cast<uint8_t>(linapple_storage_activity_read)
+              : static_cast<uint8_t>(linapple_storage_activity_idle);
+      if (seen || act != linapple_storage_activity_idle) {
+        hdd_status = (act == linapple_storage_activity_write) ? 2 : 1;
+      } else if ((h0.loaded != 0 && h0.write_protected != 0) ||
+                 (h1.loaded != 0 && h1.write_protected != 0)) {
+        hdd_status = 4;
       }
     }
 
@@ -467,8 +445,7 @@ auto frame_poll_activity() -> void {
   }
   constexpr int led_char_base = 1;
   const char lamp = last_leds.at(2);
-  const bool lit = lamp == led_char_base + harddisk_status_read ||
-                   lamp == led_char_base + harddisk_status_write;
+  const bool lit = lamp == led_char_base + 1 || lamp == led_char_base + 2;
   if (lit && linapple_video_get_status_cycle() == 0) {
     frame_refresh_status(draw_leds);
   }
@@ -734,8 +711,9 @@ auto handle_btn_help() -> void {
 }
 
 auto handle_btn_drive_swap() -> void {
-  if (linapple_peripheral_command(disk_default_slot, disk_cmd_swap_drives, nullptr, 0) ==
-      peripheral_ok) {
+  if (storage_frontend_swap_units(storage_frontend_disk_slot(),
+                                  storage_disk_ii_id, 0,
+                                  1) == linapple_storage_err_none) {
     app_controller_save_disk_config(0);
     app_controller_save_disk_config(1);
   }
@@ -933,7 +911,8 @@ auto frame_create_window() -> int {
     return 1;
   }
 
-  SDL_WM_SetCaption(linapple_get_app_title(), linapple_get_app_title());
+  const std::string base_title = frontend_get_app_title();
+  SDL_WM_SetCaption(base_title.c_str(), base_title.c_str());
   set_icon();
 
   window_resized = (frontend_state.screen_width != linapple_video_width) ||
@@ -967,8 +946,8 @@ namespace {
 
 auto report_disk_error(const char* title, int current_error,
                        int& last_reported_error) -> void {
-  if (current_error == disk_err_none) {
-    last_reported_error = disk_err_none;
+  if (current_error == linapple_storage_err_none) {
+    last_reported_error = linapple_storage_err_none;
     return;
   }
   if (current_error == last_reported_error) {
@@ -980,27 +959,29 @@ auto report_disk_error(const char* title, int current_error,
 }
 
 auto refresh_disk_status() -> void {
-  size_t size = sizeof(last_disk_status);
-  if (linapple_peripheral_query(disk_default_slot, disk_query_status,
-                       &last_disk_status, &size) != peripheral_ok) {
+  const int disk_slot = storage_frontend_disk_slot();
+  if (!storage_frontend_query_unit(disk_slot, storage_disk_ii_id, 0,
+                                   &last_disk_units.at(0)) ||
+      !storage_frontend_query_unit(disk_slot, storage_disk_ii_id, 1,
+                                   &last_disk_units.at(1))) {
     return;
   }
 
-  report_disk_error("Disk 1 error", last_disk_status.drive0_last_error,
+  report_disk_error("Disk 1 error", last_disk_units.at(0).last_error,
                     drive0_last_reported_error);
-  report_disk_error("Disk 2 error", last_disk_status.drive1_last_error,
+  report_disk_error("Disk 2 error", last_disk_units.at(1).last_error,
                     drive1_last_reported_error);
 
   std::array<char, 512> title_buf{};
-  if (last_disk_status.drive0_loaded != 0) {
+  const std::string base_title = frontend_get_app_title();
+  if (last_disk_units.at(0).loaded != 0) {
     std::array<char, disk_ui_display_name_max + 1> display_name{};
-    disk_ui_format_display_name(last_disk_status.drive0_name,
+    disk_ui_format_display_name(last_disk_units.at(0).display_name,
                                 display_name.data(), display_name.size());
     std::snprintf(title_buf.data(), title_buf.size(), "%s - %s",
-                  linapple_get_app_title(), display_name.data());
+                  base_title.c_str(), display_name.data());
   } else {
-    std::snprintf(title_buf.data(), title_buf.size(), "%s",
-                  linapple_get_app_title());
+    std::snprintf(title_buf.data(), title_buf.size(), "%s", base_title.c_str());
   }
   linapple_update_title(title_buf.data());
 }

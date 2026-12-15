@@ -10,9 +10,9 @@
 #include "apple2/Apple2Types.h"
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include "core/Registry.h"
-#include "core/Util_Text.h"
 #include "doctest.h"
 #include "frontends/common/AppConfig.h"
+#include "util/Util_Text.h"
 
 TEST_CASE("AppConfig: Initialization") {
   AppConfig config = {};

@@ -7,8 +7,8 @@
 #include <cstdio>
 #include <string>
 
-#include "core/Util_Path.h"
 #include "frontends/sdl1/SdlPtr.h"
+#include "util/Util_Path.h"
 
 auto sdl_asset_load_bmp(const char* filename) -> SdlSurfacePtr {
   if (filename == nullptr) {

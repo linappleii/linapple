@@ -14,9 +14,9 @@
 #include "apple2/peripherals/disk/DiskFormatDriver.h"
 #include "apple2/peripherals/disk/DiskLoader.h"
 #include "core/LinAppleCore.h"
-#include "core/Util_Text.h"
 #include "doctest.h"
 #include "test_fixtures.h"
+#include "util/Util_Text.h"
 
 namespace {
 // Declared rather than inherited: with no configuration the slot fallbacks in

@@ -16,14 +16,13 @@
 #include <string>
 #include <vector>
 
-#include "apple2/peripherals/Peripheral_Types.h"
-#include "apple2/peripherals/disk/DiskCommands.h"
 #include "core/LinAppleCore.h"
-#include "core/Util_Path.h"
 #include "frontends/common/FileBrowser.h"
 #include "frontends/common/FrontendState.h"
+#include "frontends/common/StorageFrontend.h"
 #include "frontends/common/imgui/ImGuiApp.h"
 #include "frontends/common/imgui/ImGuiBackend.h"
+#include "util/Util_Path.h"
 
 namespace {
 
@@ -107,7 +106,7 @@ auto scan_disk_catalog() -> void {
   launcher_state.builtin_master_path = Path::find_data_file("Master.dsk");
 
   const std::string slot6_exts =
-      file_browser_supported_extensions(disk_default_slot);
+      file_browser_supported_extensions(storage_frontend_disk_slot());
 
   bool master_listed = false;
   if (!launcher_state.scanned_dir.empty() && !slot6_exts.empty()) {
@@ -405,18 +404,17 @@ auto imgui_draw_launcher() -> void {
     ImGui::EndCombo();
   }
 
-  DiskStatus dstatus{};
-  size_t dsize = sizeof(dstatus);
-  if (linapple_peripheral_query(disk_default_slot, disk_query_status, &dstatus,
-                       &dsize) == peripheral_ok) {
+  const int disk_slot = storage_frontend_disk_slot();
+  LinappleStorageUnitStatus d0{};
+  LinappleStorageUnitStatus d1{};
+  if (storage_frontend_query_unit(disk_slot, storage_disk_ii_id, 0, &d0) &&
+      storage_frontend_query_unit(disk_slot, storage_disk_ii_id, 1, &d1)) {
     ImGui::TextDisabled(
         "D1: %s   |   D2: %s",
-        (dstatus.drive0_loaded != 0 && dstatus.drive0_name[0] != '\0')
-            ? dstatus.drive0_name
-            : "Empty",
-        (dstatus.drive1_loaded != 0 && dstatus.drive1_name[0] != '\0')
-            ? dstatus.drive1_name
-            : "Empty");
+        (d0.loaded != 0 && d0.display_name[0] != '\0') ? d0.display_name
+                                                       : "Empty",
+        (d1.loaded != 0 && d1.display_name[0] != '\0') ? d1.display_name
+                                                       : "Empty");
   }
 
   ImGui::End();

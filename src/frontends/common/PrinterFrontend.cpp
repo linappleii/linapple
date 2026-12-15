@@ -10,10 +10,9 @@
 #include <cstring>
 #include <string>
 
-#include "apple2/peripherals/Peripheral_Types.h"
 #include "core/LinAppleCore_Peripheral.h"
 #include "frontends/common/FrontendLog.h"
-#include "core/Util_Path.h"
+#include "util/Util_Path.h"
 
 namespace {
 
@@ -107,14 +106,14 @@ auto fall_over(int slot, SlotSink& sink, const char* action, int error)
       slot);
 }
 
-auto sink_open(void* ctx, int slot, PeripheralSinkKind kind) -> void {
+auto sink_open(void* ctx, int slot, int32_t kind) -> void {
   (void)ctx;
   SlotSink* sink = slot_sink(slot);
   if (sink == nullptr) {
     return;
   }
   sink->file.reset();
-  sink->in_use = kind == peripheral_sink_printer;
+  sink->in_use = kind == linapple_sink_printer;
   sink->ready = sink->in_use;
 }
 

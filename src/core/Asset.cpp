@@ -8,11 +8,11 @@
 #include "apple2/peripherals/disk/DiskCommands.h"
 #include "core/Log.h"
 #include "core/Registry.h"
-#include "core/Util_Path.h"
-#include "core/Util_Text.h"
-#include "core/VideoSurface.h"
 #include "font.xpm"
 #include "splash.xpm"
+#include "util/Util_Path.h"
+#include "util/Util_Text.h"
+#include "util/VideoSurface.h"
 
 namespace {
 

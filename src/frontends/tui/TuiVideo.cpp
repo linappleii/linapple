@@ -19,11 +19,11 @@
 #include "TuiDiskSelect.h"
 #include "TuiShapeDetector.h"
 #include "core/LinAppleCore.h"
-#include "core/Util_Path.h"
 #include "frontends/common/FileBrowser.h"
 #include "frontends/common/FrontendState.h"
 #include "frontends/common/HelpText.h"
 #include "frontends/common/MouseFrontend.h"
+#include "util/Util_Path.h"
 
 namespace {
 

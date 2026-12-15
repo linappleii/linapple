@@ -4,7 +4,19 @@
 
 #include <cstdint>
 
-#include "apple2/peripherals/Peripheral_Types.h"
+enum IrqSrc {
+  is_6522 = 0,
+  is_speech,
+  is_ssc,
+  is_mouse,
+  is_slot1,
+  is_slot2,
+  is_slot3,
+  is_slot4,
+  is_slot5,
+  is_slot6,
+  is_slot7,
+};
 
 struct SsCpu6502;
 

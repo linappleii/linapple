@@ -7,11 +7,11 @@
 #include "apple2/Memory.h"
 #include "apple2/Video.h"
 #include "core/LinAppleCore.h"
-#include "core/Util_Crc32.h"
-#include "core/VideoStretch.h"
-#include "core/VideoSurface.h"
 #include "doctest.h"
 #include "test_fixtures.h"
+#include "util/Util_Crc32.h"
+#include "util/VideoStretch.h"
+#include "util/VideoSurface.h"
 
 namespace {
 

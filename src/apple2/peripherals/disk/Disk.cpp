@@ -21,7 +21,7 @@
 #include "apple2/peripherals/disk/DiskError.h"
 #include "apple2/peripherals/disk/DiskFormatDriver.h"
 #include "apple2/peripherals/disk/DiskLoader.h"
-#include "core/Util_Text.h"
+#include "util/Util_Text.h"
 
 namespace {
 

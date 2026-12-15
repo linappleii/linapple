@@ -19,12 +19,10 @@
 #include <cstring>
 #include <string>
 
-#include "apple2/peripherals/Peripheral_Types.h"
-#include "apple2/peripherals/super_serial_card/SuperSerialCommands.h"
-#include "core/LinAppleCore_Peripheral.h"
 #include "core/LinAppleCore.h"
+#include "core/LinAppleCore_Peripheral.h"
 #include "frontends/common/FrontendLog.h"
-#include "core/Util_Path.h"
+#include "util/Util_Path.h"
 
 namespace {
 
@@ -119,7 +117,7 @@ struct Device {
   bool break_out = false;
   uint8_t inputs = all_modem_lines;
   bool line_known = false;
-  PeripheralSerialLine line{};
+  LinappleSerialLine line{};
   uint32_t retry_ticks = 0;
   uint32_t logged = 0;
   bool announce_open = false;
@@ -248,15 +246,15 @@ auto word_length_flag(uint8_t data_bits) -> tcflag_t {
 
 auto parity_flags(uint8_t parity) -> tcflag_t {
   switch (parity) {
-    case peripheral_serial_parity_odd:
+    case linapple_serial_parity_odd:
       return PARENB | PARODD;
-    case peripheral_serial_parity_even:
+    case linapple_serial_parity_even:
       return PARENB;
-    case peripheral_serial_parity_mark:
-    case peripheral_serial_parity_space:
+    case linapple_serial_parity_mark:
+    case linapple_serial_parity_space:
 #ifdef CMSPAR
       return PARENB | CMSPAR |
-             (parity == peripheral_serial_parity_mark ? PARODD : 0);
+             (parity == linapple_serial_parity_mark ? PARODD : 0);
 #else
       warn_once(logged_parity,
                 "serial port %s: the host has no mark or space parity; the "
@@ -270,7 +268,7 @@ auto parity_flags(uint8_t parity) -> tcflag_t {
 }
 
 auto apply_format(termios* settings) -> void {
-  const PeripheralSerialLine& line = serial_device.line;
+  const LinappleSerialLine& line = serial_device.line;
   tcflag_t clear = PARENB | PARODD | CSTOPB;
 #ifdef CMSPAR
   clear |= CMSPAR;
@@ -704,14 +702,14 @@ auto switch_image(const std::string& row, const char* key, uint8_t fallback)
   return fallback;
 }
 
-auto sink_open(void* ctx, int slot, PeripheralSinkKind kind) -> void {
+auto sink_open(void* ctx, int slot, int32_t kind) -> void {
   (void)ctx;
   if (!slot_is_valid(slot)) {
     return;
   }
   serial_in_use.at(static_cast<size_t>(slot - 1)) =
-      kind == peripheral_sink_serial;
-  if (slot == primary_serial_slot && kind == peripheral_sink_serial &&
+      kind == linapple_sink_serial;
+  if (slot == primary_serial_slot && kind == linapple_sink_serial &&
       serial_device.kind == DeviceKind::path && serial_device.fd < 0) {
     serial_device.retry_ticks = 0;
     open_path_device();
@@ -783,7 +781,7 @@ auto sink_read(void* ctx, int slot, uint8_t* byte) -> bool {
   return serial_device.receive.pop(byte);
 }
 
-auto sink_set_line(void* ctx, int slot, const PeripheralSerialLine* line)
+auto sink_set_line(void* ctx, int slot, const LinappleSerialLine* line)
     -> void {
   (void)ctx;
   if (!is_primary(slot) || line == nullptr) {
@@ -834,19 +832,16 @@ auto super_serial_frontend_configure(
   release_device();
   primary_serial_slot = 0;
 
-  SuperSerialSwitches switches{};
-  switches.sw1 = switch_image(settings.switches_1, "Serial Switches 1",
-                              default_switches_1);
-  switches.sw2 = switch_image(settings.switches_2, "Serial Switches 2",
-                              default_switches_2);
+  const uint8_t sw1 = switch_image(settings.switches_1, "Serial Switches 1",
+                                   default_switches_1);
+  const uint8_t sw2 = switch_image(settings.switches_2, "Serial Switches 2",
+                                   default_switches_2);
 
   // The send doubles as the presence probe: the bridge refuses a slot
   // holding no card of that id.
   bool sent = false;
   for (int slot = 1; slot <= slot_count; ++slot) {
-    if (linapple_peripheral_command_by_id(slot, "linapple.ssc",
-                                 SUPER_SERIAL_CMD_SET_SWITCHES, &switches,
-                                 sizeof(switches)) != peripheral_ok) {
+    if (linapple_serial_set_switches(slot, sw1, sw2) != linapple_ok) {
       continue;
     }
     sent = true;
@@ -859,7 +854,6 @@ auto super_serial_frontend_configure(
   }
   // The first frame must already see the switches.
   if (sent) {
-    linapple_peripheral_flush_commands();
   }
 }
 

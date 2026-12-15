@@ -12,12 +12,12 @@
 
 #include "core/Log.h"
 #include "core/Registry.h"
-#include "core/Util_Path.h"
-#include "core/Util_Text.h"
 #include "doctest.h"
 #include "frontends/common/AppConfig.h"
 #include "frontends/common/AppEnvironment.h"
 #include "test_fixtures.h"
+#include "util/Util_Path.h"
+#include "util/Util_Text.h"
 
 namespace {
 

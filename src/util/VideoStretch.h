@@ -3,7 +3,7 @@
 
 #include <cstdint>
 
-#include "core/VideoSurface.h"
+#include "util/VideoSurface.h"
 
 constexpr int font_size_x = 6;
 constexpr int font_size_y = 8;

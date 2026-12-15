@@ -83,7 +83,7 @@ static void dummy_audio_channels(void* ctx, const char* peripheral_id, int slot,
 }
 
 static void dummy_audio_register(void* ctx, int slot, const char* peripheral_id,
-                                 const PeripheralAudioInfo* info) {
+                                 const LinappleAudioInfo* info) {
   (void)ctx;
   (void)slot;
   (void)peripheral_id;
@@ -97,8 +97,7 @@ static void dummy_audio_unregister(void* ctx, int slot,
   (void)peripheral_id;
 }
 
-static void test_on_log(void* ctx, PeripheralLogLevel level,
-                        const char* message) {
+static void test_on_log(void* ctx, int32_t level, const char* message) {
   FrontendAbiLogCapture* cap = (FrontendAbiLogCapture*)ctx;
   cap->call_count += 1;
   cap->last_level = level;
@@ -128,7 +127,7 @@ static void log_audio_event(FrontendAbiAudioEventLog* log, int slot,
 
 static void record_audio_register(void* ctx, int slot,
                                   const char* peripheral_id,
-                                  const PeripheralAudioInfo* info) {
+                                  const LinappleAudioInfo* info) {
   (void)info;
   log_audio_event(&((FrontendAbiAudioSources*)ctx)->registered, slot,
                   peripheral_id);
@@ -376,7 +375,7 @@ bool frontend_abi_c_peripheral_poll_activity(int slot) {
   return linapple_peripheral_poll_activity(slot);
 }
 
-PeripheralSinkKind frontend_abi_c_sink_slot_kind(int slot) {
+int32_t frontend_abi_c_sink_slot_kind(int slot) {
   return linapple_sink_slot_kind(slot);
 }
 
@@ -404,7 +403,7 @@ LinappleStatus frontend_abi_c_time_get_source(LinappleTimeSourceConfig* out) {
   return linapple_time_get_source(out);
 }
 
-bool frontend_abi_c_time_get_current(HostLocalTime* out) {
+bool frontend_abi_c_time_get_current(LinappleLocalTime* out) {
   return linapple_time_get_current(out);
 }
 

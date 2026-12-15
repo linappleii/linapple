@@ -203,6 +203,9 @@ PeripheralStatus peripheral_command_by_id(int slot, const char* peripheral_id,
 PeripheralStatus peripheral_query_by_id(int slot, const char* peripheral_id,
                                           uint32_t cmd_id, void* out,
                                           size_t* out_size);
+int32_t peripheral_command_sync(int slot, const char* peripheral_id,
+                                uint32_t cmd_id, const void* data, size_t size,
+                                int32_t* out_result);
 bool peripheral_present(int slot, const char* peripheral_id);
 // The lowest slot holding a card with this descriptor id, -1 when none does.
 // A frontend asks once at start instead of naming a slot of its own.
