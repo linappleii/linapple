@@ -26,6 +26,7 @@
 
 #include "core/LinAppleCore.h"
 #include "frontends/common/Frontend.h"
+#include "frontends/common/FrontendConfig.h"
 #include "frontends/common/FrontendState.h"
 #include "frontends/common/KeyboardTranslator.h"
 #include "frontends/common/SaveStateManager.h"
@@ -209,7 +210,7 @@ auto format_quick_slot_path(int slot, char* out, size_t out_size) -> void {
 }
 
 auto host_quick_save_slot(int slot) -> bool {
-  std::array<char, path_max_len> fpath{};
+  std::array<char, frontend_config::path_max> fpath{};
   format_quick_slot_path(slot, fpath.data(), fpath.size());
   save_state_set_filename(fpath.data());
   save_state_save();
@@ -218,7 +219,7 @@ auto host_quick_save_slot(int slot) -> bool {
 }
 
 auto host_quick_load_slot(int slot) -> bool {
-  std::array<char, path_max_len> fpath{};
+  std::array<char, frontend_config::path_max> fpath{};
   format_quick_slot_path(slot, fpath.data(), fpath.size());
   save_state_set_filename(fpath.data());
   if (!save_state_load()) {
