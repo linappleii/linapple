@@ -62,7 +62,7 @@ struct SwitchMachine {
       : config(description), harness(config) {
     harness.boot();
     const std::array<uint8_t, text_page_size> spaces =
-        [] -> std::array<uint8_t, text_page_size> {
+        []() -> std::array<uint8_t, text_page_size> {
       std::array<uint8_t, text_page_size> page{};
       page.fill(normal_space);
       return page;
@@ -74,12 +74,12 @@ struct SwitchMachine {
   // A known byte at position 0's scanner address, so bits 0-6 are known.
   static auto place_bus_marker(uint8_t marker) -> void {
     TestFixtures::ScopedCore::poke(video_get_scanner_address(nullptr, 0),
-                                     &marker, 1);
+                                   &marker, 1);
   }
 };
 
-auto describe(TestConfig::MachineType model,
-              const char* joystick0 = nullptr) -> TestConfig::Description {
+auto describe(TestConfig::MachineType model, const char* joystick0 = nullptr)
+    -> TestConfig::Description {
   TestConfig::Description description = TestConfig::enhanced_2e_only();
   description.machine_type = model;
   if (joystick0 != nullptr) {
@@ -228,8 +228,7 @@ TEST_CASE(
 TEST_CASE(
     "Switch inputs: with no controller configured a //e with its keyboard "
     "reads PB0 and PB1 low through the keyboard's 470 ohm resistors") {
-  SwitchMachine machine(
-      describe(TestConfig::machine_apple2e_enhanced, "0"));
+  SwitchMachine machine(describe(TestConfig::machine_apple2e_enhanced, "0"));
   CHECK(line_level(0) == 0);
   CHECK(line_level(1) == 0);
   CHECK(line_level(2) == 1);
@@ -238,8 +237,7 @@ TEST_CASE(
 TEST_CASE(
     "Switch inputs: with no controller configured a //e with its keyboard "
     "unplugged reads PB0 and PB1 high through the board's 12 k pull-ups") {
-  SwitchMachine machine(
-      describe(TestConfig::machine_apple2e_enhanced, "0"));
+  SwitchMachine machine(describe(TestConfig::machine_apple2e_enhanced, "0"));
   CHECK(line_level(0) == 1);
   CHECK(line_level(1) == 1);
   CHECK(line_level(2) == 1);
@@ -603,8 +601,7 @@ TEST_CASE(
     "Switch inputs: a //e told its keyboard is unplugged, with no plug, reads "
     "PB1 high through the board's pull-ups and its reset takes the self-test "
     "on every one of sixteen reset phases") {
-  SwitchMachine machine(
-      describe(TestConfig::machine_apple2e_enhanced, "0"));
+  SwitchMachine machine(describe(TestConfig::machine_apple2e_enhanced, "0"));
   constexpr uint16_t rom_read_solid_apple = 0xC2BB;
   constexpr uint32_t phase_step_cycles = 1931;
   constexpr int phase_count = 16;

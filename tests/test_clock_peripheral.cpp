@@ -336,7 +336,6 @@ class ClockHarness {
 
   static ClockHarness* active_harness;
 
-
   // Justification: Log is variadic in the HostInterface ABI.
   static auto mock_log(void* instance, PeripheralLogLevel level,
                        const char* fmt, ...) -> void {
@@ -352,7 +351,6 @@ class ClockHarness {
     va_end(args);
     active_harness->log_messages_.emplace_back(text.data());
   }
-
 
   static auto mock_read_floating_bus(uint32_t executed_cycles) -> uint8_t {
     return floating_bus_marker(executed_cycles);
@@ -375,7 +373,6 @@ class ClockHarness {
     (void)assert_irq;
   }
 
-
   // Justification: Signature is required by HostInterface ABI.
   static auto mock_register_io(int slot, PeripheralIOHandler read_c0,
                                PeripheralIOHandler write_c0,
@@ -391,7 +388,6 @@ class ClockHarness {
       }
     }
   }
-
 
   static auto mock_register_cx_rom(int slot, const uint8_t* rom_ptr) -> void {
     if (active_harness != nullptr && rom_ptr != nullptr) {
@@ -692,17 +688,22 @@ TEST_CASE("Clock Peripheral: Bus Fidelity and Floating Bus Pass-Through") {
 }
 
 TEST_CASE("Clock Peripheral: The state frame is 32 bytes with latches at 16") {
-  static_assert(sizeof(ClockCardSaveState) == frame_size);
-  static_assert(offsetof(ClockCardSaveState, version) == 0);
-  static_assert(offsetof(ClockCardSaveState, struct_size) == 4);
-  static_assert(offsetof(ClockCardSaveState, fixed_epoch) ==
-                frame_header_size);
-  static_assert(offsetof(ClockCardSaveState, latches) ==
-                frame_latches_offset);
+  static_assert(sizeof(ClockCardSaveState) == frame_size,
+                "ClockCardSaveState size must match frame_size");
+  static_assert(offsetof(ClockCardSaveState, version) == 0,
+                "version offset must be 0");
+  static_assert(offsetof(ClockCardSaveState, struct_size) == 4,
+                "struct_size offset must be 4");
+  static_assert(offsetof(ClockCardSaveState, fixed_epoch) == frame_header_size,
+                "fixed_epoch offset must match frame_header_size");
+  static_assert(offsetof(ClockCardSaveState, latches) == frame_latches_offset,
+                "latches offset must match frame_latches_offset");
   static_assert(offsetof(ClockCardSaveState, use_fixed_epoch) ==
-                frame_latches_offset + latch_count);
+                    frame_latches_offset + latch_count,
+                "use_fixed_epoch offset must follow latches");
   static_assert(offsetof(ClockCardSaveState, reserved) ==
-                frame_latches_offset + latch_count + 1);
+                    frame_latches_offset + latch_count + 1,
+                "reserved offset must follow use_fixed_epoch");
   CHECK(CLOCKCARD_STATE_VERSION == 1);
   CHECK(frozen_frame.at(0) == CLOCKCARD_STATE_VERSION);
   CHECK(frozen_frame.at(4) == frame_size);

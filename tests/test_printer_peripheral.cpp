@@ -446,7 +446,6 @@ class MockHost {
     }
   }
 
-
   // Justification: Log is variadic in the HostInterface ABI.
   static auto mock_log(void* instance, PeripheralLogLevel level,
                        const char* fmt, ...) -> void {
@@ -462,7 +461,6 @@ class MockHost {
     va_end(args);
     active_host->log_messages_.emplace_back(text.data());
   }
-
 
   static auto mock_read_floating_bus(uint32_t executed_cycles) -> uint8_t {
     return floating_bus_marker(executed_cycles);
@@ -512,7 +510,6 @@ class MockHost {
     (void)assert_irq;
   }
 
-
   // Justification: Signature is required by HostInterface ABI.
   static auto mock_register_io(int slot, PeripheralIOHandler read_c0,
                                PeripheralIOHandler write_c0,
@@ -520,15 +517,13 @@ class MockHost {
                                PeripheralIOHandler write_cx) -> void {
     (void)read_cx;
     (void)write_cx;
-    if (active_host != nullptr &&
-        (read_c0 != nullptr || write_c0 != nullptr)) {
+    if (active_host != nullptr && (read_c0 != nullptr || write_c0 != nullptr)) {
       for (uint8_t i = 0; i < registers_per_slot; ++i) {
         active_host->handlers_[card_address(slot, i)] = {nullptr, read_c0,
-                                                           write_c0};
+                                                         write_c0};
       }
     }
   }
-
 
   static auto mock_register_cx_rom(int slot, const uint8_t* rom_ptr) -> void {
     if (active_host != nullptr && rom_ptr != nullptr) {
@@ -650,7 +645,7 @@ struct PrinterHarness {
   auto run_until(uint16_t sentinel, uint32_t cap) -> uint32_t {
     const CpuRegisters* regs = cpu_get_registers();
     return run_while_not(
-        [regs, sentinel] -> bool { return regs->pc == sentinel; }, cap);
+        [regs, sentinel]() -> bool { return regs->pc == sentinel; }, cap);
   }
 
   // Continues from wherever the machine stopped, registers and stack as they
@@ -1010,8 +1005,7 @@ TEST_CASE(
               "ReadFloatingBus",
               [](HostInterface* h) -> void { h->ReadFloatingBus = nullptr; },
           },
-          {"SinkOpen",
-           [](HostInterface* h) -> void { h->SinkOpen = nullptr; }},
+          {"SinkOpen", [](HostInterface* h) -> void { h->SinkOpen = nullptr; }},
           {"SinkWrite",
            [](HostInterface* h) -> void { h->SinkWrite = nullptr; }},
           {"SinkReady",
@@ -1446,7 +1440,7 @@ TEST_CASE(
   peripheral_manager_reset();
   CHECK(cpu_get_registers()->pc == monitor_reset);
   const uint32_t reset_cycles = machine.run_while_not(
-      [] -> bool {
+      []() -> bool {
         return mem[zp_cswl] == cout1_low && mem[zp_cswh] == cout1_high;
       },
       reset_cycle_cap);
@@ -1454,7 +1448,9 @@ TEST_CASE(
   CHECK(mem[zp_cswl] == cout1_low);
   CHECK(mem[zp_cswh] == cout1_high);
   const uint32_t internal_rom_cycles = machine.run_while_not(
-      [] -> bool { return mem[rom_address(test_slot_1, 0)] == rom_first_byte; },
+      []() -> bool {
+        return mem[rom_address(test_slot_1, 0)] == rom_first_byte;
+      },
       reset_cycle_cap - reset_cycles);
   CHECK(reset_cycles + internal_rom_cycles < reset_cycle_cap);
 
@@ -1479,8 +1475,7 @@ TEST_CASE(
   // As Ctrl-I 80 then Ctrl-Reset then PR#1 leave the holes: a command open
   // with 80 accumulated, three characters on the line, and the next
   // character entering $C100 because the Monitor restored CSW.
-  PrinterHarness::poke(hole(hole_operand_mode, test_slot_1),
-                         mode_after_escape);
+  PrinterHarness::poke(hole(hole_operand_mode, test_slot_1), mode_after_escape);
   PrinterHarness::poke(hole(hole_operand_mstrt, test_slot_1), 0x50);
   PrinterHarness::poke(hole(hole_operand_col, test_slot_1), 3);
   peripheral_manager_reset();

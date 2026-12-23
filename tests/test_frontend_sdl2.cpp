@@ -584,8 +584,7 @@ TEST_CASE("SDL2 Frontend Help Screen Scaling at High Screen Factors") {
 
   // Verify that after dismissal, screen is properly restored with the
   // emulator frame
-  const auto* screen_pixels =
-      reinterpret_cast<const uint32_t*>(screen->pixels);
+  const auto* screen_pixels = reinterpret_cast<const uint32_t*>(screen->pixels);
   CHECK(screen_pixels[0] == 0x00FF0000);
 
   // Teardown
@@ -627,8 +626,7 @@ TEST_CASE(
   frame_show_help_screen(static_cast<int>(frontend_state.screen_width),
                          static_cast<int>(frontend_state.screen_height));
 
-  const auto* screen_pixels =
-      reinterpret_cast<const uint32_t*>(screen->pixels);
+  const auto* screen_pixels = reinterpret_cast<const uint32_t*>(screen->pixels);
   int pitch_pixels = screen->pitch / 4;
 
   // Simulate next emulator frame rendering after help screen was dismissed
@@ -686,8 +684,7 @@ TEST_CASE("SDL2 Frontend Disk Chooser Modal Outline Borders Rendered") {
 
   disk_choose_draw();
 
-  const auto* screen_pixels =
-      reinterpret_cast<const uint32_t*>(screen->pixels);
+  const auto* screen_pixels = reinterpret_cast<const uint32_t*>(screen->pixels);
   int pitch_pixels = screen->pitch / 4;
 
   const int sx = 560;
@@ -1037,8 +1034,7 @@ auto mouse_as_joystick() -> TestFixtures::ScopedTestConfig::Description {
 TEST_CASE(
     "SDL2 mouse capture: with no mouse card and no mouse-emulated joystick "
     "neither a left nor a middle click takes the pointer") {
-  MouseInputMachine machine(
-      TestFixtures::ScopedTestConfig::enhanced_2e_only());
+  MouseInputMachine machine(TestFixtures::ScopedTestConfig::enhanced_2e_only());
   CHECK_FALSE(mouse_input_consumer_present());
 
   MouseInputMachine::click(SDL_BUTTON_LEFT, true);
@@ -1164,8 +1160,7 @@ TEST_CASE(
 TEST_CASE(
     "SDL2 mouse capture: Mouse Capture = 0 refuses the left and the middle "
     "click even with a card present") {
-  TestFixtures::ScopedTestConfig::Description description =
-      mouse_in_slot_4();
+  TestFixtures::ScopedTestConfig::Description description = mouse_in_slot_4();
   description.extras.push_back({"Configuration", "Mouse Capture", "0"});
   MouseInputMachine machine(description);
   REQUIRE(mouse_frontend_card_present());
@@ -1451,8 +1446,7 @@ TEST_CASE(
   using TestConfig = TestFixtures::ScopedTestConfig;
 
   SUBCASE("Enhanced //e") {
-    KeyMachine machine(
-        custom_switches(TestConfig::machine_apple2e_enhanced));
+    KeyMachine machine(custom_switches(TestConfig::machine_apple2e_enhanced));
     KeyMachine::key(SDL_SCANCODE_A, SDLK_a, KMOD_NONE, true);
     REQUIRE(KeyMachine::latch() == 0xC1);
     KeyMachine::clear_strobe();
@@ -1473,7 +1467,7 @@ TEST_CASE(
 
   SUBCASE("II Plus") {
     KeyMachine machine(custom_switches(TestConfig::machine_apple2_plus),
-                         A2TYPE_APPLE2PLUS);
+                       A2TYPE_APPLE2PLUS);
     KeyMachine::key(SDL_SCANCODE_A, SDLK_a, KMOD_NONE, true);
     REQUIRE(KeyMachine::latch() == 0xC1);
     KeyMachine::clear_strobe();
@@ -1694,8 +1688,8 @@ struct ScopedCwd {
     }
   }
   ~ScopedCwd() {
-    if (valid) {
-      (void)chdir(prev.data());
+    if (valid && chdir(prev.data()) != 0) {
+      // Best-effort restore during test teardown.
     }
   }
   ScopedCwd(const ScopedCwd&) = delete;

@@ -57,8 +57,7 @@ struct MockDirectIOHandler {
   PeripheralIOHandler write = nullptr;
 
   MockDirectIOHandler() = default;
-  MockDirectIOHandler(void* inst, PeripheralIOHandler r,
-                        PeripheralIOHandler w)
+  MockDirectIOHandler(void* inst, PeripheralIOHandler r, PeripheralIOHandler w)
       : instance(inst), read(r), write(w) {}
 };
 
@@ -236,12 +235,11 @@ struct SpeakerHarness {
     }
   }
 
-  static auto mock_register_direct_io_strobe(
-      void* instance, uint16_t addr, PeripheralStrobeHandler on_strobe)
+  static auto mock_register_direct_io_strobe(void* instance, uint16_t addr,
+                                             PeripheralStrobeHandler on_strobe)
       -> void {
     if (active_harness != nullptr) {
-      active_harness->strobes_[addr] =
-          MockStrobeHandler(instance, on_strobe);
+      active_harness->strobes_[addr] = MockStrobeHandler(instance, on_strobe);
     }
   }
 
@@ -915,7 +913,7 @@ TEST_CASE("Speaker Peripheral: Poisoned Save-State Recovery") {
   // Every poisoned field the .aws format can carry, one at a time. After each
   // one the scrubbed instance must behave like a cone at rest: silent until
   // strobed, then a full edge with nothing but finite values behind it.
-  const std::vector<SsIoSpeaker> poisoned = [] -> std::vector<SsIoSpeaker> {
+  const std::vector<SsIoSpeaker> poisoned = []() -> std::vector<SsIoSpeaker> {
     std::vector<SsIoSpeaker> states(6);
     states[0].filter_state = NAN;
     states[1].filter_state = INFINITY;

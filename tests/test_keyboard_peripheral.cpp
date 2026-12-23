@@ -98,8 +98,7 @@ auto error_of(uint64_t value, uint64_t expected) -> int64_t {
   return static_cast<int64_t>(value) - static_cast<int64_t>(expected);
 }
 
-auto describe(TestConfig::MachineType model)
-    -> TestConfig::Description {
+auto describe(TestConfig::MachineType model) -> TestConfig::Description {
   TestConfig::Description description = TestConfig::enhanced_2e_only();
   description.machine_type = model;
   return description;
@@ -156,8 +155,7 @@ auto peek(uint16_t addr) -> uint8_t {
   return *mem_get_main_ptr(probe_store);
 }
 
-auto find_row(const HeadlessHarness& harness, const std::string& text)
-    -> int {
+auto find_row(const HeadlessHarness& harness, const std::string& text) -> int {
   for (int row = 0; row < text_rows; ++row) {
     if (harness.get_text_row(row) == text) {
       return row;
@@ -458,8 +456,8 @@ auto run_to_phase(HeadlessHarness& harness, uint64_t phase,
 
 // The press's own strobe is the first entry; the first repeat lands on F3's
 // edge 32 or more frames after the press frame, then every four.
-auto check_repeat_from_press(HeadlessHarness& harness,
-                             StrobeObserver& observer, uint64_t press_frame,
+auto check_repeat_from_press(HeadlessHarness& harness, StrobeObserver& observer,
+                             uint64_t press_frame,
                              uint64_t expected_delay_frames,
                              uint64_t frame_cycles) -> void {
   StrobeObserver::install();
@@ -601,8 +599,8 @@ TEST_CASE(
 TEST_CASE(
     "Keyboard: init refuses a host lacking a member it needs and names the "
     "member, and a host without a log is refused silently") {
-  const std::vector<std::pair<const char*, void (*)(HostInterface*)>>
-      members = {
+  const std::vector<std::pair<const char*, void (*)(HostInterface*)>> members =
+      {
           {
               "RegisterDirectIO",
               [](HostInterface* h) -> void { h->RegisterDirectIO = nullptr; },
@@ -713,16 +711,14 @@ TEST_CASE(
   CHECK(keyboard_abi_c_latch_offset() ==
         offsetof(KeyboardSaveState, current_latch));
   CHECK(keyboard_abi_c_strobe_offset() == 25);
-  CHECK(keyboard_abi_c_strobe_offset() ==
-        offsetof(KeyboardSaveState, strobe));
+  CHECK(keyboard_abi_c_strobe_offset() == offsetof(KeyboardSaveState, strobe));
   CHECK(keyboard_abi_c_caps_lock_offset() == 31);
   CHECK(keyboard_abi_c_caps_lock_offset() ==
         offsetof(KeyboardSaveState, caps_lock));
   CHECK(keyboard_abi_c_auto_repeat_offset() == 35);
   CHECK(keyboard_abi_c_auto_repeat_offset() ==
         offsetof(KeyboardSaveState, auto_repeat_enabled));
-  static_assert(sizeof(KeyboardKeyEvent) == 12,
-                "the key payload is 12 bytes");
+  static_assert(sizeof(KeyboardKeyEvent) == 12, "the key payload is 12 bytes");
   CHECK(keyboard_abi_c_key_event_size() == sizeof(KeyboardKeyEvent));
 }
 
@@ -1213,7 +1209,7 @@ TEST_CASE(
   harness.boot();
 
   // The text page full of normal spaces makes the undriven bus a literal $A0.
-  const std::array<uint8_t, 0x0400> spaces = [] -> std::array<uint8_t, 1024> {
+  const std::array<uint8_t, 0x0400> spaces = []() -> std::array<uint8_t, 1024> {
     std::array<uint8_t, 0x0400> page{};
     page.fill(0xA0);
     return page;
@@ -1530,8 +1526,7 @@ TEST_CASE(
   linapple_set_modifiers(false, false, false, false);
   settle();
   harness.reset_soft();
-  Trace released =
-      trace_until(rom_2e_past_apple_keys, reset_routine_cycle_cap);
+  Trace released = trace_until(rom_2e_past_apple_keys, reset_routine_cycle_cap);
   REQUIRE(released.reached);
   CHECK_FALSE(visited(released, rom_2e_self_test_jump));
   CHECK_FALSE(visited(released, rom_2e_scribble_pages));

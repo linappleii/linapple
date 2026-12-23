@@ -40,9 +40,8 @@ constexpr int card_slot = 2;
 constexpr int second_card_slot = 4;
 constexpr int peer_wait_ms = 2000;
 
-auto serial_in_slot_2(
-    const std::string& port,
-    const std::vector<ScopedTestConfig::Entry>& extras = {})
+auto serial_in_slot_2(const std::string& port,
+                      const std::vector<ScopedTestConfig::Entry>& extras = {})
     -> ScopedTestConfig::Description {
   ScopedTestConfig::Description description;
   description.slots[card_slot - 1] = "Super Serial Card";
@@ -726,7 +725,7 @@ TEST_CASE(
   clear_input_buffer();
   REQUIRE(peer.write_text("HELLO"));
   const uint32_t frames =
-      run_frames_until(harness, [] -> bool { return mem[0x0204] != 0; });
+      run_frames_until(harness, []() -> bool { return mem[0x0204] != 0; });
   CAPTURE(frames);
   CHECK(mem[0x0200] == 0xC8);
   CHECK(mem[0x0201] == 0xC5);
