@@ -1,0 +1,10 @@
+---
+InheritParentConfig: true
+Checks:
+  # In C99, relational/logical operators (==, &&, ||, !) evaluate to int,
+  # not bool, so this C++-oriented check flags every normal boolean expression.
+  - '-readability-implicit-bool-conversion'
+  # Pure C99 has no C++ containers/smart pointers; malloc/realloc/free are standard.
+  - '-cppcoreguidelines-no-malloc'
+CheckOptions:
+  misc-include-cleaner.IgnoreHeaders: 'asm-generic/.*;bits/.*'

@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #include <cstddef>
+#include <cstdint>
 #include <iostream>
 
 #include "common/AppArgs.h"
 #include "common/AppConfig.h"
 #include "common/AppController.h"
+#include "common/ControlSocket.h"
+#include "common/FramePacer.h"
 #include "linapple/LinAppleCore.h"
 #include "linapple/LinAppleCore_Audio.h"
 #include "linapple/LinAppleCore_Types.h"
@@ -64,12 +67,26 @@ auto main(int argc, char** argv) -> int {
 
   app_controller_load_initial_media(&config);
 
-  constexpr int headless_frames = 60;
-  constexpr int apple2_frame_cycles = 17030;
+  if (control_socket_is_active()) {
+    FramePacer pacer;
+    while (linapple_get_mode() != app_mode_exit) {
+      const uint32_t cycles = linapple_get_frame_cycles();
+      linapple_run_frame(cycles);
+      control_socket_tick();
+      if (!linapple_get_turbo()) {
+        pacer.wait_for_next_frame();
+      } else {
+        pacer.resync();
+      }
+    }
+  } else {
+    constexpr int headless_frames = 60;
+    constexpr int apple2_frame_cycles = 17030;
 
-  for (int i = 0; i < headless_frames && linapple_get_mode() != app_mode_exit;
-       ++i) {
-    linapple_run_frame(apple2_frame_cycles);
+    for (int i = 0; i < headless_frames && linapple_get_mode() != app_mode_exit;
+         ++i) {
+      linapple_run_frame(apple2_frame_cycles);
+    }
   }
 
   linapple_register_frontend_callbacks(nullptr);

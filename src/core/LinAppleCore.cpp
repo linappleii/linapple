@@ -1185,6 +1185,21 @@ auto linapple_video_read_text_screen(LinappleTextScreen* out) -> bool {
   return true;
 }
 
+auto linapple_video_get_switches(LinappleVideoSwitches* out) -> bool {
+  if (out == nullptr) {
+    return false;
+  }
+  std::memset(out, 0, sizeof(*out));
+  out->is_text = video_get_sw_text() ? 1 : 0;
+  out->is_mixed = video_get_sw_mixed() ? 1 : 0;
+  out->is_hires = video_get_sw_hires() ? 1 : 0;
+  out->is_dhires = video_get_sw_dhires() ? 1 : 0;
+  out->is_80col = video_get_sw_80col() ? 1 : 0;
+  out->is_page2 = video_get_sw_page2() ? 1 : 0;
+  out->alt_charset = video_get_sw_alt_charset() ? 1 : 0;
+  return true;
+}
+
 auto linapple_video_set_status_leds(uint8_t fdd1_led, uint8_t fdd2_led,
                                     uint8_t hdd_led, int show_frames) -> void {
   video_set_status_leds(fdd1_led, fdd2_led, hdd_led, show_frames);

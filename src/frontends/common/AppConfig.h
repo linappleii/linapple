@@ -54,6 +54,8 @@ struct AppConfig {
   std::array<char, frontend_config::path_max> basic_sync_file = {};
   int basic_line_mode = -1;
 
+  std::array<char, frontend_config::path_max> control_socket_path = {};
+
   int tui_render_mode = 0;
   bool tui_render_mode_explicit = false;
 

@@ -15,6 +15,7 @@
 #include "common/AppController.h"
 #include "common/AudioDumper.h"
 #include "common/AudioMixer.h"
+#include "common/ControlSocket.h"
 #include "common/FramePacer.h"
 #include "common/Frontend.h"
 #include "common/FrontendState.h"
@@ -126,6 +127,7 @@ auto enter_message_loop() -> void {
 
     uint32_t cycles = linapple_get_frame_cycles();
     linapple_run_frame(cycles);
+    control_socket_tick();
     draw_frame_window();
 
     if (!linapple_get_turbo()) {

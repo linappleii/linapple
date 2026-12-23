@@ -50,6 +50,7 @@ enum OptId : uint8_t {
   opt_basic_sync,
   opt_basic_line_mode,
   opt_caps_mode,
+  opt_control_socket,
   opt_tui_render,
 };
 
@@ -89,6 +90,7 @@ constexpr OptionDef options[] = {
     {"basic-sync", '\0', ArgType::req_arg, opt_basic_sync},
     {"basic-line-mode", '\0', ArgType::req_arg, opt_basic_line_mode},
     {"caps-mode", '\0', ArgType::req_arg, opt_caps_mode},
+    {"control-socket", '\0', ArgType::req_arg, opt_control_socket},
     {"tui-render", '\0', ArgType::req_arg, opt_tui_render},
 };
 
@@ -246,6 +248,10 @@ auto apply_option(OptId id, const char* val, AppConfig* config) -> int {
               ? caps_mode_emulated
               : caps_mode_host;
       break;
+    case opt_control_socket:
+      util_safe_strcpy(config->control_socket_path.data(), val,
+                       frontend_config::path_max);
+      break;
     case opt_tui_render:
       if (!parse_tui_render_mode(val, &config->tui_render_mode)) {
         fprintf(stderr,
@@ -308,6 +314,9 @@ auto app_args_print_help() -> void {
       "  --hardware-info <name> Show detailed info for a hardware component\n");
   printf(
       "  --no-debugger          Disable the integrated debugger at runtime\n");
+  printf(
+      "  --control-socket <path> Listen on a Unix domain socket for external "
+      "control\n");
   printf(
       "  --basic-sync <file>    Enable bidirectional host BASIC live-sync\n");
   printf(

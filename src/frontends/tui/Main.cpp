@@ -11,6 +11,7 @@
 #include "common/AppConfig.h"
 #include "common/AppController.h"
 #include "common/AudioMixer.h"
+#include "common/ControlSocket.h"
 #include "common/FramePacer.h"
 #include "common/MouseFrontend.h"
 #include "linapple/LinAppleCore.h"
@@ -103,6 +104,7 @@ auto main(int argc, char** argv) -> int {
         uint32_t cycles = linapple_get_frame_cycles();
         linapple_run_frame(cycles);
       }
+      control_socket_tick();
 
       if (!linapple_get_turbo()) {
         pacer.wait_for_next_frame();

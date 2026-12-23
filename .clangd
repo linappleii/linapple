@@ -4,3 +4,7 @@ CompileFlags:
 Diagnostics:
   UnusedIncludes: Strict
   MissingIncludes: Strict
+  Includes:
+    IgnoreHeader:
+      - 'asm-generic/.*'
+      - 'bits/.*'

@@ -447,6 +447,7 @@ set(SOURCES_FE_COMMON
     src/frontends/common/AppArgs.cpp
     src/frontends/common/AppEnvironment.cpp
     src/frontends/common/AppController.cpp
+    src/frontends/common/ControlSocket.cpp
     src/frontends/common/FileBrowser.cpp
     src/frontends/common/FrontendState.cpp
     src/frontends/common/Util_Hash.cpp
@@ -1909,6 +1910,52 @@ else()
 endif()
 if(PERIPHERAL_MODULES)
     add_custom_target(linapple-peripherals-standard DEPENDS ${PERIPHERAL_MODULES})
+endif()
+
+# --- Pure C99 MCP 2026-07-28 Server (tools/mcp) ---
+if(UNIX)
+    if(NOT TARGET ZLIB::ZLIB)
+        find_package(ZLIB QUIET)
+    endif()
+endif()
+if(UNIX AND TARGET ZLIB::ZLIB)
+    set(LINAPPLE_MCP_LIB_SOURCES
+        tools/mcp/mcp_buf.c
+        tools/mcp/mcp_png.c
+        tools/mcp/mcp_screen.c
+        tools/mcp/mcp_states.c
+        tools/mcp/mcp_client.c
+        tools/mcp/mcp_protocol.c
+    )
+    add_executable(linapple-mcp
+        tools/mcp/main.c
+        ${LINAPPLE_MCP_LIB_SOURCES}
+    )
+    set_target_properties(linapple-mcp PROPERTIES
+        C_STANDARD 99
+        C_STANDARD_REQUIRED ON
+        C_EXTENSIONS OFF
+    )
+    target_compile_definitions(linapple-mcp PRIVATE _POSIX_C_SOURCE=200809L)
+    target_compile_options(linapple-mcp PRIVATE -Wall -Wextra -Werror)
+    target_link_libraries(linapple-mcp PRIVATE ZLIB::ZLIB)
+
+    if(BUILD_TESTING)
+        find_package(Threads REQUIRED)
+        add_executable(test-linapple-mcp
+            tools/mcp/test_mcp_behavior.c
+            ${LINAPPLE_MCP_LIB_SOURCES}
+        )
+        set_target_properties(test-linapple-mcp PROPERTIES
+            C_STANDARD 99
+            C_STANDARD_REQUIRED ON
+            C_EXTENSIONS OFF
+        )
+        target_compile_definitions(test-linapple-mcp PRIVATE _POSIX_C_SOURCE=200809L)
+        target_compile_options(test-linapple-mcp PRIVATE -Wall -Wextra -Werror)
+        target_link_libraries(test-linapple-mcp PRIVATE ZLIB::ZLIB Threads::Threads)
+        add_test(NAME test-linapple-mcp COMMAND test-linapple-mcp)
+    endif()
 endif()
 
 # --- Packaging (CPack) ---

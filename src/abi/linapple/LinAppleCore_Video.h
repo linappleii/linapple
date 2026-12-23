@@ -99,9 +99,24 @@ LinappleStatus linapple_video_acquire_frame_without_overlay(
     LinappleFrameView* out);
 LinappleStatus linapple_video_release_frame(void);
 
+typedef struct LinappleVideoSwitches {
+  uint8_t is_text;
+  uint8_t is_mixed;
+  uint8_t is_hires;
+  uint8_t is_dhires;
+  uint8_t is_80col;
+  uint8_t is_page2;
+  uint8_t alt_charset;
+  uint8_t reserved;
+} LinappleVideoSwitches;
+
 /* Copies the current Apple II text page state into out. Returns false if out
    is NULL. */
 bool linapple_video_read_text_screen(LinappleTextScreen* out);
+
+/* Copies the current Apple II video soft-switch state into out. Returns false
+   if out is NULL. */
+bool linapple_video_get_switches(LinappleVideoSwitches* out);
 
 /* Updates the optional on-screen drive LED overlay (0=off, 1=read, 2=write,
    3=protected). show_frames > 0 refreshes the overlay visibility timer. */

@@ -131,6 +131,7 @@ LINAPPLE_CORE_1 {
     linapple_video_get_show_leds;
     linapple_video_get_standard;
     linapple_video_get_status_cycle;
+    linapple_video_get_switches;
     linapple_video_is_frame_ready;
     linapple_video_read_text_screen;
     linapple_video_redraw;

@@ -346,6 +346,34 @@ follows standard XDG rules:
 A fully commented reference configuration template is available in
 [`res/linapple.conf`](res/linapple.conf).
 
+## MCP Server
+
+LinApple also includes an MCP server. It works best with turn based games.
+The server only supports the
+[2026-07-28 MCP specification](https://blog.modelcontextprotocol.io/posts/2026-07-28/).
+The latest version of most modern harnesses will support this version, so if
+you have any issues make sure to update your harness.
+
+### Building from Source
+
+```bash
+cmake --build build --target linapple linapple-mcp -j$(nproc)
+```
+
+### Run
+
+Start LinApple with `--control-socket` so you can watch the Apple II live.
+
+```bash
+./build/linapple --autoboot --d1 res/Master.dsk --control-socket /tmp/linapple.sock
+```
+
+Start the MCP server on port 8965, connecting to the socket supplied above.
+
+```bash
+./build/linapple-mcp --socket /tmp/linapple.sock --host 127.0.0.1 --port 8965
+```
+
 ## License
 
 LinApple is distributed under the **GNU General Public License v2.0 (GPL-2.0)**.
