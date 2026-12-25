@@ -1645,6 +1645,31 @@ TEST_CASE(
 }
 
 TEST_CASE(
+    "SDL3 keys: the keypad's Enter types $8D like Return, in symbolic and in "
+    "positional mode, and lets go when released") {
+  KeyMachine machine(TestFixtures::ScopedTestConfig::enhanced_2e_only());
+  REQUIRE_FALSE(KeyMachine::any_key_down());
+
+  KeyMachine::key(SDL_SCANCODE_KP_ENTER, SDLK_KP_ENTER, SDL_KMOD_NONE, true);
+  CHECK(KeyMachine::latch() == 0x8D);
+  CHECK(KeyMachine::any_key_down());
+  KeyMachine::key(SDL_SCANCODE_KP_ENTER, SDLK_KP_ENTER, SDL_KMOD_NONE, false);
+  CHECK_FALSE(KeyMachine::any_key_down());
+
+  // Another key in the latch, so the next $8D is a new one.
+  KeyMachine::key(SDL_SCANCODE_A, SDLK_A, SDL_KMOD_NONE, true);
+  KeyMachine::key(SDL_SCANCODE_A, SDLK_A, SDL_KMOD_NONE, false);
+  KeyMachine::clear_strobe();
+  REQUIRE(KeyMachine::latch() == 0x41);
+
+  keyboard_set_mapping_mode(kbd_mode_positional);
+  KeyMachine::key(SDL_SCANCODE_KP_ENTER, SDLK_KP_ENTER, SDL_KMOD_NONE, true);
+  CHECK(KeyMachine::latch() == 0x8D);
+  KeyMachine::key(SDL_SCANCODE_KP_ENTER, SDLK_KP_ENTER, SDL_KMOD_NONE, false);
+  CHECK_FALSE(KeyMachine::any_key_down());
+}
+
+TEST_CASE(
     "SDL3 keys: a custom Tab is Open Apple and types nothing, and a custom "
     "Grave is the REPT key, which repeats a held key on a II Plus and does "
     "nothing on a //e") {

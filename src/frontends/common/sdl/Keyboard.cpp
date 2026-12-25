@@ -17,6 +17,8 @@ auto frontend_to_core_key(int key, uint32_t mod) -> LinAppleKey {
       return linapple_key_left;
     case SDLK_RIGHT:
       return linapple_key_right;
+    case SDLK_KP_ENTER:
+      return linapple_key_return;
     default:
       break;
   }

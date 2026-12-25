@@ -38,6 +38,8 @@ const Apple2KeyboardMap map_us = {
 
         [keyb_idx_up] = 0x0B,         [keyb_idx_down] = 0x0A,
         [keyb_idx_left] = 0x08,       [keyb_idx_right] = 0x15,
+
+        [keyb_idx_kp_enter] = 0x0D,
     },
 
     {
