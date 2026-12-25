@@ -104,6 +104,8 @@ TEST_CASE(
   CHECK(translate(hid_a, 'q', false, false) == 0x61);
   CHECK(translate(hid_minus, '-', true, false) == '_');
   CHECK(translate(hid_f1, linapple_key_f1, false, false) == -1);
+  CHECK(translate(keyb_idx_kp_enter, linapple_key_unknown, false, false) ==
+        0x0D);
   // A host without scancodes is read symbolically whatever the mode.
   CHECK(translate(no_scancode, 'q', false, false) == 0x71);
 }

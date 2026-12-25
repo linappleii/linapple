@@ -12,7 +12,7 @@ extern "C" {
 #endif
 
 enum {
-  keyb_map_size = 128,  // Covers the physical scancode range (max index 82)
+  keyb_map_size = 128,  // Covers the physical scancode range (max index 88)
   keyb_name_size = 32,
 };
 
@@ -111,6 +111,8 @@ typedef enum {
   keyb_idx_left = 80,
   keyb_idx_down = 81,
   keyb_idx_up = 82,
+
+  keyb_idx_kp_enter = 88,
 } KeyboardIdx;
 
 typedef struct {
