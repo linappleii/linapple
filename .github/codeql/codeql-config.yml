@@ -1,0 +1,5 @@
+name: "LinApple CodeQL Config"
+
+paths-ignore:
+  - tests
+  - build
