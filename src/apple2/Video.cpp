@@ -1992,6 +1992,16 @@ auto video_reset_state() -> void {
   redrawfull = true;
 }
 
+namespace {
+// The frame's end draws the screen anyway, so while the machine runs a switch
+// only marks it: a program may flip pages many times within one frame.
+auto mode_changed() -> void {
+  if (system_state.mode != app_mode_running) {
+    video_refresh_screen();
+  }
+}
+}  // namespace
+
 auto video_set_mode(uint16_t /*unused*/, uint16_t address, uint8_t write,
                     uint8_t /*unused*/, uint32_t executed_cycles) -> uint8_t {
   (void)write;
@@ -2070,13 +2080,13 @@ auto video_set_mode(uint16_t /*unused*/, uint16_t address, uint8_t write,
                       static_cast<int>(video_mode & ~(VF_MASK2 | VF_PAGE2))) {
     graphicsmode = !sw_text();
     redrawfull = true;
-    video_refresh_screen();
+    mode_changed();
   }
 
   if (displaypage2 != sw_page2()) {
     displaypage2 = sw_page2();
     redrawfull = true;
-    video_refresh_screen();
+    mode_changed();
   }
 
   return mem_read_floating_bus(executed_cycles);
