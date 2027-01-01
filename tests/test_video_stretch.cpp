@@ -328,6 +328,22 @@ TEST_CASE("Video: Incremental dirty-row conversion matches full redraw") {
   CHECK(crc32_compute(buf, output_bytes) == tvemu_inc_crc);
 }
 
+TEST_CASE("VideoStretch - A palette changed between calls is used") {
+  UniqueSurface src = make_surface(1, 1, 1);
+  UniqueSurface dst = make_surface(1, 1, 4);
+  REQUIRE(src != nullptr);
+  REQUIRE(dst != nullptr);
+  src->pixels[0] = 1;
+
+  src->palette[1] = VideoColor{0x00, 0x00, 0xFF, 0xFF};
+  CHECK(video_soft_stretch(src.get(), nullptr, dst.get(), nullptr) == 0);
+  CHECK(get_pixel32(dst.get(), 0, 0) == 0x000000FF);
+
+  src->palette[1] = VideoColor{0xFF, 0x00, 0x00, 0xFF};
+  CHECK(video_soft_stretch(src.get(), nullptr, dst.get(), nullptr) == 0);
+  CHECK(get_pixel32(dst.get(), 0, 0) == 0x00FF0000);
+}
+
 TEST_CASE("VideoStretch - Direct 16-bit RGB565 Output") {
   auto get_pixel16 = [](const VideoSurface* s, int x, int y) -> uint16_t {
     const auto* row = reinterpret_cast<const uint16_t*>(
