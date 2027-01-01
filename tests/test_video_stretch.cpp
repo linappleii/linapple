@@ -6,6 +6,7 @@
 
 #include "apple2/Memory.h"
 #include "apple2/Video.h"
+#include "core/CoreState.h"
 #include "doctest.h"
 #include "linapple/LinAppleCore.h"
 #include "test_fixtures.h"
@@ -212,6 +213,43 @@ TEST_CASE("Video - Mode Switch Preserves Drawn Screen") {
   CHECK(crc_after == expected_crc);
 }
 
+TEST_CASE("Video - Page flips while running are drawn at the frame's end") {
+  ScopedVideoFixture fixture;
+  constexpr uint16_t page1_switch = 0x54;
+  constexpr uint16_t page2_switch = 0x55;
+  const AppMode prev_mode = system_state.mode;
+  const size_t output_bytes =
+      static_cast<size_t>(SCREEN_WIDTH) * SCREEN_HEIGHT * sizeof(uint32_t);
+  const uint32_t* buf = video_get_output_buffer();
+  REQUIRE(buf != nullptr);
+
+  // Text page 1 starts with an 'A', page 2 with a 'B'.
+  *mem_get_main_ptr(0x0400) = 0xC1;
+  *mem_get_main_ptr(0x0800) = 0xC2;
+  video_redraw_screen();
+  const uint32_t page1_crc = crc32_compute(buf, output_bytes);
+
+  // Running: a flip draws nothing by itself, the next refresh shows page 2.
+  system_state.mode = app_mode_running;
+  video_clear_frame_ready();
+  video_set_mode(0, page2_switch, 0, 0, 0);
+  CHECK_FALSE(video_is_frame_ready());
+  CHECK(crc32_compute(buf, output_bytes) == page1_crc);
+  video_refresh_screen();
+  CHECK(video_is_frame_ready());
+  const uint32_t page2_crc = crc32_compute(buf, output_bytes);
+  CHECK(page2_crc != page1_crc);
+  video_redraw_screen();
+  CHECK(crc32_compute(buf, output_bytes) == page2_crc);
+
+  // Not running: no frame's end is coming, so a flip draws at once.
+  system_state.mode = app_mode_paused;
+  video_set_mode(0, page1_switch, 0, 0, 0);
+  CHECK(crc32_compute(buf, output_bytes) == page1_crc);
+
+  system_state.mode = prev_mode;
+}
+
 TEST_CASE("Video: Frame ready state transitions") {
   video_set_frame_ready(true);
   CHECK(video_is_frame_ready() == true);
@@ -288,6 +326,22 @@ TEST_CASE("Video: Incremental dirty-row conversion matches full redraw") {
   const uint32_t tvemu_inc_crc = crc32_compute(buf, output_bytes);
   video_redraw_screen();
   CHECK(crc32_compute(buf, output_bytes) == tvemu_inc_crc);
+}
+
+TEST_CASE("VideoStretch - A palette changed between calls is used") {
+  UniqueSurface src = make_surface(1, 1, 1);
+  UniqueSurface dst = make_surface(1, 1, 4);
+  REQUIRE(src != nullptr);
+  REQUIRE(dst != nullptr);
+  src->pixels[0] = 1;
+
+  src->palette[1] = VideoColor{0x00, 0x00, 0xFF, 0xFF};
+  CHECK(video_soft_stretch(src.get(), nullptr, dst.get(), nullptr) == 0);
+  CHECK(get_pixel32(dst.get(), 0, 0) == 0x000000FF);
+
+  src->palette[1] = VideoColor{0xFF, 0x00, 0x00, 0xFF};
+  CHECK(video_soft_stretch(src.get(), nullptr, dst.get(), nullptr) == 0);
+  CHECK(get_pixel32(dst.get(), 0, 0) == 0x00FF0000);
 }
 
 TEST_CASE("VideoStretch - Direct 16-bit RGB565 Output") {

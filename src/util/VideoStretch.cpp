@@ -632,6 +632,8 @@ static auto video_soft_stretch_impl(VideoSurfaceView src,
                                     VideoSurfaceView dst,
                                     const VideoRect* dstrect, RowOp row_op,
                                     bool reuse_rows = false) -> int {
+  // A palette can change, or a new one take a freed one's address.
+  last_palette = nullptr;
   if (!src.pixels || !dst.pixels) {
     return -1;
   }
